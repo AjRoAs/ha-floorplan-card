@@ -1,0 +1,379 @@
+# HA Floorplan Card
+
+Tarjeta personalizada de Home Assistant para visualizar un plano arquitectónico interactivo con vistas 2D y 3D, integración completa con entidades y visualización de estados en tiempo real.
+
+## 🌟 Características
+
+### Visualización Dual
+- **Vista 2D**: Plano arquitectónico SVG con zoom y pan
+- **Vista 3D**: Modelo tridimensional con Three.js, cámara orbital y sombras en tiempo real
+- Alternancia fluida entre vistas
+- Centrado automático del modelo en ambas vistas
+
+### Integración con Home Assistant
+- **Luces**: Control visual con colores RGB, brillo y tipos (bulb, spot, strip)
+- **Sensores**: Visualización de temperatura con gradientes de color
+- **Cámaras**: Posicionamiento con ángulo de visión configurable
+- **Puertas**: Estado abierto/cerrado vinculado a sensores binarios
+- **Ventanas**: Cortes automáticos en muros con soporte para porcentajes
+
+### Arquitectura Flexible
+- **Habitaciones sin muros**: Soporte para terrazas y balcones con muros opcionales
+- **Dimensiones en centímetros**: Sistema de unidades consistente (1cm = 1 unidad)
+- **Posicionamiento relativo**: Entidades posicionadas relativas a habitaciones
+- **Defaults inteligentes**: Posiciones por defecto según tipo de entidad
+- **Centros automáticos**: Cálculo de centroides de habitaciones
+
+### Puertas Dinámicas
+- Dirección de apertura configurable (`swing: 'in'/'out'`)
+- Estado vinculado a sensores binarios
+- Visualización diferenciada abierta/cerrada en 2D y 3D
+- Cortes automáticos en muros compartidos
+- Animación de apertura con pivot realista en 3D
+
+### Ventanas Avanzadas
+- Configuración por dimensiones absolutas o porcentajes
+- `width_percent`: Ancho como % del largo del muro
+- `height_percent`: Alto como % de la altura del muro
+- `y`: Elevación desde el piso
+- Detección automática de muro mediante proyección
+
+### Sistema de Capas
+- **Lights**: Visualización de iluminación con colores dinámicos
+- **Climate**: Gradientes de temperatura por habitación
+- Panel lateral con entidades filtradas por habitación seleccionada
+
+### Temas
+- Soporte para tema claro y oscuro
+- Sincronización automática con tema de Home Assistant
+- Colores personalizables para muros, suelos y fondos
+
+## 📋 Requisitos
+
+- Node.js 18+
+- Home Assistant con soporte para custom cards (Lovelace)
+
+## 🚀 Desarrollo Local
+
+```bash
+npm install
+npm run dev
+```
+
+Abre el navegador en la URL que imprime Vite. La página incluye controles de depuración para alternar tema y estados.
+
+## 🔨 Build para Home Assistant
+
+```bash
+npm run build
+```
+
+El build genera `dist/floorplan-card.js` como módulo ES único.
+
+## 📦 Instalación en Home Assistant
+
+### 1. Copiar el archivo
+
+Copia `dist/floorplan-card.js` a tu carpeta `www/` (por ejemplo `config/www/`).
+
+### 2. Agregar recurso
+
+En Lovelace, agrega el recurso:
+
+```yaml
+resources:
+  - url: /local/floorplan-card.js
+    type: module
+```
+
+### 3. Agregar tarjeta
+
+```yaml
+type: custom:floorplan-card
+title: "Mi Casa"
+north_offset: 90
+```
+
+## ⚙️ Configuración
+
+### Estructura Básica
+
+```yaml
+type: custom:floorplan-card
+title: "Plano Casa"
+north_offset: 90  # 0=Norte arriba, 90=Norte a la derecha
+
+rooms:
+  - id: living
+    name: Living
+    color: "#e2e8f0"
+    points: [[0,0], [400,0], [400,300], [0,300]]
+    walls: [0, 1, 2, 3]  # Opcional: índices de muros a dibujar
+    
+windows:
+  - x: 200
+    z: 0
+    w: 150
+    h: 120
+    y: 90
+    rot: 0
+    
+doors:
+  - x: 400
+    z: 150
+    w: 90
+    h: 210
+    rot: 90
+    swing: 'in'  # 'in' o 'out'
+    entity_id: 'binary_sensor.living_door'
+    
+entities:
+  - entity_id: 'light.living_main'
+    room: 'living'
+    type: 'light'
+    light_type: 'bulb'
+    x: 200
+    z: 150
+    height_offset: 0.8
+```
+
+### Habitaciones
+
+```yaml
+rooms:
+  - id: terraza
+    name: Terraza
+    color: "#dbeafe"
+    points: [[0,0], [300,0], [300,200], [0,200]]
+    walls: [1, 2, 3]  # Solo 3 muros, frente abierto
+    center: {x: 150, z: 100}  # Opcional, se calcula automáticamente
+```
+
+**Propiedades:**
+- `id`: Identificador único (string)
+- `name`: Nombre a mostrar (string)
+- `color`: Color de relleno (hex)
+- `points`: Array de coordenadas [x, z] en cm
+- `walls`: Array opcional de índices de segmentos a dibujar
+- `center`: Opcional, se calcula automáticamente como centroide
+
+### Ventanas
+
+```yaml
+windows:
+  - x: 200
+    z: 0
+    w: 150           # Ancho absoluto en cm
+    h: 120           # Alto absoluto en cm
+    y: 90            # Elevación desde piso (default: 90cm)
+    rot: 0           # 0=paralelo a X, 90=paralelo a Z
+    
+  - x: 400
+    z: 150
+    width_percent: 60    # 60% del largo del muro
+    height_percent: 100  # 100% de la altura del muro
+    y: 0
+    rot: 90
+```
+
+**Propiedades:**
+- `x`, `z`: Posición (cm)
+- `w` o `width_percent`: Ancho
+- `h` o `height_percent`: Alto
+- `y`: Elevación (default: 90cm)
+- `rot`: Rotación en grados
+
+### Puertas
+
+```yaml
+doors:
+  - x: 100
+    z: 200
+    w: 90            # Ancho (default: 90cm)
+    h: 210           # Alto (default: 210cm)
+    rot: 0           # Rotación
+    swing: 'in'      # Dirección: 'in'=adentro, 'out'=afuera
+    entity_id: 'binary_sensor.entry_door'  # Sensor de estado
+```
+
+**Propiedades:**
+- `x`, `z`: Posición (cm)
+- `w`: Ancho (default: 90cm)
+- `h`: Alto (default: 210cm)
+- `rot`: Rotación (0 o 90)
+- `swing`: Dirección de apertura ('in' o 'out')
+- `entity_id`: Sensor binario para estado abierto/cerrado
+
+### Entidades
+
+```yaml
+entities:
+  # Luz básica
+  - entity_id: 'light.living_main'
+    room: 'living'
+    type: 'light'
+    light_type: 'bulb'
+    
+  # Foco direccional
+  - entity_id: 'light.corner_spot'
+    room: 'living'
+    type: 'light'
+    light_type: 'spot'
+    angle: 45
+    target_offset: {x: -100, z: -50}
+    
+  # Tira LED
+  - entity_id: 'light.kitchen_strip'
+    room: 'kitchen'
+    type: 'light'
+    light_type: 'strip'
+    length: 200
+    rot: 90
+    
+  # Sensor de temperatura
+  - entity_id: 'sensor.temp_living'
+    room: 'living'
+    type: 'sensor'
+    
+  # Cámara
+  - entity_id: 'camera.backyard'
+    room: 'living'
+    type: 'camera'
+    rot: 45
+```
+
+**Defaults por tipo:**
+- `light`: x=100cm, z=100cm, height_offset=0.8
+- `camera`: x=50cm, z=50cm, height_offset=0.9
+- `sensor`: x=150cm, z=75cm, height_offset=0.5
+- `switch`: x=120cm, z=20cm, height_offset=0.4
+
+## 🏗️ Arquitectura
+
+### Estructura de Archivos
+
+```
+src/
+├── main.js                      # Componente principal FloorplanCard
+├── constants.js                 # Constantes (dimensiones, escalas, defaults)
+├── mockData.js                  # Datos de ejemplo
+├── components/
+│   ├── floorplan-view-2d.js    # Vista 2D (SVG)
+│   └── floorplan-view-3d.js    # Vista 3D (Three.js)
+└── utils/
+    ├── configResolver.js        # Resolución de configuración
+    ├── helpers.js               # Funciones auxiliares
+    ├── icons.js                 # Iconos SVG
+    └── styles.js                # Estilos compartidos
+```
+
+### Sistema de Coordenadas
+
+- **Unidad base**: 1 unidad = 1 centímetro
+- **Ejes**: X horizontal, Z profundidad, Y altura
+- **Origen**: Esquina inferior izquierda del plano
+- **Rotaciones**: Grados para puertas/ventanas, radianes en Three.js
+
+### Resolución de Configuración
+
+El sistema aplica defaults inteligentes:
+1. Centros de habitaciones calculados como centroides
+2. Posiciones de entidades según tipo si no se especifican
+3. Dimensiones de ventanas desde porcentajes
+4. Detección automática de muros para puertas/ventanas
+
+## 🎨 Personalización
+
+### Modificar Dimensiones por Defecto
+
+Edita `src/constants.js`:
+
+```javascript
+export const DIMENSIONS = {
+  WALL_HEIGHT: 260,           // Altura de muros
+  DOOR_WIDTH: 90,             // Ancho de puerta
+  WINDOW_ELEVATION: 90,       // Altura de ventanas
+  // ...
+};
+```
+
+### Agregar Tipos de Entidades
+
+Extiende en `src/utils/configResolver.js` y componentes de vista.
+
+## 🧪 Testing
+
+```bash
+npm run build
+# Copia dist/floorplan-card.js a tu instalación de HA
+# Recarga la página de Lovelace
+```
+
+## 📝 Changelog
+
+### v1.0.0 (2026-02-12)
+
+**Características principales:**
+- ✅ Visualización 2D/3D con Three.js
+- ✅ Sistema de unidades en centímetros
+- ✅ Integración completa con entidades HA
+- ✅ Puertas con estado dinámico y dirección de apertura
+- ✅ Ventanas con configuración por porcentajes
+- ✅ Habitaciones con muros opcionales (terrazas/balcones)
+- ✅ Posicionamiento relativo de entidades
+- ✅ Defaults inteligentes por tipo
+- ✅ Centrado automático de modelo 3D
+- ✅ Órbita elíptica para modelos asimétricos
+- ✅ Sistema de capas (lights/climate)
+- ✅ Soporte para temas claro/oscuro
+
+**Optimizaciones:**
+- Detección mejorada de puertas en muros compartidos (tolerancia 20cm)
+- Cortes automáticos de puertas en muros en vista 2D
+- Actualización en tiempo real de estados de puertas
+
+## 📄 Licencia
+
+MIT
+
+## 🤝 Contribuciones
+
+Las contribuciones son bienvenidas. Por favor abre un issue primero para discutir cambios mayores.
+
+## 👤 Autor
+
+GitHub: [@aroja](https://github.com/aroja)
+
+title: Plano Interactivo
+rooms:
+  - id: living
+    name: Living Comedor
+    color: "#e2e8f0"
+    points: [[15,38],[55,38],[55,65],[15,65]]
+    center: { x: 35, z: 51 }
+windows:
+  - x: 35
+    z: 65
+    w: 12
+    rot: 0
+    h: 5
+doors:
+  - x: 55
+    z: 38
+    w: 6
+    h: 7
+    rot: 90
+entities:
+  - entity_id: light.living
+    room: living
+    type: light
+  - entity_id: sensor.temp
+    room: living
+    type: sensor
+```
+
+## Notas
+
+- La vista 3D usa una camara ortografica y luces ambientales + direccionales para que los muros sean visibles incluso con las luces de ambiente apagadas.
+- `windows` y `doors` son opcionales y se renderizan en 2D y 3D.
+- Los puntos de cada ambiente estan en coordenadas 2D (x,z) con unidades arbitrarias consistentes entre si.

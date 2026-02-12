@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Build outputs
+dist/
+
+# Development
+.DS_Store
+.vscode/
+.idea/
+*.log
+npm-debug.log*
+
+# Testing
+.playwright-mcp/
+
+# Environment
+.env
+.env.local
+
+# OS
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+~*
