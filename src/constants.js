@@ -2,8 +2,8 @@
 export const DIMENSIONS = {
   WALL_HEIGHT: 260,
   WALL_THICKNESS: 15, // standard internal wall
-  FLOOR_THICKNESS: 20, 
-  
+  FLOOR_THICKNESS: 20,
+
   // Default sizes if not specified in config
   DOOR_HEIGHT: 210,
   DOOR_WIDTH: 90,
@@ -15,50 +15,172 @@ export const DIMENSIONS = {
   WINDOW_WIDTH: 150,
   WINDOW_ELEVATION: 90, // Height from floor (cm)
   WINDOW_WIDTH_PERCENTAGE: 60, // Percentage of wall width used by window (optional, 0-100)
-  
+  DEFAULT_WALL_LENGTH: 1661, // Fallback for width_percent when wall length unknown
+
   // Entity sizes
   SWITCH_HEIGHT: 110,
   SENSOR_SIZE: 10,
   LIGHT_BULB_SIZE: 15,
-  
+
   // Default entity positions (relative to room, cm)
-  // Used as fallback when x/z not specified in config
   ENTITY_POSITION_DEFAULTS: {
-    light: { x: 100, z: 100, height_offset: 0.8 },      // Center of room, medium height
-    camera: { x: 50, z: 50, height_offset: 0.9 },       // Near corner, high up
-    sensor: { x: 150, z: 75, height_offset: 0.5 },      // Mid-room, middle height
-    switch: { x: 120, z: 20, height_offset: 0.4 }       // Near wall, standard switch height
+    light: { x: 100, z: 100, height_offset: 0.8 },
+    camera: { x: 50, z: 50, height_offset: 0.9 },
+    sensor: { x: 150, z: 75, height_offset: 0.5 },
+    switch: { x: 120, z: 20, height_offset: 0.4 }
   },
-  
-  // UI rendering settings (scaled to centimeters)
-  LINE_WIDTH_2D: 12,        // SVG stroke-width for walls/edges
-  LINE_WIDTH_3D: 0.8,       // Three.js LineBasicMaterial linewidth
-  FONT_SIZE_2D: 20,         // SVG font-size for room labels
-  FONT_SIZE_ICONS_2D: 1.8,  // Scale factor for entity icons
-  
+
+  // 2D View
+  VIEW_2D_PADDING: 10,
+  VIEW_2D_EXTERIOR_EXPAND: 100,
+  VIEW_2D_ZOOM_MIN: 0.25,
+  VIEW_2D_ZOOM_MAX: 5,
+  VIEW_2D_ZOOM_SENSITIVITY: 0.001,
+  VIEW_2D_PAN_DRAG_THRESHOLD: 4,
+  // Aliases for 2D view (keep for compatibility)
+  ZOOM_MIN: 0.25,
+  ZOOM_MAX: 5,
+  ZOOM_SENSITIVITY: 0.001,
+  PAN_DRAG_THRESHOLD: 4,
+  ROOM_LABEL_OPACITY: 0.6,
+  ICON_CENTER_OFFSET: 12,
+  ROOM_CENTER_FALLBACK_OFFSET: 100,
+
+  // UI rendering settings
+  LINE_WIDTH_2D: 12,
+  LINE_WIDTH_3D: 0.8,
+  FONT_SIZE_2D: 20,
+  FONT_SIZE_ICONS_2D: 1.8,
+
   // 3D Camera configuration
   CAMERA_3D: {
-    VIEW_SIZE: 1500,        // Orthographic camera half-height in cm units
-    NEAR_PLANE: 0.1,        // Near clipping plane (cm)
-    FAR_PLANE: 8000,        // Far clipping plane (cm)
-    POSITION: { x: 800, y: 500, z: 1200 },  // Default camera position (cm)
-    MIN_DISTANCE: 200,      // OrbitControls minimum distance from target
-    MAX_DISTANCE: 100000    // OrbitControls maximum distance from target
+    VIEW_SIZE: 1500,
+    NEAR_PLANE: 0.1,
+    FAR_PLANE: 8000,
+    POSITION: { x: 800, y: 500, z: 1200 },
+    TARGET_DEFAULT: { x: 800, y: 0, z: 800 },
+    MIN_DISTANCE: 200,
+    MAX_DISTANCE: 100000,
+    ORBIT_BASE_DISTANCE: 1500,
+    FRUSTUM_SIZE: 1000,
+    COMPASS_FALLBACK_RADIUS: 500
   },
-  
+
   // 3D Model configuration
   MODEL_3D: {
-    OFFSET: { x: 0, y: 0, z: 0 },  // Global offset for entire model (cm)
-    SCALE: 1.0                      // Global scale multiplier
+    OFFSET: { x: 0, y: 0, z: 0 },
+    SCALE: 1.0,
+    ELLIPSE_PADDING: 300,
+    GROUND_PLANE_SIZE: 3000,
+    SHADOW_CAMERA_SIZE: 2000,
+    SHADOW_NEAR: 0.01,
+    SHADOW_FAR: 5000,
+    INIT_RESIZE_DELAY_MS: 100
+  },
+
+  // 3D Lights
+  LIGHTS_3D: {
+    AMBIENT_COLOR: 0xffffff,
+    AMBIENT_INTENSITY: 0.15,
+    HEMI_SKY: 0xffffff,
+    HEMI_GROUND: 0x444444,
+    HEMI_INTENSITY: 0.2,
+    SUN_INTENSITY: 0.3,
+    SUN_POSITION: { x: 500, y: 600, z: 500 },
+    SUN_DISTANCE: 1500,
+    SUN_DEFAULT_ELEVATION: 45,
+    SUN_DEFAULT_AZIMUTH: 180,
+    ELEVATION_DAY_THRESHOLD: 10,
+    ELEVATION_SUNSET_THRESHOLD: -5,
+    ELEVATION_NIGHT_VISIBLE: -15,
+    SHADOW_MAP_SIZE: 2048,
+    SHADOW_BIAS: -0.0001,
+    SHADOW_NORMAL_BIAS: 0.05
+  },
+
+  // 3D Entities
+  ENTITIES_3D: {
+    LIGHT_COLOR: 0xffd27f,
+    SPOT_ANGLE_DEFAULT: 30,
+    SPOT_DISTANCE: 800,
+    POINT_DISTANCE: 800,
+    STRIP_DISTANCE: 600,
+    STRIP_LENGTH_DEFAULT: 100,
+    MAX_INTENSITY_BULB: 150,
+    MAX_INTENSITY_SPOT: 600,
+    MAX_INTENSITY_STRIP: 100,
+    EMISSIVE_INTENSITY_FACTOR: 8.0,
+    LIGHT_SHADOW_MAP_SIZE: 512,
+    CAMERA_BODY: { w: 15, h: 8, d: 10 },
+    CAMERA_LENS: { r: 4, h: 5 },
+    CAMERA_LED_COLOR: 0x00ff00,
+    SENSOR_COLOR_DEFAULT: 0xcccccc,
+    SENSOR_COLOR_TEMP: 0xef4444,
+    SENSOR_COLOR_MOTION: 0x3b82f6,
+    SENSOR_CYLINDER_HEIGHT: 3,
+    SENSOR_CYLINDER_SEGMENTS: 24,
+    WINDOW_GLASS_OPACITY: 0.3,
+    EXTERIOR_TEMP_DEFAULT: 15,
+    CLIMATE_GRADIENT_SIZE: 128,
+    CLIMATE_GRADIENT_RADII: { inner: 10, outer: 80 },
+    WALL_OPACITY_DIM: 0.05,
+    FOCUS_DIM_FACTOR: 0.5,
+  ROOM_DIM_OPACITY_2D: 0.35,
+    SMOOTH_TRANSITION_FACTOR: 0.05,
+    ZOOM_SELECT_ROOM: 1.8
   }
 };
 
-// Visual Settings
+// Visual Settings (colors used in 2D and 3D)
 export const COLORS = {
   WALL: 0xffffff,
   FLOOR: 0xeeeeee,
   GROUND: 0x333333,
   WINDOW_GLASS: 0xa5f3fc,
-  DOOR_FRAME: 0x5a3b1d,
-  DOOR_LEAF: 0x8b5a2b
+  WINDOW_GLASS_STROKE: '#64748b',
+  DOOR_FRAME: '#5a3b1d',
+  DOOR_LEAF: '#8b5a2b',
+  DOOR_STROKE: '#3e2723',
+  WINDOW_SILL: '#f0f0f0',
+  WINDOW_FRAME: '#333333',
+  WALL_2D: '#333333',
+  ROOM_LABEL: '#222222',
+  ICON_ACTIVE: '#fbbf24',
+  ICON_INACTIVE: '#555555',
+  ICON_BG: '#ffffff',
+  ROOM_DIM: 0x555555,
+  CLIMATE_EXTERIOR_DEFAULT: '#777777',
+  CLIMATE_MISSING: '#555555',
+  FOCUS_DIM_BASE: '#888888',
+  BLACK: 0x000000,
+  CAMERA_LENS_DARK: 0x111111
+};
+
+// Theme colors (dark/light mode)
+export const THEME = {
+  DARK: {
+    BACKGROUND: 0x222222,
+    GROUND: 0x1a1a1a,
+    WALL: 0x5a6370,
+    LINES: 0x555555
+  },
+  LIGHT: {
+    BACKGROUND: 0xf5f5f5,
+    GROUND: 0xe0e0e0,
+    WALL: 0xffffff,
+    LINES: 0xcccccc
+  }
+};
+
+// Compass UI
+export const COMPASS = {
+  SIZE: 52,
+  BOTTOM: 12,
+  LEFT: 12,
+  SVG_SIZE: 40,
+  VIEWBOX: 40,
+  N_NEEDLE_FILL: '#94c5ff',
+  CARDINAL_HOVER: '#fff',
+  BG_GRADIENT: ['#2a2a2a', '#1a1a1a', '#0d0d0d'],
+  INNER_FILL: '#0f0f0f'
 };

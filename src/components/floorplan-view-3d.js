@@ -1,8 +1,8 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, unsafeCSS } from 'lit';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { getTempColor, getProjectedDist } from '../utils/helpers';
-import { DIMENSIONS } from '../constants';
+import { DIMENSIONS, COLORS, THEME, COMPASS } from '../constants';
 import { resolveEntityPosition, resolveWindowConfig, resolveRoomCenter } from '../utils/configResolver';
 
 export class FloorplanView3D extends LitElement {
@@ -22,10 +22,67 @@ export class FloorplanView3D extends LitElement {
       height: 100%;
       position: relative;
     }
+    .view-3d-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
     #mount {
       width: 100%;
       height: 100%;
       cursor: move;
+    }
+    .compass {
+      position: absolute;
+      bottom: ${unsafeCSS(COMPASS.BOTTOM + 'px')};
+      left: ${unsafeCSS(COMPASS.LEFT + 'px')};
+      width: ${unsafeCSS(COMPASS.SIZE + 'px')};
+      height: ${unsafeCSS(COMPASS.SIZE + 'px')};
+      border-radius: 50%;
+      background: radial-gradient(ellipse 80% 80% at 30% 25%, rgba(255,255,255,0.25), transparent 50%),
+                  radial-gradient(ellipse 60% 60% at 70% 70%, rgba(0,0,0,0.4), transparent 50%),
+                  linear-gradient(145deg, ${unsafeCSS(COMPASS.BG_GRADIENT[0])} 0%, ${unsafeCSS(COMPASS.BG_GRADIENT[1])} 50%, ${unsafeCSS(COMPASS.BG_GRADIENT[2])} 100%);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: inset 0 2px 4px rgba(255,255,255,0.08),
+                  inset 0 -2px 6px rgba(0,0,0,0.5),
+                  0 4px 12px rgba(0,0,0,0.6),
+                  0 1px 0 rgba(255,255,255,0.05);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.2s;
+      z-index: 10;
+    }
+    .compass:hover {
+      transform: scale(1.03);
+      box-shadow: inset 0 2px 4px rgba(255,255,255,0.1),
+                  inset 0 -2px 6px rgba(0,0,0,0.4),
+                  0 6px 16px rgba(0,0,0,0.7),
+                  0 1px 0 rgba(255,255,255,0.08);
+    }
+    .compass svg {
+      width: ${unsafeCSS(COMPASS.SVG_SIZE + 'px')};
+      height: ${unsafeCSS(COMPASS.SVG_SIZE + 'px')};
+      pointer-events: none;
+    }
+    .compass .rose {
+      transform-origin: center;
+    }
+    .compass .cardinal {
+      font-size: 9px;
+      font-weight: bold;
+      fill: rgba(255, 255, 255, 0.9);
+      text-anchor: middle;
+      dominant-baseline: central;
+      cursor: pointer;
+    }
+    .compass .cardinal:hover {
+      fill: ${unsafeCSS(COMPASS.CARDINAL_HOVER)};
+    }
+    .compass .cardinal-n {
+      fill: ${unsafeCSS(COMPASS.N_NEEDLE_FILL)};
     }
   `;
 
@@ -44,10 +101,17 @@ export class FloorplanView3D extends LitElement {
     this.selectedRoomId = null;
     this.targetZoom = 1;
     this.targetLookAt = null;
+    this.targetCameraPosition = null;
+    this._zoomTransitioning = false;
 
     this._handleResize = this._handleResize.bind(this);
     this._handleClick = this._handleClick.bind(this);
+    this._handlePointerDown = this._handlePointerDown.bind(this);
+    this._handlePointerMove = this._handlePointerMove.bind(this);
+    this._handlePointerUp = this._handlePointerUp.bind(this);
     this._handleSystemThemeChange = this._handleSystemThemeChange.bind(this);
+    this._pointerDownPos = null;
+    this._didOrbit = false;
   }
 
   connectedCallback() {
@@ -66,7 +130,7 @@ export class FloorplanView3D extends LitElement {
     this.resizeObserver.observe(this.renderRoot.querySelector('#mount'));
     
     // Force a resize check after a short delay to ensure layout is settled
-    setTimeout(() => this._handleResize(), 100);
+    setTimeout(() => this._handleResize(), DIMENSIONS.MODEL_3D.INIT_RESIZE_DELAY_MS);
   }
 
   disconnectedCallback() {
@@ -75,6 +139,9 @@ export class FloorplanView3D extends LitElement {
     window.removeEventListener('resize', this._handleResize);
     this.resizeObserver?.disconnect();
     this.mount?.removeEventListener('click', this._handleClick);
+    this.mount?.removeEventListener('pointerdown', this._handlePointerDown);
+    window.removeEventListener('pointermove', this._handlePointerMove);
+    window.removeEventListener('pointerup', this._handlePointerUp);
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer.forceContextLoss();
@@ -83,7 +150,7 @@ export class FloorplanView3D extends LitElement {
   }
 
   updated(changedProperties) {
-     if (changedProperties.has('layer') || changedProperties.has('entities')) {
+     if (changedProperties.has('layer') || changedProperties.has('entities') || changedProperties.has('selectedRoomId')) {
         this.updateLayerVisuals();
      }
      if (changedProperties.has('entities')) {
@@ -139,22 +206,12 @@ export class FloorplanView3D extends LitElement {
 
   getThemeColors() {
       const isDark = this.theme !== 'light';
+      const t = isDark ? THEME.DARK : THEME.LIGHT;
       return {
-          background: isDark ? 0x222222 : 0xf5f5f5,
-          ground: isDark ? 0x1a1a1a : 0xe0e0e0,
-          wall: isDark ? 0x94a3b8 : 0xffffff, // Darker slate in dark mode? or keep light walls? 
-          // Actually in 3D dark mode: walls often dark grey. Light mode: White.
-          // Let's adjust:
-          // Dark Mode: Walls Slate-600 (0x475569) or lighter for contrast?
-          // Let's keep walls relatively neutral.
-          // Dark Mode:
-          // Wall: 0x5a6370 (Grey)
-          // Floor Default: 0x333333
-          // Light Mode:
-          // Wall: 0xffffff
-          // Floor Default: 0xdddddd
-          wall: isDark ? 0x5a6370 : 0xffffff,
-          lines: isDark ? 0x555555 : 0xcccccc
+          background: t.BACKGROUND,
+          ground: t.GROUND,
+          wall: t.WALL,
+          lines: t.LINES
       };
   }
 
@@ -221,6 +278,9 @@ export class FloorplanView3D extends LitElement {
     this.renderer.domElement.style.display = 'block';
     this.mount.appendChild(this.renderer.domElement);
     this.mount.addEventListener('click', this._handleClick);
+    this.mount.addEventListener('pointerdown', this._handlePointerDown);
+    window.addEventListener('pointermove', this._handlePointerMove);
+    window.addEventListener('pointerup', this._handlePointerUp);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -231,35 +291,35 @@ export class FloorplanView3D extends LitElement {
     if(this.config && this.config.rooms) {
        this.centerCamera();
     } else {
-       this.controls.target.set(800, 0, 800);
+       const t = DIMENSIONS.CAMERA_3D.TARGET_DEFAULT;
+       this.controls.target.set(t.x, t.y, t.z);
     }
     this.controls.update();
 
-    // Global Lights
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.15);
-    this.hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.2);
-    
-    this.sunLight = new THREE.DirectionalLight(0xffffff, 0.3);
-    this.sunLight.position.set(500, 600, 500);
+    const L = DIMENSIONS.LIGHTS_3D;
+    this.ambientLight = new THREE.AmbientLight(L.AMBIENT_COLOR, L.AMBIENT_INTENSITY);
+    this.hemiLight = new THREE.HemisphereLight(L.HEMI_SKY, L.HEMI_GROUND, L.HEMI_INTENSITY);
+
+    this.sunLight = new THREE.DirectionalLight(L.AMBIENT_COLOR, L.SUN_INTENSITY);
+    this.sunLight.position.set(L.SUN_POSITION.x, L.SUN_POSITION.y, L.SUN_POSITION.z);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 2048;
-    this.sunLight.shadow.mapSize.height = 2048;
-    this.sunLight.shadow.bias = -0.0001;
-    this.sunLight.shadow.normalBias = 0.05;
-    const d = 2000;  // Increased shadow camera size
+    this.sunLight.shadow.mapSize.width = L.SHADOW_MAP_SIZE;
+    this.sunLight.shadow.mapSize.height = L.SHADOW_MAP_SIZE;
+    this.sunLight.shadow.bias = L.SHADOW_BIAS;
+    this.sunLight.shadow.normalBias = L.SHADOW_NORMAL_BIAS;
+    const d = DIMENSIONS.MODEL_3D.SHADOW_CAMERA_SIZE;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.camera.near = 0.01;  // Very small near plane for shadows
-    this.sunLight.shadow.camera.far = 5000;   // Far enough for all geometry
+    this.sunLight.shadow.camera.near = DIMENSIONS.MODEL_3D.SHADOW_NEAR;
+    this.sunLight.shadow.camera.far = DIMENSIONS.MODEL_3D.SHADOW_FAR;
     this.scene.add(this.ambientLight, this.hemiLight, this.sunLight);
 
     // Initial Sun Update
     this.updateSunPosition();
 
-    // Ground Plane (to see shadows outside) - scaled for CM
-    const groundGeom = new THREE.PlaneGeometry(3000, 3000);
+    const groundGeom = new THREE.PlaneGeometry(DIMENSIONS.MODEL_3D.GROUND_PLANE_SIZE, DIMENSIONS.MODEL_3D.GROUND_PLANE_SIZE);
     groundGeom.rotateX(-Math.PI / 2);
     const groundMat = new THREE.MeshStandardMaterial({ color: colors.ground, roughness: 0.8, metalness: 0.2 });
     this.groundMesh = new THREE.Mesh(groundGeom, groundMat);
@@ -315,6 +375,9 @@ export class FloorplanView3D extends LitElement {
       
       // Center the model on the base by translating the modelGroup
       // This makes the model's center be at world origin (0, 0, 0)
+      // Store for converting room coords (model space) to world space
+      this._modelCenterX = centerX;
+      this._modelCenterZ = centerZ;
       if (this.modelGroup) {
           const offset = DIMENSIONS.MODEL_3D.OFFSET;
           this.modelGroup.position.set(
@@ -335,8 +398,8 @@ export class FloorplanView3D extends LitElement {
           maxX: width / 2,
           minZ: -depth / 2,
           maxZ: depth / 2,
-          radiusX: (width / 2) + 300,   // Add padding for comfort
-          radiusZ: (depth / 2) + 300
+          radiusX: (width / 2) + DIMENSIONS.MODEL_3D.ELLIPSE_PADDING,
+          radiusZ: (depth / 2) + DIMENSIONS.MODEL_3D.ELLIPSE_PADDING
       };
       
       this.targetLookAt = new THREE.Vector3(0, 0, 0);
@@ -363,8 +426,7 @@ export class FloorplanView3D extends LitElement {
       const cameraDistance = camPos.distanceTo(target);
       
       // Scale ellipse based on camera distance (further out = larger ellipse)
-      // Base distance is initial camera position distance (~1500cm)
-      const baseDistance = 1500;
+      const baseDistance = DIMENSIONS.CAMERA_3D.ORBIT_BASE_DISTANCE;
       const distanceScale = Math.max(1, cameraDistance / baseDistance);
       
       // Apply distance scale to ellipse radii
@@ -392,8 +454,9 @@ export class FloorplanView3D extends LitElement {
   updateSunPosition() {
       if(!this.scene || !this.sunLight || !this.ambientLight) return;
 
-      let elevation = 45; // Default day
-      let azimuth = 180;  // South
+      const L = DIMENSIONS.LIGHTS_3D;
+      let elevation = L.SUN_DEFAULT_ELEVATION;
+      let azimuth = L.SUN_DEFAULT_AZIMUTH;
 
       if (this.hass && this.hass.states['sun.sun']) {
           const sun = this.hass.states['sun.sun'];
@@ -419,14 +482,14 @@ export class FloorplanView3D extends LitElement {
       let hemiSky = new THREE.Color(0xffffff);
       let hemiGround = new THREE.Color(0x444444);
 
-      if (elevation > 10) {
+      if (elevation > L.ELEVATION_DAY_THRESHOLD) {
           // DAY
           sunColor.setHSL(0.1, 0.05, 1); // White/Warm
           sunInt = 0.8;
           ambColor.setHSL(0.6, 0.1, 0.8); // Blueish tint
           ambInt = 0.3;
           hemiSky.setHSL(0.6, 0.2, 0.9);
-      } else if (elevation > -5) {
+      } else if (elevation > L.ELEVATION_SUNSET_THRESHOLD) {
           // SUNSET / SUNRISE
           // Interpolate?
           sunColor.setHSL(0.08, 0.8, 0.6); // Orange/Red
@@ -476,25 +539,22 @@ export class FloorplanView3D extends LitElement {
       const effectiveAzimuth = azimuth + offset;
       
       const radAz = THREE.MathUtils.degToRad(effectiveAzimuth);
-      const dist = 1500; // CM units - distance for sun to orbit around center
+      const dist = L.SUN_DISTANCE;
       
       const x = dist * Math.cos(THREE.MathUtils.degToRad(elevation)) * Math.sin(radAz);
       const z = dist * Math.cos(THREE.MathUtils.degToRad(elevation)) * -Math.cos(radAz);
       const y = dist * Math.sin(THREE.MathUtils.degToRad(elevation));
 
-      // Sun revolves around center of house
-      let cx = 830, cz = 500; // Default center for ~1700x1000 apartment
-      if (this.controls) {
-         cx = this.controls.target.x;
-         cz = this.controls.target.z;
-      }
+      const t = this.controls?.target || DIMENSIONS.CAMERA_3D.TARGET_DEFAULT;
+      const cx = t.x;
+      const cz = t.z;
 
       if (y > 0) {
         this.sunLight.position.set(cx + x, y, cz + z);
         this.sunLight.visible = true;
       } else {
         // Sun below horizon
-        this.sunLight.visible = (elevation > -15); // Keep visible slightly for twilight
+        this.sunLight.visible = (elevation > L.ELEVATION_NIGHT_VISIBLE);
         this.sunLight.position.set(cx + x, y, cz + z); // Still move it for shadow calc consistency
       }
       
@@ -609,7 +669,7 @@ export class FloorplanView3D extends LitElement {
           color: this.getThemeColors().lines,
           linewidth: DIMENSIONS.LINE_WIDTH_3D
       }));
-      line.position.y = 0.02;
+      line.position.y = 0.02; // Slight offset to avoid z-fighting
       this.modelGroup.add(line);
       this.meshes.push(line);
     });
@@ -671,14 +731,14 @@ export class FloorplanView3D extends LitElement {
 
            if (resolvedEnt.light_type === 'spot') {
                // SpotLight
-               light = new THREE.SpotLight(0xffd27f, 0);
+               light = new THREE.SpotLight(DIMENSIONS.ENTITIES_3D.LIGHT_COLOR, 0);
                light.position.set(x, y, z);
 
-               const angleDeg = resolvedEnt.angle || 30;
+               const angleDeg = resolvedEnt.angle ?? DIMENSIONS.ENTITIES_3D.SPOT_ANGLE_DEFAULT;
                light.angle = angleDeg * (Math.PI / 180);
                light.penumbra = 0.4;
                light.decay = 2;
-               light.distance = 800;
+               light.distance = DIMENSIONS.ENTITIES_3D.SPOT_DISTANCE;
 
                const tx = x + (resolvedEnt.target_offset ? (resolvedEnt.target_offset.x || 0) : 0);
                const tz = z + (resolvedEnt.target_offset ? (resolvedEnt.target_offset.z || 0) : 0);
@@ -690,7 +750,7 @@ export class FloorplanView3D extends LitElement {
                // Visual: Cone
                const sz = DIMENSIONS.LIGHT_BULB_SIZE;
                const geom = new THREE.ConeGeometry(sz, sz*0.7, 16);
-               const mat = new THREE.MeshStandardMaterial({ color: 0x444444, roughness: 0.5 });
+               const mat = new THREE.MeshStandardMaterial({ color: COLORS.GROUND, roughness: 0.5 });
                const simpleFixture = new THREE.Mesh(geom, mat);
                simpleFixture.position.set(x, y, z);
                
@@ -701,7 +761,7 @@ export class FloorplanView3D extends LitElement {
                this.modelGroup.add(simpleFixture);
                mesh = simpleFixture;
 
-               const lens = new THREE.Mesh(new THREE.CircleGeometry(sz*0.8, 16), new THREE.MeshStandardMaterial({ color:0xffffff, emissive:0x000000 }));
+               const lens = new THREE.Mesh(new THREE.CircleGeometry(sz * 0.8, 16), new THREE.MeshStandardMaterial({ color: COLORS.WALL, emissive: COLORS.BLACK }));
                lens.rotation.x = Math.PI/2; 
                lens.position.y = -(sz*0.7)/2 - 0.1;     
                simpleFixture.add(lens);
@@ -709,13 +769,13 @@ export class FloorplanView3D extends LitElement {
 
            } else if (resolvedEnt.light_type === 'strip') {
                // Strip
-               light = new THREE.PointLight(0xffd27f, 0, 600, 2);
+               light = new THREE.PointLight(DIMENSIONS.ENTITIES_3D.LIGHT_COLOR, 0, DIMENSIONS.ENTITIES_3D.STRIP_DISTANCE, 2);
                light.position.set(x, y, z);
                this.modelGroup.add(light);
                
-               const len = resolvedEnt.length || 100;
+               const len = resolvedEnt.length ?? DIMENSIONS.ENTITIES_3D.STRIP_LENGTH_DEFAULT;
                const geom = new THREE.BoxGeometry(len, 3, 3);
-               const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x000000 });
+               const mat = new THREE.MeshStandardMaterial({ color: COLORS.WALL, emissive: COLORS.BLACK });
                const stripMesh = new THREE.Mesh(geom, mat);
                stripMesh.position.set(x, y, z);
                stripMesh.rotation.y = (resolvedEnt.rot || 0) * Math.PI / 180;
@@ -725,12 +785,12 @@ export class FloorplanView3D extends LitElement {
 
            } else {
                // Bulb
-               light = new THREE.PointLight(0xffd27f, 0, 800, 2); 
+               light = new THREE.PointLight(DIMENSIONS.ENTITIES_3D.LIGHT_COLOR, 0, DIMENSIONS.ENTITIES_3D.POINT_DISTANCE, 2); 
                light.position.set(x, y, z);
                this.modelGroup.add(light);
 
                const geom = new THREE.SphereGeometry(8, 16, 12);
-               const mat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0x000000 });
+               const mat = new THREE.MeshStandardMaterial({ color: THEME.DARK.BACKGROUND, emissive: COLORS.BLACK });
                const bMesh = new THREE.Mesh(geom, mat);
                bMesh.position.copy(light.position);
                this.modelGroup.add(bMesh);
@@ -739,9 +799,9 @@ export class FloorplanView3D extends LitElement {
            }
 
            light.castShadow = true;
-           light.shadow.mapSize.width = 512;
-           light.shadow.mapSize.height = 512;
-           light.shadow.bias = -0.0001;
+           light.shadow.mapSize.width = DIMENSIONS.ENTITIES_3D.LIGHT_SHADOW_MAP_SIZE;
+           light.shadow.mapSize.height = DIMENSIONS.ENTITIES_3D.LIGHT_SHADOW_MAP_SIZE;
+           light.shadow.bias = DIMENSIONS.LIGHTS_3D.SHADOW_BIAS;
 
            this.meshes.push(mesh);
            this.lightsMap[resolvedEnt.entity_id] = { light, bulbMesh, type: resolvedEnt.light_type || 'bulb' };
@@ -756,17 +816,19 @@ export class FloorplanView3D extends LitElement {
            if (typeof resolvedEnt.rot === 'number') camGroup.rotation.y = resolvedEnt.rot * Math.PI / 180;
 
            // Body
-           const body = new THREE.Mesh(new THREE.BoxGeometry(15, 8, 10), new THREE.MeshStandardMaterial({color: 0x222222}));
+           const b = DIMENSIONS.ENTITIES_3D.CAMERA_BODY;
+           const body = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), new THREE.MeshStandardMaterial({ color: THEME.DARK.BACKGROUND }));
            camGroup.add(body);
 
            // Lens
-           const lens = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 5, 16), new THREE.MeshStandardMaterial({color: 0x111111}));
+           const l = DIMENSIONS.ENTITIES_3D.CAMERA_LENS;
+           const lens = new THREE.Mesh(new THREE.CylinderGeometry(l.r, l.r, l.h, 16), new THREE.MeshStandardMaterial({ color: COLORS.CAMERA_LENS_DARK }));
            lens.rotation.x = Math.PI / 2; // Point cylinder along Z
            lens.position.z = 6; // Stick out front
            camGroup.add(lens);
 
            // Status LED
-           const ledS = new THREE.Mesh(new THREE.SphereGeometry(1), new THREE.MeshBasicMaterial({color: 0x00ff00}));
+           const ledS = new THREE.Mesh(new THREE.SphereGeometry(1), new THREE.MeshBasicMaterial({ color: DIMENSIONS.ENTITIES_3D.CAMERA_LED_COLOR }));
            ledS.position.set(5, 2, 5.5);
            camGroup.add(ledS);
 
@@ -782,12 +844,12 @@ export class FloorplanView3D extends LitElement {
            sGroup.position.set(x, y, z);
            if (typeof resolvedEnt.rot === 'number') sGroup.rotation.y = resolvedEnt.rot * Math.PI / 180;
 
-           let color = 0xcccccc;
-           if (resolvedEnt.entity_id.includes('temp')) color = 0xef4444; 
-           if (resolvedEnt.entity_id.includes('motion') || resolvedEnt.entity_id.includes('occupancy')) color = 0x3b82f6;
+           const E = DIMENSIONS.ENTITIES_3D;
+           let color = E.SENSOR_COLOR_DEFAULT;
+           if (resolvedEnt.entity_id.includes('temp')) color = E.SENSOR_COLOR_TEMP;
+           if (resolvedEnt.entity_id.includes('motion') || resolvedEnt.entity_id.includes('occupancy')) color = E.SENSOR_COLOR_MOTION;
 
-           // Puck shape
-           const geom = new THREE.CylinderGeometry(DIMENSIONS.SENSOR_SIZE/2, DIMENSIONS.SENSOR_SIZE/2, 3, 24);
+           const geom = new THREE.CylinderGeometry(DIMENSIONS.SENSOR_SIZE / 2, DIMENSIONS.SENSOR_SIZE / 2, E.SENSOR_CYLINDER_HEIGHT, E.SENSOR_CYLINDER_SEGMENTS);
            geom.rotateX(Math.PI/2); // Face Z (wall mount assumption)
            const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ color }));
            sGroup.add(mesh);
@@ -802,7 +864,7 @@ export class FloorplanView3D extends LitElement {
     if(this.config.windows) {
       this.config.windows.forEach(win => {
          // Resolve window configuration (width/height from percentage or explicit values)
-         const resolvedWin = resolveWindowConfig(win, 1661, DIMENSIONS.WALL_HEIGHT);
+         const resolvedWin = resolveWindowConfig(win, DIMENSIONS.DEFAULT_WALL_LENGTH, DIMENSIONS.WALL_HEIGHT);
          const width = resolvedWin.w;
          const height = resolvedWin.h;
          const glassThickness = 2; // cm
@@ -819,14 +881,14 @@ export class FloorplanView3D extends LitElement {
          
          const pane = new THREE.Mesh(
              new THREE.BoxGeometry(width, height, glassThickness), 
-             new THREE.MeshPhysicalMaterial({ color: 0xa5f3fc, transparent: true, opacity: 0.3, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide })
+             new THREE.MeshPhysicalMaterial({ color: COLORS.WINDOW_GLASS, transparent: true, opacity: DIMENSIONS.ENTITIES_3D.WINDOW_GLASS_OPACITY, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide })
          );
          pane.castShadow = false; 
          pane.receiveShadow = true;
          group.add(pane);
 
          // Frame
-         const frameMat = new THREE.MeshStandardMaterial({color:0x333333});
+         const frameMat = new THREE.MeshStandardMaterial({ color: COLORS.WINDOW_FRAME });
          // Top
          const top = new THREE.Mesh(new THREE.BoxGeometry(width + frameThick*2, frameThick, frameDepth), frameMat);
          top.position.y = height/2 + frameThick/2;
@@ -882,7 +944,7 @@ export class FloorplanView3D extends LitElement {
         grp.userData = { type: 'door', entity_id: door.entity_id, swing: door.swing };
 
         // Frame
-        const fm = new THREE.MeshStandardMaterial({color:0x5a3b1d});
+        const fm = new THREE.MeshStandardMaterial({ color: COLORS.DOOR_FRAME });
         const top = new THREE.Mesh(new THREE.BoxGeometry(width+frameThick*2, frameThick, frameDepth), fm);
         top.position.set(0, height+frameThick/2, 0);
         top.castShadow = true;
@@ -904,7 +966,7 @@ export class FloorplanView3D extends LitElement {
         pivot.position.set(-width/2, 0, 0);
         pivot.userData = { type: 'door-pivot' };
         
-        const doorM = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), new THREE.MeshStandardMaterial({color: 0x8b5a2b}));
+        const doorM = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), new THREE.MeshStandardMaterial({ color: COLORS.DOOR_LEAF }));
         doorM.position.set(width/2, height/2, 0);
         doorM.castShadow = true; 
         doorM.receiveShadow = true;
@@ -942,7 +1004,7 @@ export class FloorplanView3D extends LitElement {
                this.groundMesh.material.color.set(getTempColor(val));
           } else {
                // Default exterior temp color if missing logic?
-               this.groundMesh.material.color.set('#555555'); 
+               this.groundMesh.material.color.set(COLORS.CLIMATE_MISSING); 
           }
       } else if (this.groundMesh) {
           // Reset to theme
@@ -969,7 +1031,7 @@ export class FloorplanView3D extends LitElement {
                 // For simplicitly, recreate.
                 
                 // Get Exterior Temp for edge mixing
-                let extTemp = 15; // default
+                let extTemp = DIMENSIONS.ENTITIES_3D.EXTERIOR_TEMP_DEFAULT;
                 const extSensor = this.config.entities.find(e => e.type === 'sensor' && (e.entity_id.includes('exterior')));
                 if (extSensor && this.entities[extSensor.entity_id]) {
                      extTemp = parseFloat(this.entities[extSensor.entity_id].state);
@@ -979,7 +1041,9 @@ export class FloorplanView3D extends LitElement {
                 if (!isNaN(roomTemp) && !isNaN(extTemp)) {
                      // Generate Gradient Texture
                      const cvs = document.createElement('canvas');
-                     cvs.width = 128; cvs.height = 128;
+                     const gs = DIMENSIONS.ENTITIES_3D.CLIMATE_GRADIENT_SIZE;
+                     cvs.width = gs;
+                     cvs.height = gs;
                      const ctx = cvs.getContext('2d');
                      
                      // Center Color
@@ -990,7 +1054,8 @@ export class FloorplanView3D extends LitElement {
                      const mixTemp = (roomTemp * 0.7) + (extTemp * 0.3); 
                      const cEdge = getTempColor(mixTemp);
                      
-                     const grd = ctx.createRadialGradient(64, 64, 10, 64, 64, 80);
+                     const g = DIMENSIONS.ENTITIES_3D.CLIMATE_GRADIENT_RADII;
+                     const grd = ctx.createRadialGradient(gs/2, gs/2, g.inner, gs/2, gs/2, g.outer);
                      grd.addColorStop(0, cCenter);
                      grd.addColorStop(1, cEdge);
                      
@@ -999,12 +1064,12 @@ export class FloorplanView3D extends LitElement {
                      
                      const tex = new THREE.CanvasTexture(cvs);
                      floorMesh.material.map = tex;
-                     floorMesh.material.color.set(0xffffff); // White base for texture
+                     floorMesh.material.color.set(COLORS.WALL);
                      floorMesh.material.needsUpdate = true;
                 }
 
             } else {
-                baseColor.set('#555'); 
+                baseColor.set(COLORS.CLIMATE_MISSING); 
                 floorMesh.material.map = null;
             }
         }
@@ -1019,9 +1084,9 @@ export class FloorplanView3D extends LitElement {
              // Darken other rooms
              // If textured, darken color
              if (floorMesh.material.map) {
-                  floorMesh.material.color.set(0x888888); // Dim the white base
+                  floorMesh.material.color.set(COLORS.FOCUS_DIM_BASE);
              } else {
-                  baseColor.lerp(new THREE.Color(0x000000), 0.5);
+                  baseColor.lerp(new THREE.Color(COLORS.BLACK), DIMENSIONS.ENTITIES_3D.FOCUS_DIM_FACTOR);
                   floorMesh.material.color.copy(baseColor);
              }
         } else if (!floorMesh.material.map) {
@@ -1049,7 +1114,7 @@ export class FloorplanView3D extends LitElement {
              const isOn = stateObj && stateObj.state === 'on';
 
              // --- Color Calc ---
-             const color = new THREE.Color(0xffd27f); // Start with default warm white
+             const color = new THREE.Color(DIMENSIONS.ENTITIES_3D.LIGHT_COLOR);
              
              if (stateObj && stateObj.attributes) {
                 // If RGB provided
@@ -1068,9 +1133,10 @@ export class FloorplanView3D extends LitElement {
                                 : 255; 
              
              // Base Intensity varies by type
-             let maxLightInt = 150; 
-             if (bundle.type === 'spot') maxLightInt = 600; // Spots are more focused/intense
-             if (bundle.type === 'strip') maxLightInt = 100; // Strips often softer
+             const E = DIMENSIONS.ENTITIES_3D;
+             let maxLightInt = E.MAX_INTENSITY_BULB;
+             if (bundle.type === 'spot') maxLightInt = E.MAX_INTENSITY_SPOT;
+             if (bundle.type === 'strip') maxLightInt = E.MAX_INTENSITY_STRIP;
 
              // Actual ThreeJS intensity
              const intensity = isOn ? (brightness / 255) * maxLightInt : 0;
@@ -1087,10 +1153,10 @@ export class FloorplanView3D extends LitElement {
                  
                  // Emissive intensity needs to be reasonable so it looks like a light source
                  // 1.0 is minimal glow, 5-10 is bright.
-                 bundle.bulbMesh.material.emissiveIntensity = (brightness / 255) * 8.0; 
+                 bundle.bulbMesh.material.emissiveIntensity = (brightness / 255) * E.EMISSIVE_INTENSITY_FACTOR; 
              } else {
-                 bundle.bulbMesh.material.color.set(0x222222); // Dark grey when off
-                 bundle.bulbMesh.material.emissive.set(0x000000);
+                 bundle.bulbMesh.material.color.set(THEME.DARK.BACKGROUND);
+                 bundle.bulbMesh.material.emissive.set(COLORS.BLACK);
                  bundle.bulbMesh.material.emissiveIntensity = 0;
              }
          }
@@ -1132,8 +1198,9 @@ export class FloorplanView3D extends LitElement {
       if(!this.config || !this.meshes.length) return;
 
       const walls = this.meshes.filter(m => m.userData && m.userData.type === 'wall');
+      const opacity = DIMENSIONS.ENTITIES_3D.WALL_OPACITY_DIM;
 
-      // 1. Reset all walls to opaque
+      // Reset all walls to opaque
       walls.forEach(w => {
           if(w.material.opacity < 1) {
               w.material.opacity = 1;
@@ -1146,62 +1213,74 @@ export class FloorplanView3D extends LitElement {
 
       const baseRoom = this.config.rooms.find(r => r.id === this.selectedRoomId);
       if(!baseRoom) return;
-      
-      const room = resolveRoomCenter(baseRoom);
 
-      const rCenter = new THREE.Vector3(room.center.x, 0, room.center.z);
+      const room = resolveRoomCenter(baseRoom);
+      const rCenter = new THREE.Vector3(room.center.x - this._modelCenterX, 0, room.center.z - this._modelCenterZ);
       const camPos = this.camera.position.clone();
 
-      // Distance from camera to room center
-      const distCenter = camPos.distanceTo(rCenter);
-
-      // 2. Hide "Front" Walls
-      // Strategy: Any wall belonging to this room that is CLOSER to the camera than the Room Center
-      // is potentially blocking the view.
-      
       walls.forEach(w => {
-          // Check if this wall belongs to the selected room
           if (w.userData.id === this.selectedRoomId) {
-              // Calculate wall center (approx)
-              // Walls are placed at 'a', length rotated. 
-              // Simplest: use object position? No, object pos is 'a'.
-              // We need the midpoint of the wall.
-              // We used ExtrudeGeometry, centered geometry? No.
-              // But we can use bounding sphere.
+              // Walls of selected room: dim if between camera and room floor
               if (!w.geometry.boundingSphere) w.geometry.computeBoundingSphere();
-              
               const wallCenter = w.geometry.boundingSphere.center.clone();
               wallCenter.applyMatrix4(w.matrixWorld);
-              
               const distWall = camPos.distanceTo(wallCenter);
-
-              // If wall is significantly closer (e.g. > 2 units margin)
+              const distCenter = camPos.distanceTo(rCenter);
               if (distWall < distCenter - 2) {
-                  w.material.opacity = 0.15;
+                  w.material.opacity = opacity;
                   w.material.transparent = true;
                   w.material.needsUpdate = true;
               }
+          } else {
+              // Walls of other rooms: always translucent (5%)
+              w.material.opacity = opacity;
+              w.material.transparent = true;
+              w.material.needsUpdate = true;
           }
       });
   }
 
   animate() {
     this.animationId = requestAnimationFrame(this.animate.bind(this));
+
+    // Update compass rotation to match camera azimuth
+    const rose = this.renderRoot?.querySelector('#compass-rose');
+    if (rose && this.camera && this.controls) {
+      const target = this.controls.target;
+      const camPos = this.camera.position;
+      const azimuth = Math.atan2(camPos.x - target.x, camPos.z - target.z);
+      const northOffset = (this.config?.north_offset || 0) * Math.PI / 180;
+      const rotationDeg = azimuth * 180 / Math.PI + northOffset * 180 / Math.PI;
+      rose.style.transform = `rotate(${rotationDeg}deg)`;
+    }
     
     // Smooth Transition
     if(this.controls) {
-        // Camera Zoom
-        if(this.camera && Math.abs(this.camera.zoom - this.targetZoom) > 0.01) {
-            this.camera.zoom += (this.targetZoom - this.camera.zoom) * 0.05;
-            this.camera.updateProjectionMatrix();
+        // Camera Zoom: interpolate only when explicitly transitioning (select/deselect room)
+        // Otherwise sync targetZoom from current so user zoom via OrbitControls is preserved
+        if(this.camera) {
+            if(this._zoomTransitioning && Math.abs(this.camera.zoom - this.targetZoom) > 0.01) {
+                this.camera.zoom += (this.targetZoom - this.camera.zoom) * DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR;
+                this.camera.updateProjectionMatrix();
+            } else {
+                if(this._zoomTransitioning) this._zoomTransitioning = false;
+                this.targetZoom = this.camera.zoom;
+            }
         }
 
-        // Camera LookAt
+        // Camera LookAt (target point)
         if(this.targetLookAt) {
              const dist = this.controls.target.distanceTo(this.targetLookAt);
              if(dist > 0.1) {
-                 const step = this.targetLookAt.clone().sub(this.controls.target).multiplyScalar(0.05);
+                 const step = this.targetLookAt.clone().sub(this.controls.target).multiplyScalar(DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR);
                  this.controls.target.add(step);
+             }
+        }
+        // Camera position (move to above room center when selecting)
+        if(this.targetCameraPosition && this.camera) {
+             const dp = this.targetCameraPosition.distanceTo(this.camera.position);
+             if(dp > 1) {
+                 this.camera.position.lerp(this.targetCameraPosition, DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR);
              }
         }
         
@@ -1235,7 +1314,7 @@ export class FloorplanView3D extends LitElement {
      if (w === 0 || h === 0) return;
 
      const asp = w/h;
-     const frustumSize = 1000; // CM units - covers ~1700x1000 apartment
+     const frustumSize = DIMENSIONS.CAMERA_3D.FRUSTUM_SIZE;
      this.camera.left = -frustumSize * asp / 2;
      this.camera.right = frustumSize * asp / 2;
      this.camera.top = frustumSize / 2;
@@ -1244,59 +1323,152 @@ export class FloorplanView3D extends LitElement {
      this.renderer.setSize(w, h, false);
   }
 
+  _handlePointerDown(e) {
+      if (e.button !== 0) return;
+      this._pointerDownPos = { x: e.clientX, y: e.clientY };
+      this._didOrbit = false;
+  }
+
+  _handlePointerMove(e) {
+      if (this._pointerDownPos === null) return;
+      const dx = e.clientX - this._pointerDownPos.x;
+      const dy = e.clientY - this._pointerDownPos.y;
+      if (Math.abs(dx) > DIMENSIONS.PAN_DRAG_THRESHOLD || Math.abs(dy) > DIMENSIONS.PAN_DRAG_THRESHOLD) {
+          this._didOrbit = true;
+      }
+  }
+
+  _handlePointerUp() {
+      this._pointerDownPos = null;
+  }
+
+  _handleCompassClick(e) {
+      const compass = e.currentTarget;
+      if (!compass || !this.camera || !this.controls) return;
+      const rect = compass.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const ox = e.clientX - rect.left - cx;
+      const oy = e.clientY - rect.top - cy;
+      const angle = Math.atan2(ox, -oy) * 180 / Math.PI;
+      const deg = ((angle + 360) % 360);
+      const dir = deg < 45 || deg >= 315 ? 'n' : deg < 135 ? 'e' : deg < 225 ? 's' : 'w';
+      const target = this.controls.target;
+      const camPos = this.camera.position;
+      const dx = camPos.x - target.x;
+      const dz = camPos.z - target.z;
+      const radius = Math.sqrt(dx * dx + dz * dz) || DIMENSIONS.CAMERA_3D.COMPASS_FALLBACK_RADIUS;
+      const height = camPos.y - target.y;
+      const northOffsetRad = (this.config?.north_offset || 0) * Math.PI / 180;
+      const dirAngles = { n: Math.PI - northOffsetRad, s: -northOffsetRad, e: Math.PI / 2 - northOffsetRad, w: -Math.PI / 2 - northOffsetRad };
+      const azimuth = dirAngles[dir] ?? 0;
+      const newX = target.x + radius * Math.sin(azimuth);
+      const newZ = target.z + radius * Math.cos(azimuth);
+      this.camera.position.set(newX, target.y + height, newZ);
+  }
+
   _handleClick(e) {
-      if(!this.mount) return;
+      if (!this.mount) return;
+
+      // Ignore selection logic if user was orbiting/dragging
+      if (this._didOrbit) {
+          this.updateLayerVisuals();
+          return;
+      }
+
       const rect = this.mount.getBoundingClientRect();
       this.mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.mouse, this.camera);
       const intersects = this.raycaster.intersectObjects(this.meshes);
-      
+
       let room = null;
-      // Filter for floor meshes
       const floorHit = intersects.find(i => i.object.userData && i.object.userData.type === 'floor');
-      
-      if(floorHit) {
+
+      if (floorHit) {
           const id = floorHit.object.userData.id;
-          if(id) {
+          if (id) {
             room = this.config.rooms.find(r => r.id === id);
-            
-            // Toggle selection
+
             if (this.selectedRoomId === id) {
                 this.selectedRoomId = null;
                 this.targetZoom = 1;
-                this.centerCamera(); // Re-center on house
+                this.targetCameraPosition = null;
+                this._zoomTransitioning = true;
+                this.centerCamera();
             } else {
                 this.selectedRoomId = id;
-                this.targetZoom = 1.8; // Slight zoom
+                this.targetZoom = DIMENSIONS.ENTITIES_3D.ZOOM_SELECT_ROOM;
+                this._zoomTransitioning = true;
                 const baseRoom = this.config.rooms.find(r => r.id === id);
                 if (baseRoom) {
-                    const room = resolveRoomCenter(baseRoom);
-                    this.targetLookAt = new THREE.Vector3(room.center.x, 0, room.center.z);
+                    const resolvedRoom = resolveRoomCenter(baseRoom);
+                    if (resolvedRoom.center && this._modelCenterX != null && this._modelCenterZ != null) {
+                        const wx = resolvedRoom.center.x - this._modelCenterX;
+                        const wz = resolvedRoom.center.z - this._modelCenterZ;
+                        this.targetLookAt = new THREE.Vector3(wx, 0, wz);
+                        const camY = this.camera.position.y;
+                        this.targetCameraPosition = new THREE.Vector3(wx, camY, wz);
+                    } else {
+                        this.targetLookAt = new THREE.Vector3(0, 0, 0);
+                        this.targetCameraPosition = null;
+                    }
                 }
             }
           }
       } else {
-          // Clicked outside/empty space -> deselect
-          // But only if we have a selection
           if (this.selectedRoomId) {
             this.selectedRoomId = null;
             this.targetZoom = 1;
+            this.targetCameraPosition = null;
+            this._zoomTransitioning = true;
             this.centerCamera();
           }
       }
 
       this.updateLayerVisuals();
-      
-      this.dispatchEvent(new CustomEvent('room-select', { 
+
+      this.dispatchEvent(new CustomEvent('room-select', {
          detail: { room },
-         bubbles: true, 
-         composed: true 
+         bubbles: true,
+         composed: true
       }));
   }
 
   render() {
-    return html`<div id="mount"></div>`;
+    return html`
+      <div class="view-3d-wrapper">
+        <div id="mount"></div>
+        <div class="compass" id="compass" @click="${this._handleCompassClick}">
+          <svg viewBox="0 0 40 40">
+            <defs>
+              <linearGradient id="compass-bezel" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="rgba(80,80,80,0.9)"/>
+                <stop offset="50%" stop-color="rgba(40,40,40,0.95)"/>
+                <stop offset="100%" stop-color="rgba(25,25,25,0.9)"/>
+              </linearGradient>
+              <filter id="compass-shadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="1" stdDeviation="0.5" flood-opacity="0.4"/>
+              </filter>
+            </defs>
+            <circle cx="20" cy="20" r="19" fill="url(#compass-bezel)" opacity="0.8"/>
+            <circle cx="20" cy="20" r="17" fill="${COMPASS.INNER_FILL}" stroke="rgba(0,0,0,0.5)" stroke-width="0.5"/>
+            <circle cx="20" cy="20" r="16" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="0.5"/>
+            <g class="rose" id="compass-rose">
+              <line x1="20" y1="4" x2="20" y2="12" stroke="rgba(255,255,255,0.5)" stroke-width="1.5"/>
+              <line x1="20" y1="28" x2="20" y2="36" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
+              <line x1="4" y1="20" x2="12" y2="20" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
+              <line x1="28" y1="20" x2="36" y2="20" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
+              <polygon points="20,6 17,14 20,12 23,14" fill="${COMPASS.N_NEEDLE_FILL}"/>
+              <text class="cardinal cardinal-n" data-direction="n" x="20" y="6">N</text>
+              <text class="cardinal" data-direction="s" x="20" y="34">S</text>
+              <text class="cardinal" data-direction="w" x="4" y="20">W</text>
+              <text class="cardinal" data-direction="e" x="36" y="20">E</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    `;
   }
 }
 

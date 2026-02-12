@@ -53,7 +53,7 @@ export function resolveRooms(rooms) {
  * @param {number} wallHeight - Height of the wall in cm (optional, defaults to DIMENSIONS.WALL_HEIGHT)
  * @returns {Object} Resolved window config
  */
-export function resolveWindowConfig(window, wallLength = 1000, wallHeight = DIMENSIONS.WALL_HEIGHT) {
+export function resolveWindowConfig(window, wallLength = DIMENSIONS.DEFAULT_WALL_LENGTH, wallHeight = DIMENSIONS.WALL_HEIGHT) {
   // Width resolution: explicit w, or calculate from width_percent
   let width = window.w;
   if (!width && typeof window.width_percent === 'number') {
@@ -114,5 +114,5 @@ export function resolveEntities(entities) {
  */
 export function resolveWindows(windows, wallLengths = {}) {
   if (!windows) return [];
-  return windows.map(win => resolveWindowConfig(win, wallLengths[win.wall_id] || 1000));
+  return windows.map(win => resolveWindowConfig(win, wallLengths[win.wall_id] || DIMENSIONS.DEFAULT_WALL_LENGTH));
 }

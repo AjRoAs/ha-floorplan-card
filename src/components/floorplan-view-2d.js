@@ -1,14 +1,19 @@
 import { LitElement, html, svg, css } from 'lit';
 import { getTempColor, getProjectedDist } from '../utils/helpers';
 import { getIcon } from '../utils/icons';
-import { DIMENSIONS } from '../constants';
+import { DIMENSIONS, COLORS } from '../constants';
 import { resolveEntityPosition, resolveRoomCenter, resolveWindowConfig } from '../utils/configResolver';
 
 export class FloorplanView2D extends LitElement {
   static properties = {
     config: { type: Object },
     entities: { type: Object },
-    layer: { type: String }
+    layer: { type: String },
+    selectedRoomId: { type: String },
+    _panX: { state: true },
+    _panY: { state: true },
+    _zoom: { state: true },
+    _isPanning: { state: true },
   };
 
   static styles = css`
@@ -16,6 +21,12 @@ export class FloorplanView2D extends LitElement {
       display: block;
       width: 100%;
       height: 100%;
+      cursor: grab;
+      overflow: hidden;
+      touch-action: none;
+    }
+    :host(.panning) {
+      cursor: grabbing;
     }
     .room {
       cursor: pointer;
@@ -30,6 +41,106 @@ export class FloorplanView2D extends LitElement {
     }
   `;
 
+  constructor() {
+    super();
+    this._panX = 0;
+    this._panY = 0;
+    this._zoom = 1;
+    this._isPanning = false;
+    this._lastPointer = { x: 0, y: 0 };
+    this._panStart = { x: 0, y: 0 };
+    this._didPan = false;
+    this._lastPinchDist = 0;
+    this._lastPinchCenter = null;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._boundWheel = this._handleWheel.bind(this);
+    this._boundPointerDown = this._handlePointerDown.bind(this);
+    this._boundPointerMove = this._handlePointerMove.bind(this);
+    this._boundPointerUp = this._handlePointerUp.bind(this);
+    this._boundTouchMove = this._handleTouchMove.bind(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener('pointermove', this._boundPointerMove);
+    window.removeEventListener('pointerup', this._boundPointerUp);
+    this.removeEventListener('touchmove', this._boundTouchMove, { passive: false });
+  }
+
+  firstUpdated() {
+    this.addEventListener('touchmove', this._boundTouchMove, { passive: false });
+  }
+
+  updated(changedProperties) {
+    super.updated?.(changedProperties);
+    this.classList.toggle('panning', this._isPanning);
+  }
+
+  _screenToSvg(clientX, clientY) {
+    const svg = this.shadowRoot?.querySelector('svg');
+    if (!svg) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return null;
+    return pt.matrixTransform(ctm.inverse());
+  }
+
+  _handleWheel(e) {
+    e.preventDefault();
+    const svg = this.shadowRoot?.querySelector('svg');
+    if (!svg) return;
+    const pt = this._screenToSvg(e.clientX, e.clientY);
+    if (!pt) return;
+    const factor = 1 - e.deltaY * DIMENSIONS.ZOOM_SENSITIVITY;
+    const newZoom = Math.max(DIMENSIONS.ZOOM_MIN, Math.min(DIMENSIONS.ZOOM_MAX, this._zoom * factor));
+    this._panX = pt.x - (pt.x - this._panX) * (newZoom / this._zoom);
+    this._panY = pt.y - (pt.y - this._panY) * (newZoom / this._zoom);
+    this._zoom = newZoom;
+  }
+
+  _handlePointerDown(e) {
+    if (e.button !== 0) return;
+    this._panStart = { x: e.clientX, y: e.clientY };
+    this._lastPointer = { x: e.clientX, y: e.clientY };
+    this._didPan = false;
+    this._isPanning = true;
+    window.addEventListener('pointermove', this._boundPointerMove);
+    window.addEventListener('pointerup', this._boundPointerUp);
+  }
+
+  _handlePointerMove(e) {
+    if (!this._isPanning) return;
+    const dx = e.clientX - this._lastPointer.x;
+    const dy = e.clientY - this._lastPointer.y;
+    if (Math.abs(dx) > DIMENSIONS.PAN_DRAG_THRESHOLD || Math.abs(dy) > DIMENSIONS.PAN_DRAG_THRESHOLD) {
+      if (!this._didPan) {
+        this._didPan = true;
+        this.setPointerCapture?.(e.pointerId);
+      }
+    }
+    const svg = this.shadowRoot?.querySelector('svg');
+    if (!svg || !this._vbWidth || !this._vbHeight) return;
+    const rect = svg.getBoundingClientRect();
+    const scale = Math.min(rect.width / this._vbWidth, rect.height / this._vbHeight);
+    if (scale <= 0) return;
+    this._panX += dx / scale;
+    this._panY += dy / scale;
+    this._lastPointer = { x: e.clientX, y: e.clientY };
+  }
+
+  _handlePointerUp(e) {
+    if (e.button !== 0) return;
+    this._isPanning = false;
+    if (this._didPan) this.releasePointerCapture?.(e.pointerId);
+    window.removeEventListener('pointermove', this._boundPointerMove);
+    window.removeEventListener('pointerup', this._boundPointerUp);
+  }
+
   render() {
     if (!this.config) return html``;
     
@@ -43,12 +154,16 @@ export class FloorplanView2D extends LitElement {
             maxZ = Math.max(maxZ, p[1]);
         });
     });
-    const padding = 10;
-    const viewBox = `${minX - padding} ${minZ - padding} ${maxX - minX + padding*2} ${maxZ - minZ + padding*2}`;
+    const padding = DIMENSIONS.VIEW_2D_PADDING;
+    const vbWidth = maxX - minX + padding * 2;
+    const vbHeight = maxZ - minZ + padding * 2;
+    const viewBox = `${minX - padding} ${minZ - padding} ${vbWidth} ${vbHeight}`;
+    this._vbWidth = vbWidth;
+    this._vbHeight = vbHeight;
 
     // Exterior Temperature
-    let extTemp = 15; // default
-    let extColor = '#777777';
+    let extTemp = DIMENSIONS.ENTITIES_3D.EXTERIOR_TEMP_DEFAULT;
+    let extColor = COLORS.CLIMATE_EXTERIOR_DEFAULT;
     if(this.layer === 'climate') {
         const extSensor = this.config.entities.find(e => e.type === 'sensor' && (e.entity_id.includes('exterior') || e.entity_id.includes('outdoor')));
         if (extSensor && this.entities[extSensor.entity_id]) {
@@ -61,8 +176,19 @@ export class FloorplanView2D extends LitElement {
         }
     }
 
+    const transform = `translate(${this._panX}, ${this._panY}) scale(${this._zoom})`;
+
     return html`
-      <svg width="100%" height="100%" viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet">
+      <svg 
+        width="100%" 
+        height="100%" 
+        viewBox="${viewBox}" 
+        preserveAspectRatio="xMidYMid meet"
+        @wheel="${this._handleWheel}"
+        @pointerdown="${this._handlePointerDown}"
+        @dblclick="${this._handleDoubleClick}"
+      >
+        <g transform="${transform}">
         <defs>
           ${this.layer === 'climate' ? this.config.rooms.map(room => {
              const tempSensor = this.config.entities.find(e => e.room === room.id && e.type === 'sensor' && (e.entity_id.includes('temp') || e.entity_id.includes('climate')));
@@ -86,7 +212,7 @@ export class FloorplanView2D extends LitElement {
 
         <!-- Exterior Background -->
         ${this.layer === 'climate' ? svg`
-            <rect x="${minX - 100}" y="${minZ - 100}" width="${maxX - minX + 200}" height="${maxZ - minZ + 200}" fill="${extColor}" opacity="0.6"/>
+            <rect x="${minX - DIMENSIONS.VIEW_2D_EXTERIOR_EXPAND}" y="${minZ - DIMENSIONS.VIEW_2D_EXTERIOR_EXPAND}" width="${maxX - minX + DIMENSIONS.VIEW_2D_EXTERIOR_EXPAND * 2}" height="${maxZ - minZ + DIMENSIONS.VIEW_2D_EXTERIOR_EXPAND * 2}" fill="${extColor}" opacity="0.6"/>
         ` : ''}
 
         <!-- Rooms -->
@@ -166,7 +292,7 @@ export class FloorplanView2D extends LitElement {
                     // Use gradient
                     fillColor = `url(#grad-${resolvedRoom.id})`;
                 } else {
-                    fillColor = '#555';
+                    fillColor = COLORS.CLIMATE_MISSING;
                 }
              } else if(this.layer === 'lights') {
                 // Dim rooms if lights layer is active but just show color for now or specific light logic
@@ -174,6 +300,8 @@ export class FloorplanView2D extends LitElement {
                 // but we could dim it. Sticking to original logic.
              }
 
+             const isDimmed = this.selectedRoomId && this.selectedRoomId !== resolvedRoom.id;
+             const roomOpacity = isDimmed ? DIMENSIONS.ENTITIES_3D.ROOM_DIM_OPACITY_2D : 1;
              return svg`
               <!-- Room fill area -->
               <path 
@@ -181,6 +309,7 @@ export class FloorplanView2D extends LitElement {
                 d="${fillPathData}"
                 fill="${fillColor}"
                 stroke="none"
+                opacity="${roomOpacity}"
                 @click="${() => this._handleRoomClick(resolvedRoom)}"
               />
               <!-- Room walls -->
@@ -188,14 +317,15 @@ export class FloorplanView2D extends LitElement {
                 class="room-walls"
                 d="${wallPathData}"
                 fill="none"
-                stroke="#333"
+                stroke="${COLORS.WALL_2D}"
                 stroke-width="${DIMENSIONS.LINE_WIDTH_2D}"
+                opacity="${roomOpacity}"
                 @click="${() => this._handleRoomClick(resolvedRoom)}"
               />
               <!-- Room Label -->
               ${resolvedRoom.center ? svg`
                  <text x="${resolvedRoom.center.x}" y="${resolvedRoom.center.z}" 
-                       text-anchor="middle" fill="#222" font-size="${DIMENSIONS.FONT_SIZE_2D}" font-weight="bold" opacity="0.6">
+                       text-anchor="middle" fill="${COLORS.ROOM_LABEL}" font-size="${DIMENSIONS.FONT_SIZE_2D}" font-weight="bold" opacity="${DIMENSIONS.ROOM_LABEL_OPACITY}">
                    ${resolvedRoom.name}
                  </text>
               ` : ''}
@@ -207,20 +337,16 @@ export class FloorplanView2D extends LitElement {
         <g>
             ${this.config.windows ? this.config.windows.map(win => {
                 // Resolve window configuration (width/height from percentage or explicit values)
-                const resolvedWin = resolveWindowConfig(win, 1661, DIMENSIONS.WALL_HEIGHT);
+                const resolvedWin = resolveWindowConfig(win, DIMENSIONS.DEFAULT_WALL_LENGTH, DIMENSIONS.WALL_HEIGHT);
                 const w = resolvedWin.w;
                 const h = DIMENSIONS.WALL_THICKNESS; // Wall thickness in 2D (thickness of wall line)
                 return svg`
                   <g transform="translate(${win.x}, ${win.z}) rotate(${win.rot || 0})">
                     <!-- White sill -->
-                    <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="#f0f0f0" />
-                    
-                    <!-- Frame Sides -->
-                    <rect x="${-w/2}" y="${-h/2}" width="4" height="${h}" fill="#333" />
-                    <rect x="${w/2 - 4}" y="${-h/2}" width="4" height="${h}" fill="#333" />
-                    
-                    <!-- Glass Pane -->
-                    <rect x="${-w/2 + 4}" y="-2" width="${w - 8}" height="4" fill="#bfdbfe" stroke="#64748b" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/6}" />
+                    <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_SILL}" />
+                    <rect x="${-w/2}" y="${-h/2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
+                    <rect x="${w/2 - 4}" y="${-h/2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
+                    <rect x="${-w/2 + 4}" y="-2" width="${w - 8}" height="4" fill="${COLORS.WINDOW_GLASS}" stroke="${COLORS.WINDOW_GLASS_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/6}" />
                   </g>
                 `;
             }): ''}
@@ -246,24 +372,24 @@ export class FloorplanView2D extends LitElement {
                      <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill-opacity="0" />
 
                      <!-- Jambs -->
-                     <rect x="${-w/2}" y="${-h/2}" width="5" height="${h}" fill="#402e20" />
-                     <rect x="${w/2 - 5}" y="${-h/2}" width="5" height="${h}" fill="#402e20" />
+                     <rect x="${-w/2}" y="${-h/2}" width="5" height="${h}" fill="${COLORS.DOOR_FRAME}" />
+                     <rect x="${w/2 - 5}" y="${-h/2}" width="5" height="${h}" fill="${COLORS.DOOR_FRAME}" />
                      
                      ${isOpen ? svg`
                        <!-- Door Leaf (Open - parallel to frame, along the wall) -->
                        <rect x="${-w/2}" y="${swingOut ? DIMENSIONS.WALL_THICKNESS/2 - 2.5 : -DIMENSIONS.WALL_THICKNESS/2 - 2.5}" width="${w}" height="5" 
-                             fill="#8b5a2b" stroke="#3e2723" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/6}" opacity="0.8" />
+                             fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/6}" opacity="0.8" />
                      ` : svg`
                        <!-- Door Leaf (Closed - in frame) -->
                        <rect x="${-w/2}" y="${swingOut ? 0 : -w}" width="5" height="${w}" 
-                             fill="#8b5a2b" stroke="#3e2723" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/6}" />
+                             fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/6}" />
                        
                        <!-- Swing Arc (only show when closed) -->
                        <path d="${swingOut ? 
                          `M ${-w/2 + 5} 0 A ${w} ${w} 0 0 0 ${w/2} ${w}` : 
                          `M ${-w/2 + 5} ${-w} A ${w} ${w} 0 0 1 ${w/2} 0`}" 
                              fill="none" 
-                             stroke="#8b5a2b" 
+                             stroke="${COLORS.DOOR_LEAF}" 
                              stroke-width="${DIMENSIONS.LINE_WIDTH_2D/6}" 
                              stroke-dasharray="10,10" 
                              opacity="0.7" />
@@ -291,8 +417,9 @@ export class FloorplanView2D extends LitElement {
                });
 
                // Determine Global Position
-               let cx = room.center ? room.center.x : (rMinX + 100);
-               let cz = room.center ? room.center.z : (rMinZ + 100);
+               const fallback = DIMENSIONS.ROOM_CENTER_FALLBACK_OFFSET;
+               let cx = room.center ? room.center.x : (rMinX + fallback);
+               let cz = room.center ? room.center.z : (rMinZ + fallback);
 
                if (typeof resolvedEnt.x === 'number' && typeof resolvedEnt.z === 'number') {
                    cx = rMinX + resolvedEnt.x;
@@ -309,14 +436,14 @@ export class FloorplanView2D extends LitElement {
 
                const stateObj = this.entities[resolvedEnt.entity_id];
                const isActive = stateObj && stateObj.state !== 'off' && stateObj.state !== 'unavailable';
-               const iconColor = isActive ? '#fbbf24' : '#555';
+               const iconColor = isActive ? COLORS.ICON_ACTIVE : COLORS.ICON_INACTIVE;
                
                // Scale for CM (Icon box ~24px, scale by FONT_SIZE_ICONS_2D)
                const scale = DIMENSIONS.FONT_SIZE_ICONS_2D; 
-               const offset = 12 * scale; // Center the icon
+               const offset = DIMENSIONS.ICON_CENTER_OFFSET * scale;
 
                return svg`
-                  <circle cx="${cx}" cy="${cz}" r="15" fill="white" stroke="#333" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/4}"/>
+                  <circle cx="${cx}" cy="${cz}" r="15" fill="${COLORS.ICON_BG}" stroke="${COLORS.WALL_2D}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/4}"/>
                   <g transform="translate(${cx - offset}, ${cz - offset}) scale(${scale})">
                       <g fill="${iconColor}" stroke="${iconColor}">
                         ${getIcon(resolvedEnt.entity_id)}
@@ -325,16 +452,49 @@ export class FloorplanView2D extends LitElement {
                `;
            })}
         </g>
+        </g>
       </svg>
     `;
   }
 
   _handleRoomClick(room) {
+     if (this._didPan) return;
      this.dispatchEvent(new CustomEvent('room-select', { 
          detail: { room },
          bubbles: true, 
          composed: true 
      }));
+  }
+
+  _handleDoubleClick() {
+     this._panX = 0;
+     this._panY = 0;
+     this._zoom = 1;
+  }
+
+  _handleTouchMove(e) {
+    if (e.touches.length !== 2) {
+      this._lastPinchDist = 0;
+      return;
+    }
+    e.preventDefault();
+    const t0 = e.touches[0];
+    const t1 = e.touches[1];
+    const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+    const centerX = (t0.clientX + t1.clientX) / 2;
+    const centerY = (t0.clientY + t1.clientY) / 2;
+    const svg = this.shadowRoot?.querySelector('svg');
+    if (!svg) return;
+    const pt = this._screenToSvg(centerX, centerY);
+    if (!pt) return;
+    if (this._lastPinchDist > 0) {
+      const scale = dist / this._lastPinchDist;
+      const newZoom = Math.max(DIMENSIONS.ZOOM_MIN, Math.min(DIMENSIONS.ZOOM_MAX, this._zoom * scale));
+      this._panX = pt.x - (pt.x - this._panX) * (newZoom / this._zoom);
+      this._panY = pt.y - (pt.y - this._panY) * (newZoom / this._zoom);
+      this._zoom = newZoom;
+    }
+    this._lastPinchDist = dist;
   }
 }
 

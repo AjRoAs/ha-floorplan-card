@@ -157,11 +157,13 @@ export class FloorplanCard extends LitElement {
                         .config="${cfg}" 
                         .entities="${startObj}" 
                         .layer="${this._layer}"
+                        .selectedRoomId="${this._selectedRoom?.id}"
                         @room-select="${this._handleRoomSelect}"></floorplan-view-3d>`
               : html`<floorplan-view-2d 
                         .config="${cfg}" 
                         .entities="${startObj}" 
                         .layer="${this._layer}"
+                        .selectedRoomId="${this._selectedRoom?.id}"
                         @room-select="${this._handleRoomSelect}"></floorplan-view-2d>`
             }
         </div>

@@ -311,6 +311,25 @@ npm run build
 
 ## 📝 Changelog
 
+### v1.1.0 (2026-02-12)
+
+**Vista 2D:**
+- ✅ Zoom con rueda de ratón y pinch de dos dedos
+- ✅ Pan por arrastre (doble clic para resetear vista)
+- ✅ **Selección de habitaciones**: corrección de `setPointerCapture` — se llama solo al detectar pan (superar umbral de arrastre), permitiendo que los clics en paths lleguen correctamente y se seleccionen las habitaciones
+
+**Vista 3D:**
+- ✅ Compás interactivo (esquina inferior izquierda): rotación según azimut y `north_offset`, clic en N/S/E/W para posicionar cámara
+- ✅ Centro y zoom automático al seleccionar habitación (cámara encima del centro)
+- ✅ Transparencia de muros: habitaciones no seleccionadas y muros que tapan la vista al 5%
+- ✅ Distinción clic vs arrastre para no seleccionar al orbitar
+- ✅ Zoom del usuario preservado cuando no hay transición activa
+
+**Común:**
+- ✅ Oscurecimiento de habitaciones no seleccionadas (2D: opacity 0.35, 3D: existente reforzado)
+- ✅ Constantes centralizadas en `constants.js` (dimensiones, colores, tema, compás, etc.)
+- ✅ Corrección de `north_offset` para dirección del compás
+
 ### v1.0.0 (2026-02-12)
 
 **Características principales:**
