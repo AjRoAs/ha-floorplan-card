@@ -342,7 +342,7 @@ Las contribuciones son bienvenidas. Por favor abre un issue primero para discuti
 
 ## 👤 Autor
 
-GitHub: [@aroja](https://github.com/aroja)
+GitHub: [@ajroas](https://github.com/ajroas)
 
 title: Plano Interactivo
 rooms:
