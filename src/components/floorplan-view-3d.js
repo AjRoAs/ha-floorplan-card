@@ -155,7 +155,7 @@ export class FloorplanView3D extends LitElement {
   }
 
   updated(changedProperties) {
-     if (changedProperties.has('selectedRoomId') && this.config?.rooms && this.camera && this._modelCenterX != null) {
+     if (changedProperties.has('selectedRoomId') && this.config?.rooms && this.camera && this._modelCenterX != null && this._modelCenterZ != null) {
         if (this.selectedRoomId) {
             const baseRoom = this.config.rooms.find(r => r.id === this.selectedRoomId);
             if (baseRoom) {
@@ -171,7 +171,7 @@ export class FloorplanView3D extends LitElement {
             }
         } else {
             this.targetLookAt = new THREE.Vector3(0, 0, 0);
-            this.targetCameraPosition = new THREE.Vector3(0, this.camera.position.y, 0);
+            this.targetCameraPosition = null;
             this.targetZoom = 1;
             this._zoomTransitioning = true;
         }
@@ -767,7 +767,7 @@ export class FloorplanView3D extends LitElement {
                light.distance = DIMENSIONS.ENTITIES_3D.SPOT_DISTANCE;
 
                const tx = x + (resolvedEnt.target_offset ? (resolvedEnt.target_offset.x || 0) : 0);
-               const tz = z - (resolvedEnt.target_offset ? (resolvedEnt.target_offset.z || 0) : 0);
+               const tz = z + (resolvedEnt.target_offset ? (resolvedEnt.target_offset.z || 0) : 0);
                
                light.target.position.set(tx, 0, tz);
                this.modelGroup.add(light);
@@ -1117,7 +1117,7 @@ export class FloorplanView3D extends LitElement {
                      grd.addColorStop(1, cEdge);
                      
                      ctx.fillStyle = grd;
-                     ctx.fillRect(0,0,128,128);
+                     ctx.fillRect(0, 0, gs, gs);
                      
                      const tex = new THREE.CanvasTexture(cvs);
                      floorMesh.material.map = tex;
@@ -1354,10 +1354,20 @@ export class FloorplanView3D extends LitElement {
     
     // Smooth Transition
     if(this.controls) {
-        // Camera Zoom: interpolate only when explicitly transitioning (select/deselect room)
-        // Otherwise sync targetZoom from current so user zoom via OrbitControls is preserved
+        const targetDist = this.targetLookAt ? this.controls.target.distanceTo(this.targetLookAt) : 0;
+        const cameraDist = this.targetCameraPosition && this.camera ? this.targetCameraPosition.distanceTo(this.camera.position) : 0;
+        const zoomDist = this.camera ? Math.abs(this.camera.zoom - this.targetZoom) : 0;
+        const isTransitioning = (this.targetLookAt && targetDist > 0.1) || (this.targetCameraPosition && cameraDist > 1) || (this._zoomTransitioning && zoomDist > 0.01);
+
+        if (isTransitioning) {
+            this.controls.enabled = false;
+        } else {
+            if (!this.controls.enabled) this.controls.enabled = true;
+        }
+
+        // Camera Zoom
         if(this.camera) {
-            if(this._zoomTransitioning && Math.abs(this.camera.zoom - this.targetZoom) > 0.01) {
+            if(this._zoomTransitioning && zoomDist > 0.01) {
                 this.camera.zoom += (this.targetZoom - this.camera.zoom) * DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR;
                 this.camera.updateProjectionMatrix();
             } else {
@@ -1366,27 +1376,7 @@ export class FloorplanView3D extends LitElement {
             }
         }
 
-        // Camera LookAt (target point)
-        if(this.targetLookAt) {
-             const dist = this.controls.target.distanceTo(this.targetLookAt);
-             if(dist > 0.1) {
-                 const step = this.targetLookAt.clone().sub(this.controls.target).multiplyScalar(DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR);
-                 this.controls.target.add(step);
-             } else if (!this.selectedRoomId) {
-                 this.targetLookAt = null;
-             }
-        }
-        // Camera position (above room when selected, above center when deselected)
-        if(this.targetCameraPosition && this.camera) {
-             const dp = this.targetCameraPosition.distanceTo(this.camera.position);
-             if(dp > 1) {
-                 this.camera.position.lerp(this.targetCameraPosition, DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR);
-             } else if (!this.selectedRoomId) {
-                 this.targetCameraPosition = null;
-             }
-        }
-
-        // Con habitación seleccionada: forzar target y lookAt al centro de la habitación (antes de controls.update)
+        // Con habitación seleccionada: target siempre al centro de la habitación (antes de lerps para que sea la base de la transición)
         if (this.selectedRoomId && this.config?.rooms && this._modelCenterX != null && this._modelCenterZ != null) {
             const baseRoom = this.config.rooms.find(r => r.id === this.selectedRoomId);
             if (baseRoom) {
@@ -1397,6 +1387,21 @@ export class FloorplanView3D extends LitElement {
                     this.controls.target.set(wx, 0, wz);
                 }
             }
+        }
+
+        // Camera LookAt: limpiar targetLookAt cuando deseleccionamos
+        if(this.targetLookAt && !this.selectedRoomId) {
+            const dist = this.controls.target.distanceTo(this.targetLookAt);
+            if(dist < 0.1) this.targetLookAt = null;
+        }
+        // Camera position: animar hacia arriba de la habitación
+        if(this.targetCameraPosition && this.camera) {
+             const dp = this.targetCameraPosition.distanceTo(this.camera.position);
+             if(dp > 1) {
+                 this.camera.position.lerp(this.targetCameraPosition, DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR);
+             } else if (!this.selectedRoomId) {
+                 this.targetCameraPosition = null;
+             }
         }
         
         this.controls.update();
@@ -1456,7 +1461,7 @@ export class FloorplanView3D extends LitElement {
               this._zoomTransitioning = true;
               this.centerCamera();
               this.targetLookAt = new THREE.Vector3(0, 0, 0);
-              this.targetCameraPosition = new THREE.Vector3(0, this.camera.position.y, 0);
+              this.targetCameraPosition = null;
               this.updateLayerVisuals();
               this.dispatchEvent(new CustomEvent('room-select', { detail: { room: null }, bubbles: true, composed: true }));
           }
@@ -1520,9 +1525,8 @@ export class FloorplanView3D extends LitElement {
                 this.targetZoom = 1;
                 this._zoomTransitioning = true;
                 this.centerCamera();
-                // Volver cámara sobre centro del modelo (vista normal)
                 this.targetLookAt = new THREE.Vector3(0, 0, 0);
-                this.targetCameraPosition = new THREE.Vector3(0, this.camera.position.y, 0);
+                this.targetCameraPosition = null;
             } else {
                 this.selectedRoomId = id;
                 this.targetZoom = DIMENSIONS.ENTITIES_3D.ZOOM_SELECT_ROOM;
@@ -1534,8 +1538,7 @@ export class FloorplanView3D extends LitElement {
                         const wx = resolvedRoom.center.x - this._modelCenterX;
                         const wz = resolvedRoom.center.z - this._modelCenterZ;
                         this.targetLookAt = new THREE.Vector3(wx, 0, wz);
-                        const camY = this.camera.position.y;
-                        this.targetCameraPosition = new THREE.Vector3(wx, camY, wz);
+                        this.targetCameraPosition = new THREE.Vector3(wx, this.camera.position.y, wz);
                     } else {
                         this.targetLookAt = new THREE.Vector3(0, 0, 0);
                         this.targetCameraPosition = null;
@@ -1550,7 +1553,7 @@ export class FloorplanView3D extends LitElement {
             this._zoomTransitioning = true;
             this.centerCamera();
             this.targetLookAt = new THREE.Vector3(0, 0, 0);
-            this.targetCameraPosition = new THREE.Vector3(0, this.camera.position.y, 0);
+            this.targetCameraPosition = null;
           }
       }
 

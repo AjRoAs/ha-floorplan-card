@@ -142,7 +142,7 @@ export class FloorplanView2D extends LitElement {
   }
 
   _handlePointerUp(e) {
-    if (e.button !== 0) return;
+    if (!this._isPanning) return;
     this._isPanning = false;
     if (this._didPan) this.releasePointerCapture?.(e.pointerId);
     window.removeEventListener('pointermove', this._boundPointerMove);
