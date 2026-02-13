@@ -1,3 +1,8 @@
+// Multi-floor defaults
+export const FLOOR_DEFAULTS = {
+  levels: 1,
+};
+
 // Physical Dimensions (in centimeters)
 export const DIMENSIONS = {
   WALL_HEIGHT: 260,
@@ -27,7 +32,7 @@ export const DIMENSIONS = {
     light: { x: 100, z: 100, height_offset: 0.8 },
     camera: { x: 50, z: 50, height_offset: 0.9 },
     sensor: { x: 150, z: 75, height_offset: 0.5 },
-    switch: { x: 120, z: 20, height_offset: 0.4 }
+    switch: { x: 120, z: 20, height_offset: 0.4 },
   },
 
   // 2D View
@@ -63,7 +68,7 @@ export const DIMENSIONS = {
     MAX_DISTANCE: 100000,
     ORBIT_BASE_DISTANCE: 1500,
     FRUSTUM_SIZE: 1000,
-    COMPASS_FALLBACK_RADIUS: 500
+    COMPASS_FALLBACK_RADIUS: 500,
   },
 
   // 3D Model configuration
@@ -75,7 +80,7 @@ export const DIMENSIONS = {
     SHADOW_CAMERA_SIZE: 2000,
     SHADOW_NEAR: 0.01,
     SHADOW_FAR: 5000,
-    INIT_RESIZE_DELAY_MS: 100
+    INIT_RESIZE_DELAY_MS: 100,
   },
 
   // 3D Lights
@@ -95,7 +100,7 @@ export const DIMENSIONS = {
     ELEVATION_NIGHT_VISIBLE: -15,
     SHADOW_MAP_SIZE: 2048,
     SHADOW_BIAS: -0.0001,
-    SHADOW_NORMAL_BIAS: 0.05
+    SHADOW_NORMAL_BIAS: 0.05,
   },
 
   // 3D Entities
@@ -125,10 +130,10 @@ export const DIMENSIONS = {
     CLIMATE_GRADIENT_RADII: { inner: 10, outer: 80 },
     WALL_OPACITY_DIM: 0.05,
     FOCUS_DIM_FACTOR: 0.5,
-  ROOM_DIM_OPACITY_2D: 0.35,
+    ROOM_DIM_OPACITY_2D: 0.35,
     SMOOTH_TRANSITION_FACTOR: 0.05,
-    ZOOM_SELECT_ROOM: 1.8
-  }
+    ZOOM_SELECT_ROOM: 1.8,
+  },
 };
 
 // Visual Settings (colors used in 2D and 3D)
@@ -137,23 +142,23 @@ export const COLORS = {
   FLOOR: 0xeeeeee,
   GROUND: 0x333333,
   WINDOW_GLASS: 0xa5f3fc,
-  WINDOW_GLASS_STROKE: '#64748b',
-  DOOR_FRAME: '#5a3b1d',
-  DOOR_LEAF: '#8b5a2b',
-  DOOR_STROKE: '#3e2723',
-  WINDOW_SILL: '#f0f0f0',
-  WINDOW_FRAME: '#333333',
-  WALL_2D: '#333333',
-  ROOM_LABEL: '#222222',
-  ICON_ACTIVE: '#fbbf24',
-  ICON_INACTIVE: '#555555',
-  ICON_BG: '#ffffff',
+  WINDOW_GLASS_STROKE: "#64748b",
+  DOOR_FRAME: "#5a3b1d",
+  DOOR_LEAF: "#8b5a2b",
+  DOOR_STROKE: "#3e2723",
+  WINDOW_SILL: "#f0f0f0",
+  WINDOW_FRAME: "#333333",
+  WALL_2D: "#333333",
+  ROOM_LABEL: "#222222",
+  ICON_ACTIVE: "#fbbf24",
+  ICON_INACTIVE: "#555555",
+  ICON_BG: "#ffffff",
   ROOM_DIM: 0x555555,
-  CLIMATE_EXTERIOR_DEFAULT: '#777777',
-  CLIMATE_MISSING: '#555555',
-  FOCUS_DIM_BASE: '#888888',
+  CLIMATE_EXTERIOR_DEFAULT: "#777777",
+  CLIMATE_MISSING: "#555555",
+  FOCUS_DIM_BASE: "#888888",
   BLACK: 0x000000,
-  CAMERA_LENS_DARK: 0x111111
+  CAMERA_LENS_DARK: 0x111111,
 };
 
 // Theme colors (dark/light mode)
@@ -162,14 +167,14 @@ export const THEME = {
     BACKGROUND: 0x222222,
     GROUND: 0x1a1a1a,
     WALL: 0x5a6370,
-    LINES: 0x555555
+    LINES: 0x555555,
   },
   LIGHT: {
     BACKGROUND: 0xf5f5f5,
     GROUND: 0xe0e0e0,
     WALL: 0xffffff,
-    LINES: 0xcccccc
-  }
+    LINES: 0xcccccc,
+  },
 };
 
 // Compass UI
@@ -179,8 +184,8 @@ export const COMPASS = {
   LEFT: 12,
   SVG_SIZE: 40,
   VIEWBOX: 40,
-  N_NEEDLE_FILL: '#94c5ff',
-  CARDINAL_HOVER: '#fff',
-  BG_GRADIENT: ['#2a2a2a', '#1a1a1a', '#0d0d0d'],
-  INNER_FILL: '#0f0f0f'
+  N_NEEDLE_FILL: "#94c5ff",
+  CARDINAL_HOVER: "#fff",
+  BG_GRADIENT: ["#2a2a2a", "#1a1a1a", "#0d0d0d"],
+  INNER_FILL: "#0f0f0f",
 };

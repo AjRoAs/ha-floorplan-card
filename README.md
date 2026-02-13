@@ -96,6 +96,10 @@ north_offset: 90
 
 ## ⚙️ Configuración
 
+**Formato y flujo:** Ver [docs/CONFIG_FORMAT.md](docs/CONFIG_FORMAT.md) para el flujo entre Home Assistant y la tarjeta, y el esquema de datos.
+
+**Config demo:** `config.example.yaml` — configuración completa para copiar en Lovelace.
+
 ### Estructura Básica
 
 ```yaml
@@ -108,8 +112,8 @@ rooms:
     name: Living
     color: "#e2e8f0"
     points: [[0,0], [400,0], [400,300], [0,300]]
-    walls: [0, 1, 2, 3]  # Opcional: índices de muros a dibujar
-    
+    open_walls: []  # Opcional: índices de segmentos a dejar abiertos (terrazas)
+
 windows:
   - x: 200
     z: 0
@@ -117,7 +121,7 @@ windows:
     h: 120
     y: 90
     rot: 0
-    
+
 doors:
   - x: 400
     z: 150
@@ -125,8 +129,8 @@ doors:
     h: 210
     rot: 90
     swing: 'in'  # 'in' o 'out'
-    entity_id: 'binary_sensor.living_door'
-    
+    entities: ['binary_sensor.living_door']
+
 entities:
   - entity_id: 'light.living_main'
     room: 'living'
@@ -137,6 +141,29 @@ entities:
     height_offset: 0.8
 ```
 
+### Multi-piso (varios niveles)
+
+Cuando `levels > 1` se usa el array `floors`. Aparece un selector de piso en el header.
+
+```yaml
+levels: 2
+floors:
+  - id: 0
+    name: "Planta Baja"
+    rooms: [...]
+    windows: [...]
+    doors: [...]
+    entities: [...]
+  - id: 1
+    name: "Piso 1"
+    rooms: [...]
+    windows: [...]
+    doors: [...]
+    entities: [...]
+```
+
+Con `levels: 1` (por defecto) se usa la estructura plana (`rooms`, `windows`, etc. en la raíz).
+
 ### Habitaciones
 
 ```yaml
@@ -145,7 +172,7 @@ rooms:
     name: Terraza
     color: "#dbeafe"
     points: [[0,0], [300,0], [300,200], [0,200]]
-    walls: [1, 2, 3]  # Solo 3 muros, frente abierto
+    open_walls: [0]  # Segmento 0 abierto (sin muro)
     center: {x: 150, z: 100}  # Opcional, se calcula automáticamente
 ```
 
@@ -154,7 +181,7 @@ rooms:
 - `name`: Nombre a mostrar (string)
 - `color`: Color de relleno (hex)
 - `points`: Array de coordenadas [x, z] en cm
-- `walls`: Array opcional de índices de segmentos a dibujar
+- `open_walls`: Array opcional de índices de segmentos a dejar abiertos
 - `center`: Opcional, se calcula automáticamente como centroide
 
 ### Ventanas
@@ -167,7 +194,7 @@ windows:
     h: 120           # Alto absoluto en cm
     y: 90            # Elevación desde piso (default: 90cm)
     rot: 0           # 0=paralelo a X, 90=paralelo a Z
-    
+
   - x: 400
     z: 150
     width_percent: 60    # 60% del largo del muro
@@ -182,6 +209,7 @@ windows:
 - `h` o `height_percent`: Alto
 - `y`: Elevación (default: 90cm)
 - `rot`: Rotación en grados
+- `entity_id` o `entities`: Entidades asociadas (sensores, covers). `entities` permite varias por ventana.
 
 ### Puertas
 
@@ -193,7 +221,8 @@ doors:
     h: 210           # Alto (default: 210cm)
     rot: 0           # Rotación
     swing: 'in'      # Dirección: 'in'=adentro, 'out'=afuera
-    entity_id: 'binary_sensor.entry_door'  # Sensor de estado
+    entities:        # Sensores de estado (cualquiera abierto = puerta abierta)
+      - binary_sensor.entry_door
 ```
 
 **Propiedades:**
@@ -202,7 +231,7 @@ doors:
 - `h`: Alto (default: 210cm)
 - `rot`: Rotación (0 o 90)
 - `swing`: Dirección de apertura ('in' o 'out')
-- `entity_id`: Sensor binario para estado abierto/cerrado
+- `entities`: Sensores para estado abierto/cerrado (admite varios). `entity_id` legacy también.
 
 ### Entidades
 
@@ -213,7 +242,7 @@ entities:
     room: 'living'
     type: 'light'
     light_type: 'bulb'
-    
+
   # Foco direccional
   - entity_id: 'light.corner_spot'
     room: 'living'
@@ -221,7 +250,7 @@ entities:
     light_type: 'spot'
     angle: 45
     target_offset: {x: -100, z: -50}
-    
+
   # Tira LED
   - entity_id: 'light.kitchen_strip'
     room: 'kitchen'
@@ -229,12 +258,12 @@ entities:
     light_type: 'strip'
     length: 200
     rot: 90
-    
+
   # Sensor de temperatura
   - entity_id: 'sensor.temp_living'
     room: 'living'
     type: 'sensor'
-    
+
   # Cámara
   - entity_id: 'camera.backyard'
     room: 'living'
@@ -310,6 +339,17 @@ npm run build
 ```
 
 ## 📝 Changelog
+
+### v1.2.0 (2026-02-12)
+
+**Configuración:**
+- ✅ `open_walls` sustituye `walls`: índices de segmentos a dejar abiertos (más simple para terrazas/balcones)
+- ✅ Soporte multi-piso: `levels`, `floors[]`, selector de piso en header
+- ✅ Puertas y ventanas: `entities` (array) para varias entidades por elemento. Legacy `entity_id` compatible
+- ✅ Documentación: `docs/CONFIG_FORMAT.md` (flujo, esquema), `config.example.yaml`, `floorplan-home.yaml`
+
+**Clima:**
+- ✅ Habitaciones con `open_walls` y sin sensor temp → tratadas como exterior en capa climate
 
 ### v1.1.0 (2026-02-12)
 

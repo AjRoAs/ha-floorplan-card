@@ -2,7 +2,7 @@ import { LitElement, html, svg, css } from 'lit';
 import { getTempColor, getProjectedDist } from '../utils/helpers';
 import { getIcon } from '../utils/icons';
 import { DIMENSIONS, COLORS } from '../constants';
-import { resolveEntityPosition, resolveRoomCenter, resolveWindowConfig } from '../utils/configResolver';
+import { resolveEntityPosition, resolveRoomCenter, resolveWindowConfig, getItemEntities } from '../utils/configResolver';
 
 export class FloorplanView2D extends LitElement {
   static properties = {
@@ -289,8 +289,10 @@ export class FloorplanView2D extends LitElement {
              if (this.layer === 'climate') {
                 const tempSensor = this.config.entities.find(e => e.room === resolvedRoom.id && e.type === 'sensor' && (e.entity_id.includes('temp') || e.entity_id.includes('climate')));
                 if (tempSensor && this.entities[tempSensor.entity_id]) {
-                    // Use gradient
                     fillColor = `url(#grad-${resolvedRoom.id})`;
+                } else if (resolvedRoom.open_walls?.length > 0) {
+                    // open_walls sin sensor = ambiente exterior
+                    fillColor = extColor;
                 } else {
                     fillColor = COLORS.CLIMATE_MISSING;
                 }
@@ -359,11 +361,14 @@ export class FloorplanView2D extends LitElement {
                 const h = DIMENSIONS.WALL_THICKNESS;
                 const swingOut = door.swing === 'out';
                 
-                // Check door state from entity
+                // Check door state from entities (any open = door open)
                 let isOpen = false;
-                if (door.entity_id && this.entities && this.entities[door.entity_id]) {
-                  const state = this.entities[door.entity_id].state;
-                  isOpen = (state === 'on' || state === 'open');
+                const doorEntities = getItemEntities(door);
+                if (this.entities && doorEntities.length) {
+                  isOpen = doorEntities.some(eid => {
+                    const s = this.entities[eid]?.state;
+                    return s === 'on' || s === 'open';
+                  });
                 }
                 
                 return svg`

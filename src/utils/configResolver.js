@@ -1,4 +1,60 @@
-import { DIMENSIONS } from '../constants';
+import { DIMENSIONS, FLOOR_DEFAULTS } from "../constants";
+
+/**
+ * Resolve config and normalize to floors array.
+ * - levels === 1, no floors: root rooms/windows/doors/entities → single floor
+ * - floors array present: use it, resolve each floor
+ * @param {Object} config - Raw config
+ * @returns {Object} Config with levels and floors[]
+ */
+export function resolveConfig(config) {
+  if (!config) return null;
+  const levels = config.levels ?? FLOOR_DEFAULTS.levels;
+
+  let floors;
+  if (config.floors && Array.isArray(config.floors) && config.floors.length > 0) {
+    floors = config.floors.map((f, i) => ({
+      id: f.id ?? i,
+      name: f.name ?? (i === 0 ? "Planta Baja" : `Piso ${i}`),
+      rooms: resolveRooms(f.rooms),
+      windows: resolveWindows(f.windows),
+      doors: f.doors ?? [],
+      entities: resolveEntities(f.entities),
+    }));
+  } else {
+    floors = [
+      {
+        id: 0,
+        name: "Planta única",
+        rooms: resolveRooms(config.rooms),
+        windows: resolveWindows(config.windows),
+        doors: config.doors ?? [],
+        entities: resolveEntities(config.entities),
+      },
+    ];
+  }
+
+  return { ...config, levels, floors };
+}
+
+/**
+ * Get effective config for a floor index (rooms, windows, doors, entities)
+ * @param {Object} resolvedConfig - From resolveConfig
+ * @param {number} floorIndex
+ * @returns {Object} Config with floor's rooms, windows, doors, entities
+ */
+export function getFloorConfig(resolvedConfig, floorIndex) {
+  if (!resolvedConfig?.floors?.length) return resolvedConfig;
+  const idx = Math.max(0, Math.min(floorIndex, resolvedConfig.floors.length - 1));
+  const floor = resolvedConfig.floors[idx];
+  return {
+    ...resolvedConfig,
+    rooms: floor.rooms,
+    windows: floor.windows,
+    doors: floor.doors,
+    entities: floor.entities,
+  };
+}
 
 /**
  * Calculate room center from polygon points (centroid calculation)
@@ -7,32 +63,49 @@ import { DIMENSIONS } from '../constants';
  */
 export function calculateRoomCenter(points) {
   if (!points || points.length === 0) return { x: 0, z: 0 };
-  
+
   // Calculate centroid of polygon
-  let sumX = 0, sumZ = 0;
+  let sumX = 0,
+    sumZ = 0;
   points.forEach(([x, z]) => {
     sumX += x;
     sumZ += z;
   });
-  
+
   return {
     x: sumX / points.length,
-    z: sumZ / points.length
+    z: sumZ / points.length,
   };
 }
 
 /**
- * Resolve room configuration with auto-calculated center if not provided
+ * Compute wall segment indices to draw from open_walls.
+ * open_walls: indices of segments to leave open (e.g. terraces). Simpler when few are open.
+ * @param {Object} room - Room config with points and optional open_walls
+ * @returns {number[]} Indices of wall segments to draw
+ */
+function getWallIndices(room) {
+  const n = room.points?.length || 0;
+  const allIndices = [...Array(n).keys()];
+  if (!room.open_walls || !Array.isArray(room.open_walls) || room.open_walls.length === 0) {
+    return allIndices;
+  }
+  return allIndices.filter((i) => !room.open_walls.includes(i));
+}
+
+/**
+ * Resolve room configuration with center and walls from open_walls
  * @param {Object} room - Room config object
- * @returns {Object} Resolved room config with center
+ * @returns {Object} Resolved room config with center and walls
  */
 export function resolveRoomCenter(room) {
-  // If center is explicitly provided, use it; otherwise calculate from points
   const center = room.center || calculateRoomCenter(room.points);
-  
+  const walls = getWallIndices(room);
+
   return {
     ...room,
-    center
+    center,
+    walls,
   };
 }
 
@@ -47,35 +120,54 @@ export function resolveRooms(rooms) {
 }
 
 /**
+ * Get entities array from door or window (supports entities[] or legacy entity_id)
+ * @param {Object} item - Door or window config
+ * @returns {string[]} Array of entity_id strings
+ */
+export function getItemEntities(item) {
+  if (item.entities && Array.isArray(item.entities)) return item.entities;
+  if (item.entity_id) return [item.entity_id];
+  return [];
+}
+
+/**
  * Resolve window configuration with defaults
  * @param {Object} window - Window config object
  * @param {number} wallLength - Length of the wall in cm
  * @param {number} wallHeight - Height of the wall in cm (optional, defaults to DIMENSIONS.WALL_HEIGHT)
  * @returns {Object} Resolved window config
  */
-export function resolveWindowConfig(window, wallLength = DIMENSIONS.DEFAULT_WALL_LENGTH, wallHeight = DIMENSIONS.WALL_HEIGHT) {
+export function resolveWindowConfig(
+  window,
+  wallLength = DIMENSIONS.DEFAULT_WALL_LENGTH,
+  wallHeight = DIMENSIONS.WALL_HEIGHT
+) {
   // Width resolution: explicit w, or calculate from width_percent
   let width = window.w;
-  if (!width && typeof window.width_percent === 'number') {
+  if (!width && typeof window.width_percent === "number") {
     width = (wallLength * window.width_percent) / 100;
   }
   width = width || DIMENSIONS.WINDOW_WIDTH;
-  
+
   // Height resolution: explicit h, or calculate from height_percent
   let height = window.h;
-  if (!height && typeof window.height_percent === 'number') {
+  if (!height && typeof window.height_percent === "number") {
     height = (wallHeight * window.height_percent) / 100;
   }
   height = height || DIMENSIONS.WINDOW_HEIGHT;
-  
+
   // Elevation (Y position from floor)
-  const elevation = window.y !== undefined ? window.y : DIMENSIONS.WINDOW_ELEVATION;
-  
+  const elevation =
+    window.y !== undefined ? window.y : DIMENSIONS.WINDOW_ELEVATION;
+
+  const entities = getItemEntities(window);
+
   return {
     ...window,
     w: width,
     h: height,
-    y: elevation
+    y: elevation,
+    entities,
   };
 }
 
@@ -86,13 +178,16 @@ export function resolveWindowConfig(window, wallLength = DIMENSIONS.DEFAULT_WALL
  */
 export function resolveEntityPosition(entity) {
   const typeDefaults = DIMENSIONS.ENTITY_POSITION_DEFAULTS[entity.type] || {};
-  
+
   return {
     ...entity,
     // Use explicit coordinates if provided, otherwise use type defaults
     x: entity.x !== undefined ? entity.x : typeDefaults.x,
     z: entity.z !== undefined ? entity.z : typeDefaults.z,
-    height_offset: entity.height_offset !== undefined ? entity.height_offset : typeDefaults.height_offset
+    height_offset:
+      entity.height_offset !== undefined
+        ? entity.height_offset
+        : typeDefaults.height_offset,
   };
 }
 
@@ -114,5 +209,10 @@ export function resolveEntities(entities) {
  */
 export function resolveWindows(windows, wallLengths = {}) {
   if (!windows) return [];
-  return windows.map(win => resolveWindowConfig(win, wallLengths[win.wall_id] || DIMENSIONS.DEFAULT_WALL_LENGTH));
+  return windows.map((win) =>
+    resolveWindowConfig(
+      win,
+      wallLengths[win.wall_id] || DIMENSIONS.DEFAULT_WALL_LENGTH
+    )
+  );
 }

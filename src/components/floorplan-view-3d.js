@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { getTempColor, getProjectedDist } from '../utils/helpers';
 import { DIMENSIONS, COLORS, THEME, COMPASS } from '../constants';
-import { resolveEntityPosition, resolveWindowConfig, resolveRoomCenter } from '../utils/configResolver';
+import { resolveEntityPosition, resolveWindowConfig, resolveRoomCenter, getItemEntities } from '../utils/configResolver';
 
 export class FloorplanView3D extends LitElement {
   static properties = {
@@ -571,9 +571,10 @@ export class FloorplanView3D extends LitElement {
      const FLOOR_THICKNESS = DIMENSIONS.FLOOR_THICKNESS;
 
      this.config.rooms.forEach(room => {
+      const resolvedRoom = resolveRoomCenter(room);
       // Floor
       const shape = new THREE.Shape();
-      room.points.forEach((p, i) => i===0 ? shape.moveTo(p[0], p[1]) : shape.lineTo(p[0], p[1]));
+      resolvedRoom.points.forEach((p, i) => i===0 ? shape.moveTo(p[0], p[1]) : shape.lineTo(p[0], p[1]));
       
       const floorGeom = new THREE.ExtrudeGeometry(shape, { depth: FLOOR_THICKNESS, bevelEnabled: false });
       floorGeom.rotateX(Math.PI / 2);
@@ -581,7 +582,7 @@ export class FloorplanView3D extends LitElement {
       const floorMesh = new THREE.Mesh(floorGeom, floorMat);
       floorMesh.position.y = 0;
       floorMesh.receiveShadow = true;
-      floorMesh.userData = { id: room.id, type: 'floor' }; 
+      floorMesh.userData = { id: resolvedRoom.id, type: 'floor' }; 
       this.modelGroup.add(floorMesh);
       this.meshes.push(floorMesh);
 
@@ -589,17 +590,16 @@ export class FloorplanView3D extends LitElement {
       // Note: We create unique material per wall to allow individual fading
       const wallColor = this.getThemeColors().wall;
 
-      for (let i = 0; i < room.points.length; i++) {
-        // Check if this wall should be drawn (support for terraces/balconies)
-        // If room.walls is defined, only draw walls with indices in that array
-        if (room.walls && !room.walls.includes(i)) {
+      for (let i = 0; i < resolvedRoom.points.length; i++) {
+        // Check if this wall should be drawn (open_walls excludes segments for terraces/balconies)
+        if (!resolvedRoom.walls.includes(i)) {
           continue;
         }
         
         const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide });
 
-        const a = room.points[i];
-        const b = room.points[(i + 1) % room.points.length];
+        const a = resolvedRoom.points[i];
+        const b = resolvedRoom.points[(i + 1) % resolvedRoom.points.length];
         const dx = b[0] - a[0];
         const dz = b[1] - a[1];
         const length = Math.hypot(dx, dz);
@@ -659,7 +659,7 @@ export class FloorplanView3D extends LitElement {
         wallMesh.rotation.y = -angle; 
         wallMesh.castShadow = true;
         wallMesh.receiveShadow = true;
-        wallMesh.userData = { id: room.id, type: 'wall' };
+        wallMesh.userData = { id: resolvedRoom.id, type: 'wall' };
         this.modelGroup.add(wallMesh);
         this.meshes.push(wallMesh);
       }
@@ -920,7 +920,7 @@ export class FloorplanView3D extends LitElement {
 
     // Doors
     if(this.config.doors) {
-      this.config.doors.forEach(door => {
+      this.config.doors.forEach((door, doorIndex) => {
         const width = door.w || DIMENSIONS.DOOR_WIDTH;
         const height = door.h || DIMENSIONS.DOOR_HEIGHT;
         const depth = DIMENSIONS.DOOR_DEPTH;
@@ -931,17 +931,20 @@ export class FloorplanView3D extends LitElement {
         const offset = typeof door.offset === 'number' ? door.offset : 0;
         const swingOut = door.swing === 'out';
         
-        // Check door state from entity
+        // Check door state from entities (any open = door open)
         let isOpen = false;
-        if (door.entity_id && this.entities && this.entities[door.entity_id]) {
-          const state = this.entities[door.entity_id].state;
-          isOpen = (state === 'on' || state === 'open');
+        const doorEntities = getItemEntities(door);
+        if (this.entities && doorEntities.length) {
+          isOpen = doorEntities.some(eid => {
+            const s = this.entities[eid]?.state;
+            return s === 'on' || s === 'open';
+          });
         }
         
         const grp = new THREE.Group();
         grp.position.set(door.x + (isRotated?0:offset), 0, door.z + (isRotated?offset:0));
         grp.rotation.y = isRotated ? Math.PI / 2 : 0;
-        grp.userData = { type: 'door', entity_id: door.entity_id, swing: door.swing };
+        grp.userData = { type: 'door', doorIndex, entities: doorEntities, swing: door.swing };
 
         // Frame
         const fm = new THREE.MeshStandardMaterial({ color: COLORS.DOOR_FRAME });
@@ -1069,7 +1072,18 @@ export class FloorplanView3D extends LitElement {
                 }
 
             } else {
-                baseColor.set(COLORS.CLIMATE_MISSING); 
+                // open_walls sin sensor = ambiente exterior
+                const hasOpenWalls = room.open_walls && room.open_walls.length > 0;
+                if (hasOpenWalls) {
+                    let extTempVal = DIMENSIONS.ENTITIES_3D.EXTERIOR_TEMP_DEFAULT;
+                    const extSensor = this.config.entities.find(e => e.type === 'sensor' && (e.entity_id.includes('exterior') || e.entity_id.includes('outdoor')));
+                    if (extSensor && this.entities[extSensor.entity_id]) {
+                        extTempVal = parseFloat(this.entities[extSensor.entity_id].state);
+                    }
+                    baseColor.set(getTempColor(extTempVal));
+                } else {
+                    baseColor.set(COLORS.CLIMATE_MISSING);
+                }
                 floorMesh.material.map = null;
             }
         }
@@ -1166,19 +1180,19 @@ export class FloorplanView3D extends LitElement {
   updateDoorsState() {
      if(!this.config || !this.config.doors || !this.entities) return;
 
-     // Find all door groups in meshes and update their pivot rotation
-     this.config.doors.forEach(door => {
-         if (!door.entity_id) return;
+     this.config.doors.forEach((door, doorIndex) => {
+         const entities = getItemEntities(door);
+         if (!entities.length) return;
          
-         const stateObj = this.entities[door.entity_id];
-         if (!stateObj) return;
-         
-         const isOpen = (stateObj.state === 'on' || stateObj.state === 'open');
+         const isOpen = entities.some(eid => {
+           const s = this.entities[eid]?.state;
+           return s === 'on' || s === 'open';
+         });
          const swingOut = door.swing === 'out';
          
-         // Find the door group in meshes
+         // Find the door group by index (doors built in same order)
          const doorGroup = this.meshes.find(m => 
-             m.userData?.type === 'door' && m.userData?.entity_id === door.entity_id
+             m.userData?.type === 'door' && m.userData?.doorIndex === doorIndex
          );
          
          if (doorGroup) {
