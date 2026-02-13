@@ -263,8 +263,8 @@ export const MOCK_CONFIG = {
       light_type: "spot",
       x: 700,
       z: 50,
-      angle: 45,
-      target_offset: { x: -100, z: -50 },
+      fov: 45,
+      target_offset: { x: -10, z: -50 },
       height_offset: 0.98,
     },
     {
@@ -299,7 +299,16 @@ export const MOCK_CONFIG = {
       z: 100,
     },
     { entity_id: "sensor.temp_exterior", room: null, type: "sensor" },
-    { entity_id: "camera.backyard", room: "living", type: "camera", rot: 45 },
+    {
+      entity_id: "camera.backyard",
+      room: "living",
+      type: "camera",
+      x: 800,
+      z: 400,
+      target_offset: { x: 200, z: 200 },
+      fov: 45,
+      fov_range: 800,
+    },
   ],
 };
 
@@ -413,7 +422,7 @@ export const MOCK_HASS = {
       state: "on",
       attributes: {
         friendly_name: "Foco Esquina",
-        brightness: 180,
+        brightness: 255,
         rgb_color: [100, 100, 255],
       },
     },

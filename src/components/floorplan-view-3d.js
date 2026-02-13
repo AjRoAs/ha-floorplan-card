@@ -1,18 +1,23 @@
 import { LitElement, html, css, unsafeCSS } from 'lit';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { getTempColor, getProjectedDist } from '../utils/helpers';
+import { getProjectedDist } from '../utils/helpers';
 import { DIMENSIONS, COLORS, THEME, COMPASS } from '../constants';
 import { resolveEntityPosition, resolveWindowConfig, resolveRoomCenter, getItemEntities } from '../utils/configResolver';
+import { passesDeviceFilter, isHeatmapRelevant } from '../utils/filterUtils';
+import { getHeatmapColor } from '../utils/luts';
+import { getCameraDirection } from '../utils/cameraDirection';
 
 export class FloorplanView3D extends LitElement {
   static properties = {
     hass: { type: Object },
     config: { type: Object },
     entities: { type: Object },
-    layer: { type: String },
+    viewSubMode: { type: String },
+    deviceFilters: { type: Object },
+    heatmapSensorType: { type: String },
     selectedRoomId: { type: String },
-    theme: { type: String } // 'light' or 'dark'
+    theme: { type: String }
   };
 
   static styles = css`
@@ -150,10 +155,10 @@ export class FloorplanView3D extends LitElement {
   }
 
   updated(changedProperties) {
-     if (changedProperties.has('layer') || changedProperties.has('entities') || changedProperties.has('selectedRoomId')) {
+     if (changedProperties.has('viewSubMode') || changedProperties.has('deviceFilters') || changedProperties.has('heatmapSensorType') || changedProperties.has('entities') || changedProperties.has('selectedRoomId')) {
         this.updateLayerVisuals();
      }
-     if (changedProperties.has('entities')) {
+     if (changedProperties.has('entities') || changedProperties.has('hass')) {
         this.updateLightsState();
         this.updateDoorsState();
         // Check if sun entity changed to update environment
@@ -220,8 +225,8 @@ export class FloorplanView3D extends LitElement {
       const c = this.getThemeColors();
       this.scene.background.set(c.background);
       
-      // Update Ground if NOT in Climate mode
-      if (this.layer !== 'climate' && this.groundMesh) {
+      const isHeatmap = this.viewSubMode === 'heatmap';
+      if (!isHeatmap && this.groundMesh) {
           this.groundMesh.material.color.set(c.ground);
           this.groundMesh.material.map = null;
           this.groundMesh.material.needsUpdate = true;
@@ -734,14 +739,14 @@ export class FloorplanView3D extends LitElement {
                light = new THREE.SpotLight(DIMENSIONS.ENTITIES_3D.LIGHT_COLOR, 0);
                light.position.set(x, y, z);
 
-               const angleDeg = resolvedEnt.angle ?? DIMENSIONS.ENTITIES_3D.SPOT_ANGLE_DEFAULT;
+               const angleDeg = resolvedEnt.fov ?? resolvedEnt.angle ?? DIMENSIONS.ENTITIES_3D.SPOT_ANGLE_DEFAULT;
                light.angle = angleDeg * (Math.PI / 180);
                light.penumbra = 0.4;
                light.decay = 2;
                light.distance = DIMENSIONS.ENTITIES_3D.SPOT_DISTANCE;
 
                const tx = x + (resolvedEnt.target_offset ? (resolvedEnt.target_offset.x || 0) : 0);
-               const tz = z + (resolvedEnt.target_offset ? (resolvedEnt.target_offset.z || 0) : 0);
+               const tz = z - (resolvedEnt.target_offset ? (resolvedEnt.target_offset.z || 0) : 0);
                
                light.target.position.set(tx, 0, tz);
                this.modelGroup.add(light);
@@ -803,17 +808,54 @@ export class FloorplanView3D extends LitElement {
            light.shadow.mapSize.height = DIMENSIONS.ENTITIES_3D.LIGHT_SHADOW_MAP_SIZE;
            light.shadow.bias = DIMENSIONS.LIGHTS_3D.SHADOW_BIAS;
 
+           mesh.userData = { entityId: resolvedEnt.entity_id };
            this.meshes.push(mesh);
-           this.lightsMap[resolvedEnt.entity_id] = { light, bulbMesh, type: resolvedEnt.light_type || 'bulb' };
+           this.lightsMap[resolvedEnt.entity_id] = { light, bulbMesh, mesh, type: resolvedEnt.light_type || 'bulb' };
 
        } else if (resolvedEnt.type === 'camera') {
-           // Camera Rendering
            let hRatio = typeof resolvedEnt.height_offset === 'number' ? resolvedEnt.height_offset : 0.9;
            const y = hRatio * WALL_HEIGHT;
 
+           const { targetX, targetZ } = getCameraDirection(resolvedEnt, x, z, { invertX: true, invertZ: true });
+           const dx = targetX - x;
+           const dz = targetZ - z;
+
            const camGroup = new THREE.Group();
            camGroup.position.set(x, y, z);
-           if (typeof resolvedEnt.rot === 'number') camGroup.rotation.y = resolvedEnt.rot * Math.PI / 180;
+           camGroup.userData = { type: 'camera', entityId: resolvedEnt.entity_id };
+           camGroup.rotation.y = Math.atan2(dx, -dz);
+
+           const fov = resolvedEnt.fov ?? DIMENSIONS.ENTITIES_3D.CAMERA_FOV_DEFAULT ?? 90;
+           const range = resolvedEnt.fov_range ?? DIMENSIONS.ENTITIES_3D.CAMERA_FOV_RANGE ?? 300;
+           const fovRad = (fov / 2) * Math.PI / 180;
+           const coneRadius = range * Math.tan(fovRad);
+           const coneGeom = new THREE.ConeGeometry(coneRadius, range, 24, 1, false);
+           coneGeom.translate(0, -range / 2, 0);
+           const gradCanvas = document.createElement('canvas');
+           gradCanvas.width = 1;
+           gradCanvas.height = 64;
+           const gradCtx = gradCanvas.getContext('2d');
+           const grad = gradCtx.createLinearGradient(0, 0, 0, 64);
+           grad.addColorStop(0, 'rgba(255,255,255,1)');   // tip: opaque
+           grad.addColorStop(0.12, 'rgba(80,80,80,0.4)');
+           grad.addColorStop(0.25, 'rgba(0,0,0,0)');     // base: fully invisible
+           grad.addColorStop(1, 'rgba(0,0,0,0)');
+           gradCtx.fillStyle = grad;
+           gradCtx.fillRect(0, 0, 1, 64);
+           const alphaTex = new THREE.CanvasTexture(gradCanvas);
+           alphaTex.needsUpdate = true;
+           const coneMat = new THREE.MeshBasicMaterial({
+             color: 0x22c55e,
+             transparent: true,
+             opacity: 0.25,
+             side: THREE.DoubleSide,
+             depthWrite: false,
+             alphaMap: alphaTex,
+           });
+           const fovCone = new THREE.Mesh(coneGeom, coneMat);
+           fovCone.userData = { type: 'camera-fov' };
+           fovCone.rotation.x = Math.PI / 2;
+           camGroup.add(fovCone);
 
            // Body
            const b = DIMENSIONS.ENTITIES_3D.CAMERA_BODY;
@@ -842,6 +884,7 @@ export class FloorplanView3D extends LitElement {
 
            const sGroup = new THREE.Group();
            sGroup.position.set(x, y, z);
+           sGroup.userData = { type: 'sensor', entityId: resolvedEnt.entity_id };
            if (typeof resolvedEnt.rot === 'number') sGroup.rotation.y = resolvedEnt.rot * Math.PI / 180;
 
            const E = DIMENSIONS.ENTITIES_3D;
@@ -995,22 +1038,18 @@ export class FloorplanView3D extends LitElement {
   updateLayerVisuals() {
       if(!this.config || !this.meshes.length) return;
 
-      // 1. Handle Exterior Temp (Ground)
-      if (this.layer === 'climate' && this.groundMesh) {
-          // Find exterior sensor (configured or hardcoded search)
-          // Simple search for now: entity_id contains 'exterior' or 'outdoor'
+      const isHeatmap = this.viewSubMode === 'heatmap';
+      const showLights = !isHeatmap && (this.deviceFilters?.light !== false);
+
+      if (isHeatmap && this.groundMesh) {
           let extSensor = this.config.entities.find(e => e.type === 'sensor' && (e.entity_id.includes('exterior') || e.entity_id.includes('outdoor')));
-          // Or from helper state directly if we have a naming convention
-          
-          if (extSensor && this.entities[extSensor.entity_id]) {
+          if (extSensor && this.entities?.[extSensor.entity_id]) {
                const val = this.entities[extSensor.entity_id].state;
-               this.groundMesh.material.color.set(getTempColor(val));
+               this.groundMesh.material.color.set(getHeatmapColor(this.heatmapSensorType || 'temperature', val, undefined, undefined));
           } else {
-               // Default exterior temp color if missing logic?
                this.groundMesh.material.color.set(COLORS.CLIMATE_MISSING); 
           }
       } else if (this.groundMesh) {
-          // Reset to theme
           this.groundMesh.material.color.set(this.getThemeColors().ground);
       }
 
@@ -1021,41 +1060,35 @@ export class FloorplanView3D extends LitElement {
         let baseColor = new THREE.Color(room.color);
         let tempState = null;
 
-        if (this.layer === 'climate') {
-            const tempSensor = this.config.entities.find(e => e.room === room.id && e.type === 'sensor' && (e.entity_id.includes('temp') || e.entity_id.includes('climate')));
+        if (isHeatmap) {
+            const sensor = this.config.entities.find(e => e.room === room.id && isHeatmapRelevant(e, this.heatmapSensorType || 'temperature', this.entities));
             
-            if (tempSensor && this.entities[tempSensor.entity_id]) {
-                tempState = this.entities[tempSensor.entity_id].state;
-                baseColor.set(getTempColor(tempState));
+            if (sensor && this.entities?.[sensor.entity_id]) {
+                tempState = this.entities[sensor.entity_id].state;
+                baseColor.set(getHeatmapColor(this.heatmapSensorType || 'temperature', tempState, undefined, undefined));
                 
                 // --- Gradient Logic ---
                 // We use a canvas texture to create a "hot spot" in center fading to edge
                 // Only create texture if not exists or temp changed significantly (optimization)
                 // For simplicitly, recreate.
                 
-                // Get Exterior Temp for edge mixing
-                let extTemp = DIMENSIONS.ENTITIES_3D.EXTERIOR_TEMP_DEFAULT;
-                const extSensor = this.config.entities.find(e => e.type === 'sensor' && (e.entity_id.includes('exterior')));
-                if (extSensor && this.entities[extSensor.entity_id]) {
-                     extTemp = parseFloat(this.entities[extSensor.entity_id].state);
+                let extVal = DIMENSIONS.ENTITIES_3D.EXTERIOR_TEMP_DEFAULT;
+                const extSensor = this.config.entities.find(e => e.type === 'sensor' && (e.entity_id.includes('exterior') || e.entity_id.includes('outdoor')));
+                if (extSensor && this.entities?.[extSensor.entity_id]) {
+                     extVal = parseFloat(this.entities[extSensor.entity_id].state);
                 }
                 
-                const roomTemp = parseFloat(tempState);
-                if (!isNaN(roomTemp) && !isNaN(extTemp)) {
-                     // Generate Gradient Texture
+                const roomVal = parseFloat(tempState);
+                if (!isNaN(roomVal) && !isNaN(extVal)) {
                      const cvs = document.createElement('canvas');
                      const gs = DIMENSIONS.ENTITIES_3D.CLIMATE_GRADIENT_SIZE;
                      cvs.width = gs;
                      cvs.height = gs;
                      const ctx = cvs.getContext('2d');
                      
-                     // Center Color
-                     const cCenter = getTempColor(roomTemp);
-                     
-                     // Edge Color: Mix room temp and ext temp
-                     // Simple average for edge
-                     const mixTemp = (roomTemp * 0.7) + (extTemp * 0.3); 
-                     const cEdge = getTempColor(mixTemp);
+                     const cCenter = getHeatmapColor(this.heatmapSensorType || 'temperature', roomVal, undefined, undefined);
+                     const mixVal = (roomVal * 0.7) + (extVal * 0.3); 
+                     const cEdge = getHeatmapColor(this.heatmapSensorType || 'temperature', mixVal, undefined, undefined);
                      
                      const g = DIMENSIONS.ENTITIES_3D.CLIMATE_GRADIENT_RADII;
                      const grd = ctx.createRadialGradient(gs/2, gs/2, g.inner, gs/2, gs/2, g.outer);
@@ -1072,15 +1105,14 @@ export class FloorplanView3D extends LitElement {
                 }
 
             } else {
-                // open_walls sin sensor = ambiente exterior
                 const hasOpenWalls = room.open_walls && room.open_walls.length > 0;
                 if (hasOpenWalls) {
-                    let extTempVal = DIMENSIONS.ENTITIES_3D.EXTERIOR_TEMP_DEFAULT;
+                    let extValDefault = DIMENSIONS.ENTITIES_3D.EXTERIOR_TEMP_DEFAULT;
                     const extSensor = this.config.entities.find(e => e.type === 'sensor' && (e.entity_id.includes('exterior') || e.entity_id.includes('outdoor')));
-                    if (extSensor && this.entities[extSensor.entity_id]) {
-                        extTempVal = parseFloat(this.entities[extSensor.entity_id].state);
+                    if (extSensor && this.entities?.[extSensor.entity_id]) {
+                        extValDefault = parseFloat(this.entities[extSensor.entity_id].state);
                     }
-                    baseColor.set(getTempColor(extTempVal));
+                    baseColor.set(getHeatmapColor(this.heatmapSensorType || 'temperature', extValDefault, undefined, undefined));
                 } else {
                     baseColor.set(COLORS.CLIMATE_MISSING);
                 }
@@ -1088,7 +1120,7 @@ export class FloorplanView3D extends LitElement {
             }
         }
         
-        if (this.layer !== 'climate') {
+        if (!isHeatmap) {
              floorMesh.material.map = null; // Clear texture
              floorMesh.material.color.copy(baseColor);
         }
@@ -1110,18 +1142,34 @@ export class FloorplanView3D extends LitElement {
      });
 
      Object.values(this.lightsMap).forEach(l => {
-         l.light.visible = (this.layer === 'lights');
-         l.bulbMesh.visible = (this.layer === 'lights');
+         l.light.visible = showLights;
+         l.bulbMesh.visible = showLights;
+         if (l.mesh) l.mesh.visible = showLights;
      });
+
+     this.updateEntityMeshesVisibility();
+  }
+
+  updateEntityMeshesVisibility() {
+      if (!this.config || !this.modelGroup) return;
+      const isHeatmap = this.viewSubMode === 'heatmap';
+      if (isHeatmap) return;
+      this.meshes.forEach(m => {
+          const eid = m.userData?.entityId;
+          if (!eid) return;
+          const ent = this.config.entities.find(e => e.entity_id === eid);
+          if (ent) m.visible = passesDeviceFilter(ent, this.deviceFilters);
+      });
   }
 
   updateLightsState() {
-     if(!this.config || !this.entities) return;
+     const entities = this.entities ?? this.hass?.states;
+     if(!this.config || !entities) return;
 
      // Better loop: config entities -> state
      this.config.entities.forEach(confEnt => {
          if(confEnt.type === 'light' && this.lightsMap[confEnt.entity_id]) {
-             const stateObj = this.entities[confEnt.entity_id];
+             const stateObj = entities[confEnt.entity_id];
              const bundle = this.lightsMap[confEnt.entity_id];
              
              // Check if entity is really ON
@@ -1130,20 +1178,15 @@ export class FloorplanView3D extends LitElement {
              // --- Color Calc ---
              const color = new THREE.Color(DIMENSIONS.ENTITIES_3D.LIGHT_COLOR);
              
-             if (stateObj && stateObj.attributes) {
-                // If RGB provided
+             if (stateObj?.attributes) {
                 if (stateObj.attributes.rgb_color) {
                     const rgb = stateObj.attributes.rgb_color;
-                    // RGB is typically 0-255 in HA
                     color.setRGB(rgb[0]/255, rgb[1]/255, rgb[2]/255);
-                } 
-                // Else could check color_temp, but we'll stick to default warm for now if no RGB
+                }
              }
 
-             // --- Intensity Calc ---
-             // Brightness is usually 0-255.
-             const brightness = (stateObj && stateObj.attributes.brightness !== undefined) 
-                                ? stateObj.attributes.brightness 
+             const brightness = (stateObj?.attributes?.brightness !== undefined)
+                                ? stateObj.attributes.brightness
                                 : 255; 
              
              // Base Intensity varies by type

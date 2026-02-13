@@ -2,17 +2,28 @@ import { LitElement, css, html } from "lit";
 import "./components/floorplan-view-2d";
 import "./components/floorplan-view-3d";
 import { MOCK_CONFIG, MOCK_HASS } from "./mockData";
-import { icons } from "./utils/icons";
+import { getIcon, icons } from "./utils/icons";
 import { resolveConfig, getFloorConfig } from "./utils/configResolver";
+import { FILTER_TYPES } from "./utils/filterUtils";
+
+const HEATMAP_SENSOR_TYPES = [
+  { value: "temperature", label: "Temperatura" },
+  { value: "humidity", label: "Humedad" },
+  { value: "air_quality", label: "Calidad aire" },
+  { value: "co2", label: "CO₂" },
+];
 
 export class FloorplanCard extends LitElement {
   static properties = {
     hass: { attribute: false },
     config: { attribute: false },
     _viewMode: { state: true },
-    _layer: { state: true },
+    _viewSubMode: { state: true },
+    _deviceFilters: { state: true },
+    _heatmapSensorType: { state: true },
     _selectedRoom: { state: true },
     _currentFloorIndex: { state: true },
+    _filtersOpen: { state: true },
   };
 
   static styles = css`
@@ -123,14 +134,53 @@ export class FloorplanCard extends LitElement {
       vertical-align: middle;
       margin-right: 8px;
     }
+    .filters-panel {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 4px 0;
+    }
+    .filter-label {
+      font-size: 0.75rem;
+      color: #888;
+      margin-right: 4px;
+    }
+    .filter-checkbox {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      color: #aaa;
+    }
+    .filter-checkbox input {
+      margin: 0;
+      accent-color: var(--primary-color, #03a9f4);
+    }
+    .filter-checkbox:has(input:checked) {
+      color: var(--primary-text-color);
+    }
+    .heatmap-select {
+      background: rgba(255,255,255,0.1);
+      border: 1px solid #444;
+      border-radius: 4px;
+      color: var(--primary-text-color);
+      padding: 4px 8px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
   `;
 
   constructor() {
     super();
     this._viewMode = "3D";
-    this._layer = "lights";
+    this._viewSubMode = "devices";
+    this._deviceFilters = Object.fromEntries(FILTER_TYPES.map((t) => [t, true]));
+    this._heatmapSensorType = "temperature";
     this._selectedRoom = null;
     this._currentFloorIndex = 0;
+    this._filtersOpen = false;
     this.hass = MOCK_HASS;
     this.config = MOCK_CONFIG;
   }
@@ -169,30 +219,67 @@ export class FloorplanCard extends LitElement {
               : ""}
             <div class="btn-group">
               <button
-              class="${this._viewMode === "2D" ? "active" : ""}"
-              @click="${() => (this._viewMode = "2D")}"
-            >
-              2D
-            </button>
-            <button
-              class="${this._viewMode === "3D" ? "active" : ""}"
-              @click="${() => (this._viewMode = "3D")}"
-            >
-              3D
-            </button>
-          </div>
-          <div class="btn-group">
-            ${["lights", "climate", "camera"].map(
-              (l) => html`
+                class="${this._viewMode === "2D" ? "active" : ""}"
+                @click="${() => (this._viewMode = "2D")}"
+              >
+                2D
+              </button>
+              <button
+                class="${this._viewMode === "3D" ? "active" : ""}"
+                @click="${() => (this._viewMode = "3D")}"
+              >
+                3D
+              </button>
+            </div>
+            <div class="filters-panel">
+              <div class="btn-group">
                 <button
-                  class="${this._layer === l ? "active" : ""}"
-                  @click="${() => (this._layer = l)}"
-                  style="text-transform: capitalize"
+                  class="${this._viewSubMode === "devices" ? "active" : ""}"
+                  @click="${() => (this._viewSubMode = "devices")}"
                 >
-                  ${l}
+                  Dispositivos
                 </button>
-              `
-            )}
+                <button
+                  class="${this._viewSubMode === "heatmap" ? "active" : ""}"
+                  @click="${() => (this._viewSubMode = "heatmap")}"
+                >
+                  Heatmap
+                </button>
+              </div>
+              ${this._viewSubMode === "devices"
+                ? html`
+                    ${FILTER_TYPES.map(
+                      (t) => html`
+                        <label class="filter-checkbox">
+                          <input
+                            type="checkbox"
+                            ?checked="${this._deviceFilters[t]}"
+                            @change="${(e) =>
+                              (this._deviceFilters = {
+                                ...this._deviceFilters,
+                                [t]: e.target.checked,
+                              })}"
+                          />
+                          ${t}
+                        </label>
+                      `
+                    )}
+                  `
+                : html`
+                    <label class="filter-label">Sensor:</label>
+                    <select
+                      class="heatmap-select"
+                      .value="${this._heatmapSensorType}"
+                      @change="${(e) =>
+                        (this._heatmapSensorType = e.target.value)}"
+                    >
+                      ${HEATMAP_SENSOR_TYPES.map(
+                        (opt) => html`
+                          <option value="${opt.value}">${opt.label}</option>
+                        `
+                      )}
+                    </select>
+                  `}
             </div>
           </div>
         </div>
@@ -201,15 +288,20 @@ export class FloorplanCard extends LitElement {
           ${this._viewMode === "3D"
             ? html`<floorplan-view-3d
                 .config="${floorConfig}"
+                .hass="${this.hass}"
                 .entities="${startObj}"
-                .layer="${this._layer}"
+                .viewSubMode="${this._viewSubMode}"
+                .deviceFilters="${this._deviceFilters}"
+                .heatmapSensorType="${this._heatmapSensorType}"
                 .selectedRoomId="${this._selectedRoom?.id}"
                 @room-select="${this._handleRoomSelect}"
               ></floorplan-view-3d>`
             : html`<floorplan-view-2d
                 .config="${floorConfig}"
                 .entities="${startObj}"
-                .layer="${this._layer}"
+                .viewSubMode="${this._viewSubMode}"
+                .deviceFilters="${this._deviceFilters}"
+                .heatmapSensorType="${this._heatmapSensorType}"
                 .selectedRoomId="${this._selectedRoom?.id}"
                 @room-select="${this._handleRoomSelect}"
               ></floorplan-view-2d>`}
@@ -233,18 +325,15 @@ export class FloorplanCard extends LitElement {
                     .filter((e) => e.room === this._selectedRoom.id)
                     .map((e) => {
                       const stateObj = startObj[e.entity_id];
+                      const isActive = stateObj && stateObj.state !== "off" && stateObj.state !== "unavailable";
                       return html`
                         <div class="entity-row">
                           <span>
-                            <!-- Simple Icon Render -->
                             <span
                               class="icon"
-                              style="color:${stateObj &&
-                              stateObj.state !== "off"
-                                ? "#fbbf24"
-                                : "#aaa"}"
+                              style="color:${isActive ? "#fbbf24" : (stateObj?.state === "unavailable" ? "#3a3a3a" : "#aaa")}"
                             >
-                              ${this._getIconForEntity(e.entity_id)}
+                              ${getIcon(e.entity_id, isActive)}
                             </span>
                             ${stateObj?.attributes?.friendly_name ||
                             e.entity_id}
@@ -283,13 +372,6 @@ export class FloorplanCard extends LitElement {
     this.requestUpdate();
   }
 
-  _getIconForEntity(id) {
-    if (id?.includes("light")) return icons.lightbulb;
-    if (id?.includes("temp") || id?.includes("climate"))
-      return icons.thermometer;
-    if (id?.includes("cam")) return icons.video;
-    return icons.default;
-  }
 }
 
 customElements.define("floorplan-card", FloorplanCard);

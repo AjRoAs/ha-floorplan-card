@@ -68,7 +68,7 @@ export const MOCK_CONFIG = {
     //   height_offset?: number (0-1, 0=floor, 1=ceiling),
     //   rot?: number (rotation in degrees),
     //   light_type?: 'bulb'|'spot'|'strip',
-    //   angle?: number (for spotlights, deg),
+    //   fov?: number (for spotlights, deg, same as camera fov),
     //   target_offset?: {x?, z?} (for spotlights),
     //   length?: number (for strip lights, cm),
     //   width_percent?: number (for windows, 0-100) }
@@ -81,7 +81,7 @@ export const MOCK_CONFIG = {
     
     // Examples with explicit positions:
     { entity_id: 'light.living_main', room: 'living', type: 'light', light_type: 'bulb', x: 400, z: 200, height_offset: 0.8 },
-    { entity_id: 'light.living_spot', room: 'living', type: 'light', light_type: 'spot', x: 700, z: 50, angle: 45, target_offset: {x: -100, z: -50}, height_offset: 0.98 },
+    { entity_id: 'light.living_spot', room: 'living', type: 'light', light_type: 'spot', x: 700, z: 50, fov: 45, target_offset: {x: -100, z: -50}, height_offset: 0.98 },
     { entity_id: 'light.kitchen_strip', room: 'kitchen', type: 'light', light_type: 'strip', x: 50, z: 50, length: 200, rot: 90, height_offset: 0 },
     
     // Examples using default positions (omitted x, z):

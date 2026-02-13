@@ -193,7 +193,7 @@ entities:
     light_type: spot
     x: 700
     z: 50
-    angle: 45
+    fov: 45
     target_offset:
       x: -100
       z: -50

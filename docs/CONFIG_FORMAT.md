@@ -94,14 +94,15 @@ interface DoorConfig {
 interface EntityConfig {
   entity_id: string;
   room: string | null;
-  type: 'light' | 'camera' | 'sensor' | 'switch';
+  type: 'light' | 'cover' | 'camera' | 'sensor' | 'switch';
   x?: number;
   z?: number;
   height_offset?: number;
   rot?: number;
   light_type?: 'bulb' | 'spot' | 'strip';
-  angle?: number;
-  target_offset?: { x?: number; z?: number };
+  fov?: number;       // Spot y Cámara: ángulo del cono en grados (ej. 90)
+  fov_range?: number; // Cámara: alcance del cono FOV en cm (ej. 300)
+  target_offset?: { x?: number; z?: number }; // Spot y Cámara: dirección de foco
   length?: number;
 }
 ```
@@ -185,7 +186,35 @@ Con `levels === 1` (por defecto) la estructura plana (`rooms`, `windows`, etc. e
 
 ---
 
-## 7. Uso en Lovelace
+## 7. Sistema de filtros y heatmap
+
+### Modo Dispositivos
+En lugar de pestañas separadas (luces, clima, cámaras), la tarjeta ofrece:
+- **Dispositivos**: Filtros por tipo con checkboxes: light, cover, sensor, switch, camera, other.
+- Las entidades se muestran según los filtros activos. El tipo se infiere de `entity_id` (ej. `cover.xxx`) o del campo `type` en config.
+
+### Modo Heatmap
+- Vista de sensores con colores por LUT (Look-Up Tables).
+- Selector de tipo de sensor: Temperatura, Humedad, Calidad aire, CO₂.
+- Las habitaciones con sensor compatible muestran gradiente radial y valor superpuesto.
+- Habitaciones con `open_walls` sin sensor usan el color exterior.
+
+### Luces spot
+- Misma convención que cámaras: `fov` (grados) define el ángulo del cono de luz, `target_offset: { x, z }` la dirección.
+- `angle` se acepta por compatibilidad, pero `fov` es preferido.
+
+### Cámaras: visualización FOV
+- Dirección como luces spot: `target_offset: { x, z }` define el punto de foco (offset desde la cámara).
+- Fallback: `rot` en grados, sentido horario desde norte (+X con north_offset 90).
+- `fov`: ángulo del campo de visión en grados (default 90).
+- `fov_range`: alcance del cono en cm (default 300).
+- El cono tiene la punta en la cámara y se abre hacia el foco (2D y 3D).
+- Gradiente de transparencia: opaco en la cámara, transparente hacia la base (base invisible en 3D).
+- Vista 2D: triángulo escalado al 50% del alcance, sin borde.
+
+---
+
+## 8. Uso en Lovelace
 
 En el dashboard de Lovelace se incluye la tarjeta así:
 

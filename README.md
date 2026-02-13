@@ -248,7 +248,7 @@ entities:
     room: 'living'
     type: 'light'
     light_type: 'spot'
-    angle: 45
+    fov: 45
     target_offset: {x: -100, z: -50}
 
   # Tira LED
@@ -264,11 +264,15 @@ entities:
     room: 'living'
     type: 'sensor'
 
-  # Cámara
+  # Cámara (FOV con gradiente de transparencia en 2D y 3D)
   - entity_id: 'camera.backyard'
     room: 'living'
     type: 'camera'
-    rot: 45
+    x: 800
+    z: 400
+    target_offset: {x: 200, z: 200}
+    fov: 45
+    fov_range: 800
 ```
 
 **Defaults por tipo:**

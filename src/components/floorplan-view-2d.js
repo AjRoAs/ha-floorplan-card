@@ -1,14 +1,19 @@
 import { LitElement, html, svg, css } from 'lit';
-import { getTempColor, getProjectedDist } from '../utils/helpers';
+import { getProjectedDist } from '../utils/helpers';
 import { getIcon } from '../utils/icons';
 import { DIMENSIONS, COLORS } from '../constants';
 import { resolveEntityPosition, resolveRoomCenter, resolveWindowConfig, getItemEntities } from '../utils/configResolver';
+import { passesDeviceFilter, isHeatmapRelevant } from '../utils/filterUtils';
+import { getHeatmapColor } from '../utils/luts';
+import { getCameraDirection } from '../utils/cameraDirection';
 
 export class FloorplanView2D extends LitElement {
   static properties = {
     config: { type: Object },
     entities: { type: Object },
-    layer: { type: String },
+    viewSubMode: { type: String },
+    deviceFilters: { type: Object },
+    heatmapSensorType: { type: String },
     selectedRoomId: { type: String },
     _panX: { state: true },
     _panY: { state: true },
@@ -161,18 +166,16 @@ export class FloorplanView2D extends LitElement {
     this._vbWidth = vbWidth;
     this._vbHeight = vbHeight;
 
-    // Exterior Temperature
-    let extTemp = DIMENSIONS.ENTITIES_3D.EXTERIOR_TEMP_DEFAULT;
+    // Exterior sensor for heatmap edge color
+    let extVal = null;
     let extColor = COLORS.CLIMATE_EXTERIOR_DEFAULT;
-    if(this.layer === 'climate') {
+    const isHeatmap = this.viewSubMode === 'heatmap';
+    if (isHeatmap) {
         const extSensor = this.config.entities.find(e => e.type === 'sensor' && (e.entity_id.includes('exterior') || e.entity_id.includes('outdoor')));
-        if (extSensor && this.entities[extSensor.entity_id]) {
-            extTemp = parseFloat(this.entities[extSensor.entity_id].state);
-            extColor = getTempColor(extTemp);
-        } else {
-             // Try to find any entity with 'exterior' in ID directly in entities if config fails
-             // (Simple fallback)
-             // extColor = '#555'; 
+        if (extSensor && this.entities?.[extSensor.entity_id]) {
+            extVal = parseFloat(this.entities[extSensor.entity_id].state);
+            const dc = this.entities[extSensor.entity_id]?.attributes?.device_class;
+            extColor = getHeatmapColor(this.heatmapSensorType || 'temperature', extVal, undefined, undefined);
         }
     }
 
@@ -190,14 +193,14 @@ export class FloorplanView2D extends LitElement {
       >
         <g transform="${transform}">
         <defs>
-          ${this.layer === 'climate' ? this.config.rooms.map(room => {
-             const tempSensor = this.config.entities.find(e => e.room === room.id && e.type === 'sensor' && (e.entity_id.includes('temp') || e.entity_id.includes('climate')));
+          ${isHeatmap ? this.config.rooms.map(room => {
+             const sensor = this.config.entities.find(e => e.room === room.id && isHeatmapRelevant(e, this.heatmapSensorType || 'temperature', this.entities));
              
-             if(tempSensor && this.entities[tempSensor.entity_id]) {
-                  const roomTemp = parseFloat(this.entities[tempSensor.entity_id].state);
-                  const centerColor = getTempColor(roomTemp);
-                  const mix = (roomTemp * 0.7) + (extTemp * 0.3);
-                  const edgeColor = getTempColor(mix);
+             if (sensor && this.entities?.[sensor.entity_id]) {
+                  const val = parseFloat(this.entities[sensor.entity_id].state);
+                  const centerColor = getHeatmapColor(this.heatmapSensorType || 'temperature', val, undefined, undefined);
+                  const mixVal = extVal != null ? (val * 0.7) + (extVal * 0.3) : val;
+                  const edgeColor = getHeatmapColor(this.heatmapSensorType || 'temperature', mixVal, undefined, undefined);
                   
                   return svg`
                     <radialGradient id="grad-${room.id}" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
@@ -210,8 +213,8 @@ export class FloorplanView2D extends LitElement {
           }) : ''}
         </defs>
 
-        <!-- Exterior Background -->
-        ${this.layer === 'climate' ? svg`
+        <!-- Exterior Background (heatmap mode) -->
+        ${isHeatmap ? svg`
             <rect x="${minX - DIMENSIONS.VIEW_2D_EXTERIOR_EXPAND}" y="${minZ - DIMENSIONS.VIEW_2D_EXTERIOR_EXPAND}" width="${maxX - minX + DIMENSIONS.VIEW_2D_EXTERIOR_EXPAND * 2}" height="${maxZ - minZ + DIMENSIONS.VIEW_2D_EXTERIOR_EXPAND * 2}" fill="${extColor}" opacity="0.6"/>
         ` : ''}
 
@@ -286,20 +289,19 @@ export class FloorplanView2D extends LitElement {
              const wallPathData = wallSegments.join(' ');
              
              let fillColor = resolvedRoom.color;
-             if (this.layer === 'climate') {
-                const tempSensor = this.config.entities.find(e => e.room === resolvedRoom.id && e.type === 'sensor' && (e.entity_id.includes('temp') || e.entity_id.includes('climate')));
-                if (tempSensor && this.entities[tempSensor.entity_id]) {
+             let heatmapValue = null;
+             let heatmapUnit = '';
+             if (isHeatmap) {
+                const sensor = this.config.entities.find(e => e.room === resolvedRoom.id && isHeatmapRelevant(e, this.heatmapSensorType || 'temperature', this.entities));
+                if (sensor && this.entities?.[sensor.entity_id]) {
                     fillColor = `url(#grad-${resolvedRoom.id})`;
+                    heatmapValue = this.entities[sensor.entity_id].state;
+                    heatmapUnit = this.entities[sensor.entity_id].attributes?.unit_of_measurement || '';
                 } else if (resolvedRoom.open_walls?.length > 0) {
-                    // open_walls sin sensor = ambiente exterior
                     fillColor = extColor;
                 } else {
                     fillColor = COLORS.CLIMATE_MISSING;
                 }
-             } else if(this.layer === 'lights') {
-                // Dim rooms if lights layer is active but just show color for now or specific light logic
-                // React version just kept room color for lights layer, 
-                // but we could dim it. Sticking to original logic.
              }
 
              const isDimmed = this.selectedRoomId && this.selectedRoomId !== resolvedRoom.id;
@@ -330,6 +332,12 @@ export class FloorplanView2D extends LitElement {
                        text-anchor="middle" fill="${COLORS.ROOM_LABEL}" font-size="${DIMENSIONS.FONT_SIZE_2D}" font-weight="bold" opacity="${DIMENSIONS.ROOM_LABEL_OPACITY}">
                    ${resolvedRoom.name}
                  </text>
+                 ${isHeatmap && heatmapValue != null ? svg`
+                   <text x="${resolvedRoom.center.x}" y="${resolvedRoom.center.z + 24}" 
+                         text-anchor="middle" fill="${COLORS.ROOM_LABEL}" font-size="${DIMENSIONS.FONT_SIZE_2D * 0.9}" opacity="0.95">
+                     ${heatmapValue}${heatmapUnit}
+                   </text>
+                 ` : ''}
               ` : ''}
              `;
           })}
@@ -407,21 +415,18 @@ export class FloorplanView2D extends LitElement {
         <!-- Entities Icons Overlay -->
         <g>
            ${this.config.entities.map(ent => {
-               // Resolve entity position with defaults
                const resolvedEnt = resolveEntityPosition(ent);
                
                if (!resolvedEnt.room) return '';
                const room = this.config.rooms.find(r => r.id === resolvedEnt.room);
                if(!room) return '';
                
-               // Calculate Room Origin
                let rMinX = Infinity, rMinZ = Infinity;
                room.points.forEach(p => {
                    rMinX = Math.min(rMinX, p[0]);
                    rMinZ = Math.min(rMinZ, p[1]);
                });
 
-               // Determine Global Position
                const fallback = DIMENSIONS.ROOM_CENTER_FALLBACK_OFFSET;
                let cx = room.center ? room.center.x : (rMinX + fallback);
                let cz = room.center ? room.center.z : (rMinZ + fallback);
@@ -431,27 +436,68 @@ export class FloorplanView2D extends LitElement {
                    cz = rMinZ + resolvedEnt.z;
                }
 
-               // Only show relevant icons
-               let visible = true;
-               if (this.layer === 'lights' && resolvedEnt.type !== 'light') visible = false;
-               if (this.layer === 'climate' && !resolvedEnt.entity_id.includes('temp') && !resolvedEnt.entity_id.includes('climate')) visible = false;
-               if (this.layer === 'camera' && resolvedEnt.type !== 'camera') visible = false;
-               
+               const isHeatmapMode = this.viewSubMode === 'heatmap';
+               const visible = !isHeatmapMode && passesDeviceFilter(resolvedEnt, this.deviceFilters);
                if(!visible) return '';
 
-               const stateObj = this.entities[resolvedEnt.entity_id];
+               const stateObj = this.entities?.[resolvedEnt.entity_id];
                const isActive = stateObj && stateObj.state !== 'off' && stateObj.state !== 'unavailable';
-               const iconColor = isActive ? COLORS.ICON_ACTIVE : COLORS.ICON_INACTIVE;
+               const isUnavailable = !stateObj || stateObj.state === 'unavailable';
+               const iconColor = isActive ? COLORS.ICON_ACTIVE : (isUnavailable ? COLORS.ICON_UNAVAILABLE : COLORS.ICON_INACTIVE);
                
-               // Scale for CM (Icon box ~24px, scale by FONT_SIZE_ICONS_2D)
                const scale = DIMENSIONS.FONT_SIZE_ICONS_2D; 
                const offset = DIMENSIONS.ICON_CENTER_OFFSET * scale;
 
+               const isLight = resolvedEnt.type === 'light';
+               const showLightGlow = isLight && isActive && this.deviceFilters?.light !== false;
+               let lightGlowColor = '#fbbf24';
+               if (showLightGlow && stateObj?.attributes?.rgb_color) {
+                 const [r, g, b] = stateObj.attributes.rgb_color;
+                 lightGlowColor = `rgb(${r},${g},${b})`;
+               }
+
+               const showFov = resolvedEnt.type === 'camera' && this.deviceFilters?.camera !== false;
+               const fov = resolvedEnt.fov ?? DIMENSIONS.ENTITIES_3D?.CAMERA_FOV_DEFAULT ?? 90;
+               const range = (resolvedEnt.fov_range ?? DIMENSIONS.ENTITIES_3D?.CAMERA_FOV_RANGE ?? 300) * DIMENSIONS.ENTITIES_3D.CAMERA_FOV_RANGE_2D_SCALE;
+               const { angleRad } = getCameraDirection(resolvedEnt, cx, cz, { invertZ: true });
+               const halfFov = (fov / 2) * Math.PI / 180;
+               const leftA = angleRad - halfFov;
+               const rightA = angleRad + halfFov;
+               const x1 = cx + range * Math.cos(leftA);
+               const z1 = cz - range * Math.sin(leftA);
+               const x2 = cx + range * Math.cos(rightA);
+               const z2 = cz - range * Math.sin(rightA);
+               const fovPath = `M ${cx} ${cz} L ${x1} ${z1} L ${x2} ${z2} Z`;
+               const baseCx = (x1 + x2) / 2;
+               const baseCz = (z1 + z2) / 2;
+
+               const glowRadius = DIMENSIONS.LIGHT_GLOW_RADIUS ?? 80;
+
                return svg`
+                  ${showLightGlow ? svg`
+                    <defs>
+                      <radialGradient id="light-glow-${resolvedEnt.entity_id.replace(/\./g, '-')}" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+                        <stop offset="0%" stop-color="${lightGlowColor}" stop-opacity="0.4"/>
+                        <stop offset="50%" stop-color="${lightGlowColor}" stop-opacity="0.15"/>
+                        <stop offset="100%" stop-color="${lightGlowColor}" stop-opacity="0"/>
+                      </radialGradient>
+                    </defs>
+                    <circle cx="${cx}" cy="${cz}" r="${glowRadius}" fill="url(#light-glow-${resolvedEnt.entity_id.replace(/\./g, '-')})" />
+                  ` : ''}
+                  ${showFov ? svg`
+                    <defs>
+                      <linearGradient id="fov-gradient-${resolvedEnt.entity_id.replace(/\./g, '-')}" x1="${cx}" y1="${cz}" x2="${baseCx}" y2="${baseCz}" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stop-color="#22c55e" stop-opacity="0.4"/>
+                        <stop offset="30%" stop-color="#22c55e" stop-opacity="0.08"/>
+                        <stop offset="100%" stop-color="#22c55e" stop-opacity="0"/>
+                      </linearGradient>
+                    </defs>
+                    <path d="${fovPath}" fill="url(#fov-gradient-${resolvedEnt.entity_id.replace(/\./g, '-')})" stroke="none"/>
+                  ` : ''}
                   <circle cx="${cx}" cy="${cz}" r="15" fill="${COLORS.ICON_BG}" stroke="${COLORS.WALL_2D}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/4}"/>
                   <g transform="translate(${cx - offset}, ${cz - offset}) scale(${scale})">
                       <g fill="${iconColor}" stroke="${iconColor}">
-                        ${getIcon(resolvedEnt.entity_id)}
+                        ${getIcon(resolvedEnt.entity_id, isActive)}
                       </g>
                   </g>
                `;
