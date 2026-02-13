@@ -155,6 +155,27 @@ export class FloorplanView3D extends LitElement {
   }
 
   updated(changedProperties) {
+     if (changedProperties.has('selectedRoomId') && this.config?.rooms && this.camera && this._modelCenterX != null) {
+        if (this.selectedRoomId) {
+            const baseRoom = this.config.rooms.find(r => r.id === this.selectedRoomId);
+            if (baseRoom) {
+                const resolvedRoom = resolveRoomCenter(baseRoom);
+                if (resolvedRoom.center) {
+                    const wx = resolvedRoom.center.x - this._modelCenterX;
+                    const wz = resolvedRoom.center.z - this._modelCenterZ;
+                    this.targetLookAt = new THREE.Vector3(wx, 0, wz);
+                    this.targetCameraPosition = new THREE.Vector3(wx, this.camera.position.y, wz);
+                    this.targetZoom = DIMENSIONS.ENTITIES_3D.ZOOM_SELECT_ROOM;
+                    this._zoomTransitioning = true;
+                }
+            }
+        } else {
+            this.targetLookAt = new THREE.Vector3(0, 0, 0);
+            this.targetCameraPosition = new THREE.Vector3(0, this.camera.position.y, 0);
+            this.targetZoom = 1;
+            this._zoomTransitioning = true;
+        }
+     }
      if (changedProperties.has('viewSubMode') || changedProperties.has('deviceFilters') || changedProperties.has('heatmapSensorType') || changedProperties.has('entities') || changedProperties.has('selectedRoomId')) {
         this.updateLayerVisuals();
      }
@@ -1252,10 +1273,11 @@ export class FloorplanView3D extends LitElement {
   }
 
   updateWallObstructions() {
-      if(!this.config || !this.meshes.length) return;
+      if(!this.config || !this.meshes.length || !this.camera || !this.controls) return;
 
       const walls = this.meshes.filter(m => m.userData && m.userData.type === 'wall');
       const opacity = DIMENSIONS.ENTITIES_3D.WALL_OPACITY_DIM;
+      const elevationMax = DIMENSIONS.ENTITIES_3D.WALL_OPACITY_ELEVATION_MAX ?? 0.75;
 
       // Reset all walls to opaque
       walls.forEach(w => {
@@ -1266,14 +1288,33 @@ export class FloorplanView3D extends LitElement {
           }
       });
 
-      if(!this.selectedRoomId) return;
+      const target = this.controls.target;
+      const camPos = this.camera.position;
+
+      if(!this.selectedRoomId) {
+          // Vista libre: reducir opacidad según ángulo de elevación (más cenital = más transparente)
+          const dy = camPos.y - target.y;
+          const horizDist = Math.sqrt((camPos.x - target.x) ** 2 + (camPos.z - target.z) ** 2) || 1;
+          const elevationRad = Math.atan2(dy, horizDist);
+          const elevationDeg = Math.min(90, elevationRad * 180 / Math.PI);
+          const t = (elevationDeg / 90) * elevationMax;
+          const wallOpacity = 1 - t;
+          if (wallOpacity < 1) {
+              walls.forEach(w => {
+                  w.material.opacity = wallOpacity;
+                  w.material.transparent = true;
+                  w.material.needsUpdate = true;
+              });
+          }
+          return;
+      }
 
       const baseRoom = this.config.rooms.find(r => r.id === this.selectedRoomId);
       if(!baseRoom) return;
 
       const room = resolveRoomCenter(baseRoom);
       const rCenter = new THREE.Vector3(room.center.x - this._modelCenterX, 0, room.center.z - this._modelCenterZ);
-      const camPos = this.camera.position.clone();
+      const camPosClone = camPos.clone();
 
       walls.forEach(w => {
           if (w.userData.id === this.selectedRoomId) {
@@ -1281,8 +1322,8 @@ export class FloorplanView3D extends LitElement {
               if (!w.geometry.boundingSphere) w.geometry.computeBoundingSphere();
               const wallCenter = w.geometry.boundingSphere.center.clone();
               wallCenter.applyMatrix4(w.matrixWorld);
-              const distWall = camPos.distanceTo(wallCenter);
-              const distCenter = camPos.distanceTo(rCenter);
+              const distWall = camPosClone.distanceTo(wallCenter);
+              const distCenter = camPosClone.distanceTo(rCenter);
               if (distWall < distCenter - 2) {
                   w.material.opacity = opacity;
                   w.material.transparent = true;
@@ -1331,14 +1372,31 @@ export class FloorplanView3D extends LitElement {
              if(dist > 0.1) {
                  const step = this.targetLookAt.clone().sub(this.controls.target).multiplyScalar(DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR);
                  this.controls.target.add(step);
+             } else if (!this.selectedRoomId) {
+                 this.targetLookAt = null;
              }
         }
-        // Camera position (move to above room center when selecting)
+        // Camera position (above room when selected, above center when deselected)
         if(this.targetCameraPosition && this.camera) {
              const dp = this.targetCameraPosition.distanceTo(this.camera.position);
              if(dp > 1) {
                  this.camera.position.lerp(this.targetCameraPosition, DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR);
+             } else if (!this.selectedRoomId) {
+                 this.targetCameraPosition = null;
              }
+        }
+
+        // Con habitación seleccionada: forzar target y lookAt al centro de la habitación (antes de controls.update)
+        if (this.selectedRoomId && this.config?.rooms && this._modelCenterX != null && this._modelCenterZ != null) {
+            const baseRoom = this.config.rooms.find(r => r.id === this.selectedRoomId);
+            if (baseRoom) {
+                const resolvedRoom = resolveRoomCenter(baseRoom);
+                if (resolvedRoom.center) {
+                    const wx = resolvedRoom.center.x - this._modelCenterX;
+                    const wz = resolvedRoom.center.z - this._modelCenterZ;
+                    this.controls.target.set(wx, 0, wz);
+                }
+            }
         }
         
         this.controls.update();
@@ -1392,6 +1450,16 @@ export class FloorplanView3D extends LitElement {
       const dy = e.clientY - this._pointerDownPos.y;
       if (Math.abs(dx) > DIMENSIONS.PAN_DRAG_THRESHOLD || Math.abs(dy) > DIMENSIONS.PAN_DRAG_THRESHOLD) {
           this._didOrbit = true;
+          if (this.selectedRoomId) {
+              this.selectedRoomId = null;
+              this.targetZoom = 1;
+              this._zoomTransitioning = true;
+              this.centerCamera();
+              this.targetLookAt = new THREE.Vector3(0, 0, 0);
+              this.targetCameraPosition = new THREE.Vector3(0, this.camera.position.y, 0);
+              this.updateLayerVisuals();
+              this.dispatchEvent(new CustomEvent('room-select', { detail: { room: null }, bubbles: true, composed: true }));
+          }
       }
   }
 
@@ -1450,9 +1518,11 @@ export class FloorplanView3D extends LitElement {
             if (this.selectedRoomId === id) {
                 this.selectedRoomId = null;
                 this.targetZoom = 1;
-                this.targetCameraPosition = null;
                 this._zoomTransitioning = true;
                 this.centerCamera();
+                // Volver cámara sobre centro del modelo (vista normal)
+                this.targetLookAt = new THREE.Vector3(0, 0, 0);
+                this.targetCameraPosition = new THREE.Vector3(0, this.camera.position.y, 0);
             } else {
                 this.selectedRoomId = id;
                 this.targetZoom = DIMENSIONS.ENTITIES_3D.ZOOM_SELECT_ROOM;
@@ -1477,9 +1547,10 @@ export class FloorplanView3D extends LitElement {
           if (this.selectedRoomId) {
             this.selectedRoomId = null;
             this.targetZoom = 1;
-            this.targetCameraPosition = null;
             this._zoomTransitioning = true;
             this.centerCamera();
+            this.targetLookAt = new THREE.Vector3(0, 0, 0);
+            this.targetCameraPosition = new THREE.Vector3(0, this.camera.position.y, 0);
           }
       }
 

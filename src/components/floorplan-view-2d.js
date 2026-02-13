@@ -126,6 +126,9 @@ export class FloorplanView2D extends LitElement {
       if (!this._didPan) {
         this._didPan = true;
         this.setPointerCapture?.(e.pointerId);
+        if (this.selectedRoomId) {
+          this.dispatchEvent(new CustomEvent('room-select', { detail: { room: null }, bubbles: true, composed: true }));
+        }
       }
     }
     const svg = this.shadowRoot?.querySelector('svg');

@@ -134,6 +134,7 @@ export const DIMENSIONS = {
     CLIMATE_GRADIENT_SIZE: 128,
     CLIMATE_GRADIENT_RADII: { inner: 10, outer: 80 },
     WALL_OPACITY_DIM: 0.05,
+    WALL_OPACITY_ELEVATION_MAX: 0.75, // Reducción max de opacidad en vista cenital (free view)
     FOCUS_DIM_FACTOR: 0.5,
     ROOM_DIM_OPACITY_2D: 0.35,
     SMOOTH_TRANSITION_FACTOR: 0.05,
