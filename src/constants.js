@@ -137,7 +137,7 @@ export const DIMENSIONS = {
     WALL_OPACITY_ELEVATION_MAX: 0.75, // Reducción max de opacidad en vista cenital (free view)
     FOCUS_DIM_FACTOR: 0.5,
     ROOM_DIM_OPACITY_2D: 0.35,
-    SMOOTH_TRANSITION_FACTOR: 0.04,
+    SMOOTH_TRANSITION_FACTOR: 0.10,
     ZOOM_SELECT_ROOM: 1.8,
   },
 };

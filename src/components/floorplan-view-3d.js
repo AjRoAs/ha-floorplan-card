@@ -117,6 +117,10 @@ export class FloorplanView3D extends LitElement {
     this._handleSystemThemeChange = this._handleSystemThemeChange.bind(this);
     this._pointerDownPos = null;
     this._didOrbit = false;
+    this._cameraDirty = true; // Flag for wall obstruction updates (skip if camera hasn't moved)
+    this._lastCamX = 0;
+    this._lastCamY = 0;
+    this._lastCamZ = 0;
   }
 
   connectedCallback() {
@@ -154,7 +158,10 @@ export class FloorplanView3D extends LitElement {
     cancelAnimationFrame(this.animationId);
   }
 
-  updated(changedProperties) {
+   updated(changedProperties) {
+     if (changedProperties.has('selectedRoomId')) {
+         this._cameraDirty = true; // Force wall obstruction recalc on selection change
+     }
      if (changedProperties.has('selectedRoomId') && this.config?.rooms && this.camera && this._modelCenterX != null && this._modelCenterZ != null) {
         if (this.selectedRoomId) {
             const baseRoom = this.config.rooms.find(r => r.id === this.selectedRoomId);
@@ -171,7 +178,7 @@ export class FloorplanView3D extends LitElement {
             }
         } else {
             this.targetLookAt = new THREE.Vector3(0, 0, 0);
-            this.targetCameraPosition = null;
+            this.targetCameraPosition = new THREE.Vector3(0, this.camera.position.y, 0);
             this.targetZoom = 1;
             this._zoomTransitioning = true;
         }
@@ -360,10 +367,33 @@ export class FloorplanView3D extends LitElement {
   rebuildScene() {
       if(!this.scene) return;
       
+      // Dispose geometry AND materials to prevent memory leaks
       this.meshes.forEach(m => {
-          if(m.geometry) m.geometry.dispose();
-          if(this.modelGroup) this.modelGroup.remove(m);
+          if (m.geometry) m.geometry.dispose();
+          if (m.material) {
+              if (Array.isArray(m.material)) {
+                  m.material.forEach(mat => {
+                      if (mat.map) mat.map.dispose();
+                      if (mat.alphaMap) mat.alphaMap.dispose();
+                      mat.dispose();
+                  });
+              } else {
+                  if (m.material.map) m.material.map.dispose();
+                  if (m.material.alphaMap) m.material.alphaMap.dispose();
+                  m.material.dispose();
+              }
+          }
+          if (this.modelGroup) this.modelGroup.remove(m);
       });
+      
+      // Dispose light objects from lightsMap
+      Object.values(this.lightsMap).forEach(bundle => {
+          if (bundle.light) {
+              if (bundle.light.shadow?.map) bundle.light.shadow.map.dispose();
+              bundle.light.dispose?.();
+          }
+      });
+      
       this.meshes = [];
       this.lightsMap = {};
       
@@ -1357,15 +1387,9 @@ export class FloorplanView3D extends LitElement {
         const targetDist = this.targetLookAt ? this.controls.target.distanceTo(this.targetLookAt) : 0;
         const cameraDist = this.targetCameraPosition && this.camera ? this.targetCameraPosition.distanceTo(this.camera.position) : 0;
         const zoomDist = this.camera ? Math.abs(this.camera.zoom - this.targetZoom) : 0;
-        const isTransitioning = (this.targetLookAt && targetDist > 0.1) || (this.targetCameraPosition && cameraDist > 1) || (this._zoomTransitioning && zoomDist > 0.01);
+        const isTransitioning = (this.targetLookAt && targetDist > 2) || (this.targetCameraPosition && cameraDist > 2) || (this._zoomTransitioning && zoomDist > 0.01);
 
-        if (isTransitioning) {
-            this.controls.enabled = false;
-        } else {
-            if (!this.controls.enabled) this.controls.enabled = true;
-        }
-
-        // Camera Zoom
+        // Camera Zoom (always runs, independent of transition)
         if(this.camera) {
             if(this._zoomTransitioning && zoomDist > 0.01) {
                 this.camera.zoom += (this.targetZoom - this.camera.zoom) * DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR;
@@ -1376,47 +1400,71 @@ export class FloorplanView3D extends LitElement {
             }
         }
 
-        // Con habitación seleccionada: target siempre al centro de la habitación (antes de lerps para que sea la base de la transición)
-        if (this.selectedRoomId && this.config?.rooms && this._modelCenterX != null && this._modelCenterZ != null) {
-            const baseRoom = this.config.rooms.find(r => r.id === this.selectedRoomId);
-            if (baseRoom) {
-                const resolvedRoom = resolveRoomCenter(baseRoom);
-                if (resolvedRoom.center) {
-                    const wx = resolvedRoom.center.x - this._modelCenterX;
-                    const wz = resolvedRoom.center.z - this._modelCenterZ;
-                    this.controls.target.set(wx, 0, wz);
+        if (isTransitioning) {
+            // During transition: disable user input, drive camera manually.
+            // Do NOT call controls.update() — it fights our lerps via internal state.
+            this.controls.enabled = false;
+
+            if(this.targetLookAt) {
+                const dist = this.controls.target.distanceTo(this.targetLookAt);
+                if(dist > 2) {
+                    this.controls.target.lerp(this.targetLookAt, DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR);
+                } else {
+                    this.controls.target.copy(this.targetLookAt);
+                    this.targetLookAt = null;
                 }
             }
+            if(this.targetCameraPosition && this.camera) {
+                 const dp = this.targetCameraPosition.distanceTo(this.camera.position);
+                 if(dp > 2) {
+                     this.camera.position.lerp(this.targetCameraPosition, DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR);
+                 } else {
+                     this.camera.position.copy(this.targetCameraPosition);
+                     this.targetCameraPosition = null;
+                 }
+            }
+            this._wasTransitioning = true;
+        } else {
+            if (this._wasTransitioning) {
+                // Transition just finished. OrbitControls' internal state is stale
+                // (panOffset/sphericalDelta still think the old target is correct).
+                // saveState() + reset() forces OrbitControls to adopt our new
+                // target and camera position as its baseline.
+                this._wasTransitioning = false;
+
+                // Snap any remaining lerp targets before resetting controls
+                if (this.targetLookAt) {
+                    this.controls.target.copy(this.targetLookAt);
+                    this.targetLookAt = null;
+                }
+                if (this.targetCameraPosition) {
+                    this.camera.position.copy(this.targetCameraPosition);
+                    this.targetCameraPosition = null;
+                }
+
+                this.controls.target0 = this.controls.target.clone();
+                this.controls.position0 = this.camera.position.clone();
+                this.controls.zoom0 = this.camera.zoom;
+                this.controls.reset();
+            }
+            if (!this.controls.enabled) this.controls.enabled = true;
+            this.controls.update();
         }
 
-        // Camera LookAt: limpiar targetLookAt cuando deseleccionamos
-        if(this.targetLookAt && !this.selectedRoomId) {
-            const dist = this.controls.target.distanceTo(this.targetLookAt);
-            if(dist < 0.1) this.targetLookAt = null;
-        }
-        // Camera position: animar hacia arriba de la habitación
-        if(this.targetCameraPosition && this.camera) {
-             const dp = this.targetCameraPosition.distanceTo(this.camera.position);
-             if(dp > 1) {
-                 this.camera.position.lerp(this.targetCameraPosition, DIMENSIONS.ENTITIES_3D.SMOOTH_TRANSITION_FACTOR);
-             } else if (!this.selectedRoomId) {
-                 this.targetCameraPosition = null;
-             }
-        }
-        
-        this.controls.update();
-        
-        // Constrain camera to elliptical orbit matching model dimensions
         this.constrainCameraToEllipse();
         
-        // Update Obstructions if camera moved or room selected
-        if(this.selectedRoomId) {
-            this.updateWallObstructions();
-        } else {
-             // Ensure reset if we just deselected
-             // Optimization: Use a flag "needsReset" instead of running every frame
-             // For now running the reset logic inside updateWallObstructions handles it cheaply enough
-             this.updateWallObstructions();
+        // Only update wall obstructions when camera actually moves (saves material iterations at 60fps)
+        if (this.camera) {
+            const cx = this.camera.position.x;
+            const cy = this.camera.position.y;
+            const cz = this.camera.position.z;
+            if (this._cameraDirty || Math.abs(cx - this._lastCamX) > 0.1 || Math.abs(cy - this._lastCamY) > 0.1 || Math.abs(cz - this._lastCamZ) > 0.1) {
+                this.updateWallObstructions();
+                this._lastCamX = cx;
+                this._lastCamY = cy;
+                this._lastCamZ = cz;
+                this._cameraDirty = false;
+            }
         }
     }
 

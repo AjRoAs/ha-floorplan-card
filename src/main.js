@@ -170,6 +170,19 @@ export class FloorplanCard extends LitElement {
       font-size: 0.8rem;
       cursor: pointer;
     }
+    .toggle-btn {
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: var(--primary-text-color);
+      padding: 2px 8px;
+      font-size: 0.7rem;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .toggle-btn:hover {
+      background: var(--primary-color, #03a9f4);
+    }
   `;
 
   constructor() {
@@ -181,19 +194,46 @@ export class FloorplanCard extends LitElement {
     this._selectedRoom = null;
     this._currentFloorIndex = 0;
     this._filtersOpen = false;
-    this.hass = MOCK_HASS;
-    this.config = MOCK_CONFIG;
+    // Mock data only in dev mode — HA sets hass/config via setConfig() and hass setter
+    if (import.meta.env.DEV) {
+      this.hass = MOCK_HASS;
+      this.config = MOCK_CONFIG;
+    }
   }
 
-  // Define setConfig for HA
+  // HA Lovelace API: card size for masonry layout
+  getCardSize() {
+    return 6;
+  }
+
+  // HA Lovelace API: stub config for visual editor picker
+  static getStubConfig() {
+    return {
+      title: "Floorplan",
+      north_offset: 0,
+      rooms: [],
+      windows: [],
+      doors: [],
+      entities: [],
+    };
+  }
+
+  // HA Lovelace API: setConfig with validation
   setConfig(config) {
+    if (!config) {
+      throw new Error("Floorplan Card: configuración requerida.");
+    }
+    if (!config.rooms && (!config.floors || !Array.isArray(config.floors) || config.floors.length === 0)) {
+      throw new Error("Floorplan Card: se requiere 'rooms' o 'floors[]' en la configuración.");
+    }
     this.config = config;
   }
 
   render() {
     const startObj = this.hass && this.hass.states ? this.hass.states : {};
 
-    const cfg = resolveConfig(this.config || MOCK_CONFIG);
+    if (!this.config) return html`<div class="card"><p style="padding:16px;opacity:0.6">Floorplan Card: sin configuración.</p></div>`;
+    const cfg = resolveConfig(this.config);
     const floorConfig = getFloorConfig(cfg, this._currentFloorIndex);
 
     return html`
@@ -327,7 +367,10 @@ export class FloorplanCard extends LitElement {
                       const stateObj = startObj[e.entity_id];
                       const isActive = stateObj && stateObj.state !== "off" && stateObj.state !== "unavailable";
                       return html`
-                        <div class="entity-row">
+                        <div class="entity-row"
+                          @click="${() => this._openMoreInfo(e.entity_id)}"
+                          style="cursor: pointer;"
+                        >
                           <span>
                             <span
                               class="icon"
@@ -338,11 +381,22 @@ export class FloorplanCard extends LitElement {
                             ${stateObj?.attributes?.friendly_name ||
                             e.entity_id}
                           </span>
-                          <strong
-                            >${stateObj ? stateObj.state : "N/A"}
-                            ${stateObj?.attributes?.unit_of_measurement ||
-                            ""}</strong
-                          >
+                          <span style="display:flex;align-items:center;gap:8px;">
+                            <strong
+                              >${stateObj ? stateObj.state : "N/A"}
+                              ${stateObj?.attributes?.unit_of_measurement ||
+                              ""}</strong
+                            >
+                            ${this._isToggleable(e)
+                              ? html`<button
+                                  class="toggle-btn"
+                                  @click="${(ev) => { ev.stopPropagation(); this._toggleEntity(e); }}"
+                                  title="Toggle"
+                                >
+                                  ${isActive ? "ON" : "OFF"}
+                                </button>`
+                              : ""}
+                          </span>
                         </div>
                       `;
                     })}
@@ -363,18 +417,53 @@ export class FloorplanCard extends LitElement {
 
   _handleRoomSelect(e) {
     this._selectedRoom = e.detail.room;
-    this.requestUpdate();
   }
 
   _selectFloor(index) {
     this._currentFloorIndex = index;
     this._selectedRoom = null;
-    this.requestUpdate();
+  }
+
+  /** Open HA native more-info dialog for an entity */
+  _openMoreInfo(entityId) {
+    const event = new CustomEvent("hass-more-info", {
+      detail: { entityId },
+      bubbles: true,
+      composed: true,
+    });
+    this.dispatchEvent(event);
+  }
+
+  /** Check if entity supports toggle (lights, switches, covers) */
+  _isToggleable(entity) {
+    const domain = entity.entity_id?.split(".")[0];
+    return ["light", "switch", "cover", "fan", "input_boolean"].includes(domain);
+  }
+
+  /** Toggle a light/switch/cover via hass.callService */
+  _toggleEntity(entity) {
+    if (!this.hass) return;
+    const domain = entity.entity_id?.split(".")[0];
+    if (!domain) return;
+    const service = "toggle";
+    this.hass.callService(domain, service, {
+      entity_id: entity.entity_id,
+    });
   }
 
 }
 
 customElements.define("floorplan-card", FloorplanCard);
+
+// Register card in HA card picker
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "floorplan-card",
+  name: "Floorplan Card",
+  description:
+    "Plano arquitectónico interactivo 2D/3D con entidades en tiempo real",
+  preview: true,
+});
 
 // --- Dev Mode Preview ---
 if (import.meta.env.DEV) {

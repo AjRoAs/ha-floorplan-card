@@ -1,14 +1,3 @@
-// --- Color Utils ---
-export const getTempColor = (temp) => {
-  const t = parseFloat(temp);
-  if(isNaN(t)) return '#888';
-  if(t < 18) return '#3b82f6'; // Cold Blue
-  if(t < 23) return '#10b981'; // Comfy Green
-  if(t < 28) return '#f59e0b'; // Warm Orange
-  if(t < 35) return '#ff7849'; // Hot Orange
-  return '#ef4444'; // Hot Red (35+)
-};
-
 // --- Geometry Utils ---
 
 /**
