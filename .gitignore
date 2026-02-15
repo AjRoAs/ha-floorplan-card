@@ -22,7 +22,11 @@ npm-debug.log*
 # OS
 Thumbs.db
 
+# Sisyphus workflow
+.sisyphus/
+
 # Temporary files
 *.tmp
 *.temp
 ~*
+nul

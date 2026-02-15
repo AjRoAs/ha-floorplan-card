@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite';
 import path from 'path';
 
+const target = process.env.VITE_TARGET || 'card';
+
 export default defineConfig({
   plugins: [],
-  build: {
+  build: target === 'card' ? {
     lib: {
       entry: path.resolve(__dirname, 'src/main.js'),
       name: 'FloorplanCard',
@@ -15,5 +17,10 @@ export default defineConfig({
         entryFileNames: 'floorplan-card.js'
       }
     }
+  } : {
+    rollupOptions: {
+      input: path.resolve(__dirname, 'editor/index.html'),
+    },
+    outDir: 'dist/editor',
   }
 });
