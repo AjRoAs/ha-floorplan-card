@@ -13,3 +13,10 @@ export function snapToGridIfEnabled(point, customStore = null) {
   if (!grid.snap) return point;
   return snapToGrid(point, grid.size);
 }
+
+/** Snap angle (radians) to nearest step in degrees (e.g. 15, 45, 90) */
+export function snapAngle(angleRad, stepDeg = 15) {
+  const deg = (angleRad * 180 / Math.PI + 360) % 360;
+  const snapped = Math.round(deg / stepDeg) * stepDeg;
+  return (snapped % 360) * Math.PI / 180;
+}

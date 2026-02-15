@@ -39,12 +39,15 @@ export class EditorCanvas extends LitElement {
     this.layer = new Konva.Layer();
     this.stage.add(this.layer);
     
-    // Create layers (order matters - grid first, then rooms, doors, windows, entities)
+    // Create layers (order: grid, rooms, doors, windows, entities, then handles on top)
     this.gridLayer = new GridLayer(this.stage);
     this.roomLayer = new RoomLayer(this.stage);
     this.doorLayer = new DoorLayer(this.stage);
     this.windowLayer = new WindowLayer(this.stage);
     this.entityLayer = new EntityLayer(this.stage);
+    this.handlesLayer = new Konva.Layer();
+    this.stage.add(this.handlesLayer);
+    this.roomLayer.setHandlesLayer(this.handlesLayer);
     
     // Create tools
     this.roomTool = new RoomTool(this.stage, this.layer);

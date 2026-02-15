@@ -2,6 +2,23 @@ import Konva from 'konva';
 import { store } from '../state/editor-store.js';
 import { snapToGridIfEnabled } from '../utils/snap.js';
 
+/** Constrain point to angle from last vertex (degrees: 15, 45, 90) */
+function snapPointToAngle(last, cursor, angleStepDeg) {
+  if (!angleStepDeg || angleStepDeg <= 0) return cursor;
+  const dx = cursor.x - last[0];
+  const dy = cursor.y - last[1];
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1) return cursor;
+  let angle = Math.atan2(dy, dx) * 180 / Math.PI;
+  if (angle < 0) angle += 360;
+  const snapped = Math.round(angle / angleStepDeg) * angleStepDeg;
+  const rad = (snapped % 360) * Math.PI / 180;
+  return {
+    x: last[0] + dist * Math.cos(rad),
+    y: last[1] + dist * Math.sin(rad)
+  };
+}
+
 const COLOR_PALETTE = [
   '#e2e8f0', '#dbeafe', '#fce7f3', '#fef3c7', 
   '#d1fae5', '#ede9fe', '#fee2e2', '#cffafe'
@@ -43,7 +60,12 @@ export class RoomTool {
     if (!this.isActive || e.evt.button !== 0) return;
     
     const pos = this.stage.getPointerPosition();
-    const snapped = snapToGridIfEnabled({ x: pos.x, y: pos.y }, store);
+    let pt = { x: pos.x, y: pos.y };
+    if (this.vertices.length >= 1) {
+      const angleSnap = store.getState().ui.angleSnap || 0;
+      pt = snapPointToAngle(this.vertices[this.vertices.length - 1], pt, angleSnap);
+    }
+    const snapped = snapToGridIfEnabled(pt, store);
     const point = [snapped.x, snapped.y];
     
     // Check if clicking near first vertex to close
@@ -105,12 +127,16 @@ export class RoomTool {
       this.layer.add(line);
     }
     
-    // Draw dashed line from last to cursor
+    // Draw dashed line from last to cursor (with angle snap preview)
     if (this.vertices.length > 0) {
       const last = this.vertices[this.vertices.length - 1];
       const pos = this.stage.getPointerPosition();
+      let preview = { x: pos.x, y: pos.y };
+      const angleSnap = store.getState().ui.angleSnap || 0;
+      if (angleSnap > 0) preview = snapPointToAngle(last, preview, angleSnap);
+      preview = snapToGridIfEnabled(preview, store);
       const dashed = new Konva.Line({
-        points: [last[0], last[1], pos.x, pos.y],
+        points: [last[0], last[1], preview.x, preview.y],
         stroke: '#6b7280', strokeWidth: 1,
         dash: [5, 5]
       });

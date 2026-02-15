@@ -54,26 +54,50 @@ export class EditorToolbar extends LitElement {
       color: #888;
       margin-left: 2px;
     }
+    .toggle-btn {
+      font-size: 12px;
+      padding: 6px 10px;
+    }
+    .toggle-btn.active { background: #0d9488; }
+    select {
+      background: #333;
+      border: 1px solid #444;
+      color: #aaa;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      cursor: pointer;
+    }
   `;
   
   static properties = {
     activeTool: { state: true },
     undoCount: { state: true },
-    redoCount: { state: true }
+    redoCount: { state: true },
+    gridVisible: { state: true },
+    gridSnap: { state: true },
+    angleSnap: { state: true }
   };
   
   constructor() {
     super();
-    this.activeTool = store.getState().ui.activeTool;
-    this.undoCount = store.getState().ui.undoCount || 0;
-    this.redoCount = store.getState().ui.redoCount || 0;
+    const ui = store.getState().ui;
+    this.activeTool = ui.activeTool;
+    this.undoCount = ui.undoCount || 0;
+    this.redoCount = ui.redoCount || 0;
+    this.gridVisible = ui.grid?.visible ?? true;
+    this.gridSnap = ui.grid?.snap ?? true;
+    this.angleSnap = ui.angleSnap ?? 15;
     
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'ui') {
-        const ui = store.getState().ui;
-        this.activeTool = ui.activeTool;
-        this.undoCount = ui.undoCount || 0;
-        this.redoCount = ui.redoCount || 0;
+        const s = store.getState().ui;
+        this.activeTool = s.activeTool;
+        this.undoCount = s.undoCount || 0;
+        this.redoCount = s.redoCount || 0;
+        this.gridVisible = s.grid?.visible ?? true;
+        this.gridSnap = s.grid?.snap ?? true;
+        this.angleSnap = s.angleSnap ?? 15;
       }
     });
   }
@@ -96,6 +120,29 @@ export class EditorToolbar extends LitElement {
         >${tool.label}</button>
       `)}
       <div class="spacer"></div>
+      
+      <div class="divider"></div>
+      
+      <button 
+        class="toggle-btn ${this.gridVisible ? 'active' : ''}"
+        @click="${() => store.setUI({ grid: { ...store.getState().ui.grid, visible: !this.gridVisible } })}"
+        title="Toggle grid (G)"
+      >Grid</button>
+      <button 
+        class="toggle-btn ${this.gridSnap ? 'active' : ''}"
+        @click="${() => store.setUI({ grid: { ...store.getState().ui.grid, snap: !this.gridSnap } })}"
+        title="Toggle snap (S)"
+      >Snap</button>
+      <select 
+        .value="${this.angleSnap}"
+        @change="${e => store.setUI({ angleSnap: parseInt(e.target.value) || 0 })}"
+        title="Ángulo snap para puertas/ventanas"
+      >
+        <option value="0">Sin ángulos</option>
+        <option value="15">15°</option>
+        <option value="45">45°</option>
+        <option value="90">90°</option>
+      </select>
       
       <div class="divider"></div>
       

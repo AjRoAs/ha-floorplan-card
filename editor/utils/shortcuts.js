@@ -122,12 +122,16 @@ export class ShortcutManager {
         });
         store.pushHistory();
         break;
-      case 'entity':
-        store.setConfig({
-          entities: config.entities.filter((_, i) => i !== selection.index)
-        });
-        store.pushHistory();
+      case 'entity': {
+        const idx = selection.index ?? config.entities.findIndex(e => e.entity_id === selection.id);
+        if (idx >= 0) {
+          store.setConfig({
+            entities: config.entities.filter((_, i) => i !== idx)
+          });
+          store.pushHistory();
+        }
         break;
+      }
     }
     
     store.setUI({ selection: null });

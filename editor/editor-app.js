@@ -46,6 +46,7 @@ export class EditorApp extends LitElement {
       store.setConfig(savedState.config);
       store.setUI({
         grid: savedState.ui.grid,
+        angleSnap: savedState.ui.angleSnap ?? 15,
         zoom: savedState.ui.zoom,
         pan: savedState.ui.pan
       });

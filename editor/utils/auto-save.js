@@ -34,6 +34,7 @@ export class AutoSaveManager {
       config: store.getState().config,
       ui: {
         grid: store.getState().ui.grid,
+        angleSnap: store.getState().ui.angleSnap,
         zoom: store.getState().ui.zoom,
         pan: store.getState().ui.pan
       },

@@ -13,7 +13,7 @@ export class EntityLayer {
     stage.add(this.layer);
     
     store.addEventListener('change', (e) => {
-      if (e.detail.type === 'config') this.render();
+      if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
     });
     
     this.render();

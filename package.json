@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:editor": "vite --open /editor/",
     "build:card": "cross-env VITE_TARGET=card vite build",
     "build:editor": "cross-env VITE_TARGET=editor vite build",
     "build": "pnpm run build:card && pnpm run build:editor",

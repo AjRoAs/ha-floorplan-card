@@ -1,6 +1,7 @@
 import Konva from 'konva';
 import { store } from '../state/editor-store.js';
 import { findNearestWall } from '../utils/wall-detector.js';
+import { snapToGridIfEnabled } from '../utils/snap.js';
 
 export class DoorTool {
   constructor(stage, layer) {
@@ -66,11 +67,12 @@ export class DoorTool {
     
     const pos = this.stage.getPointerPosition();
     const rooms = store.getState().config.rooms;
-    const wall = findNearestWall(rooms, { x: pos.x, y: pos.y }, 30);
+    const angleSnap = store.getState().ui.angleSnap || 0;
+    const wall = findNearestWall(rooms, { x: pos.x, y: pos.y }, 30, angleSnap);
     
     if (!wall) return;
     
-    const p = wall.projectedPoint;
+    const p = snapToGridIfEnabled(wall.projectedPoint, store);
     const door = {
       x: Math.round(p.x),
       z: Math.round(p.y),

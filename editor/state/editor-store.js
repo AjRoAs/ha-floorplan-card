@@ -17,6 +17,7 @@ export class EditorStore extends EventTarget {
         activeTool: 'select',
         selection: null,
         grid: { size: 10, snap: true, visible: true },
+        angleSnap: 15, // 0=off, 15, 45, 90 degrees
         zoom: 1,
         pan: { x: 0, y: 0 },
         undoCount: 0,

@@ -14,6 +14,9 @@ export class PropertiesPanel extends LitElement {
     .delete-btn { width: 100%; padding: 10px; background: #dc2626; border: none; border-radius: 4px; color: white; cursor: pointer; font-size: 14px; margin-top: 20px; }
     .delete-btn:hover { background: #b91c1c; }
     .color-input { width: 60px; height: 36px; padding: 2px; cursor: pointer; }
+    .points-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px 12px; align-items: center; margin-top: 8px; }
+    .points-grid .col-label { font-size: 11px; color: #888; }
+    .point-input { width: 100%; padding: 6px 8px; font-size: 13px; }
   `;
   
   static properties = {
@@ -63,6 +66,15 @@ export class PropertiesPanel extends LitElement {
     const room = this.config.rooms.find(r => r.id === this.selection.id);
     if (!room) return this.renderGlobalConfig();
     
+    const xs = room.points.map(p => p[0]);
+    const zs = room.points.map(p => p[1]);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minZ = Math.min(...zs);
+    const maxZ = Math.max(...zs);
+    const widthCm = maxX - minX;
+    const depthCm = maxZ - minZ;
+    
     return html`
       <div class="section">
         <div class="section-title">Room</div>
@@ -74,6 +86,23 @@ export class PropertiesPanel extends LitElement {
         <div class="field">
           <label>Color</label>
           <input type="color" class="color-input" .value="${room.color}" @change="${e => this.updateRoom(room.id, { color: e.target.value })}" />
+        </div>
+        <div class="field">
+          <label>Dimensiones (aprox.)</label>
+          <div class="readonly-value">${widthCm} × ${depthCm} cm</div>
+        </div>
+        <div class="field">
+          <label>Vértices (X, Z en cm)</label>
+          <div class="points-grid">
+            <span class="col-label"></span>
+            <span class="col-label">X</span>
+            <span class="col-label">Z</span>
+            ${room.points.map((p, i) => html`
+              <span class="col-label">#${i + 1}</span>
+              <input type="number" class="point-input" .value="${p[0]}" @change="${e => this.updateRoomPoint(room.id, i, 0, parseInt(e.target.value, 10))}" />
+              <input type="number" class="point-input" .value="${p[1]}" @change="${e => this.updateRoomPoint(room.id, i, 1, parseInt(e.target.value, 10))}" />
+            `)}
+          </div>
         </div>
       </div>
       <button class="delete-btn" @click="${() => this.deleteRoom(room.id)}">Delete Room</button>
@@ -164,6 +193,17 @@ export class PropertiesPanel extends LitElement {
   
   updateConfig(updates) { store.setConfig({ ...this.config, ...updates }); }
   updateRoom(id, updates) { store.setConfig({ rooms: this.config.rooms.map(r => r.id === id ? { ...r, ...updates } : r) }); }
+  updateRoomPoint(roomId, pointIndex, coordIndex, value) {
+    if (Number.isNaN(value)) return;
+    const rooms = this.config.rooms.map(r => {
+      if (r.id !== roomId) return r;
+      const points = r.points.map((p, i) =>
+        i === pointIndex ? (coordIndex === 0 ? [value, p[1]] : [p[0], value]) : p
+      );
+      return { ...r, points };
+    });
+    store.setConfig({ rooms });
+  }
   updateDoor(idx, updates) { const doors = [...this.config.doors]; doors[idx] = { ...doors[idx], ...updates }; store.setConfig({ doors }); }
   updateWindow(idx, updates) { const windows = [...this.config.windows]; windows[idx] = { ...windows[idx], ...updates }; store.setConfig({ windows }); }
   updateEntity(idx, updates) { const entities = [...this.config.entities]; entities[idx] = { ...entities[idx], ...updates }; store.setConfig({ entities }); }

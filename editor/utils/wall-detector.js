@@ -3,9 +3,10 @@
  * @param {Array} rooms - Array of room objects with points
  * @param {Object} point - {x, y} point to check
  * @param {number} maxDistance - Maximum distance to consider (default 30)
+ * @param {number} angleSnapDeg - Snap rotation to this (0=off, 15/45/90)
  * @returns {Object|null} - { roomId, segmentIndex, projectedPoint, rotation } or null
  */
-export function findNearestWall(rooms, point, maxDistance = 30) {
+export function findNearestWall(rooms, point, maxDistance = 30, angleSnapDeg = 0) {
   let nearest = null;
   let minDist = maxDistance;
   
@@ -18,7 +19,14 @@ export function findNearestWall(rooms, point, maxDistance = 30) {
       const projection = projectPointToSegment(point, p1, p2);
       if (projection && projection.distance < minDist) {
         minDist = projection.distance;
-        const rotation = Math.abs(p2[0] - p1[0]) > Math.abs(p2[1] - p1[1]) ? 90 : 0;
+        const dx = p2[0] - p1[0];
+        const dy = p2[1] - p1[1];
+        let rotation = Math.atan2(dy, dx) * 180 / Math.PI;
+        if (rotation < 0) rotation += 360;
+        if (angleSnapDeg > 0) {
+          rotation = Math.round(rotation / angleSnapDeg) * angleSnapDeg;
+          rotation = rotation % 360;
+        }
         nearest = {
           roomId: room.id,
           segmentIndex: i,

@@ -19,7 +19,7 @@ export class GridLayer {
   }
   
   draw() {
-    const { grid, zoom, pan } = store.getState().ui;
+    const { grid } = store.getState().ui;
     
     if (!grid.visible) {
       this.group.visible(false);
@@ -30,28 +30,38 @@ export class GridLayer {
     this.group.visible(true);
     this.group.destroyChildren();
     
-    const gridSize = grid.size * zoom;
+    // Misma coordenadas que el contenido (cm): área visible según stage scale/position
+    const scaleX = this.stage.scaleX();
+    const scaleY = this.stage.scaleY();
+    const stageX = this.stage.x();
+    const stageY = this.stage.y();
     const width = this.stage.width();
     const height = this.stage.height();
     
-    const offsetX = pan.x % gridSize;
-    const offsetY = pan.y % gridSize;
+    const xMin = -stageX / scaleX;
+    const xMax = (-stageX + width) / scaleX;
+    const yMin = -stageY / scaleY;
+    const yMax = (-stageY + height) / scaleY;
     
-    // Vertical lines
-    for (let x = offsetX; x < width; x += gridSize) {
-      const isMajor = Math.round((x - pan.x) / gridSize) % 5 === 0;
+    const gridSize = grid.size; // paso en cm
+    const xStart = Math.floor(xMin / gridSize) * gridSize;
+    const xEnd = Math.ceil(xMax / gridSize) * gridSize;
+    const yStart = Math.floor(yMin / gridSize) * gridSize;
+    const yEnd = Math.ceil(yMax / gridSize) * gridSize;
+    
+    for (let x = xStart; x <= xEnd; x += gridSize) {
+      const isMajor = Math.round(x / gridSize) % 5 === 0;
       this.group.add(new Konva.Line({
-        points: [x, 0, x, height],
+        points: [x, yStart, x, yEnd],
         stroke: isMajor ? '#444' : '#333',
         strokeWidth: 1
       }));
     }
     
-    // Horizontal lines
-    for (let y = offsetY; y < height; y += gridSize) {
-      const isMajor = Math.round((y - pan.y) / gridSize) % 5 === 0;
+    for (let y = yStart; y <= yEnd; y += gridSize) {
+      const isMajor = Math.round(y / gridSize) % 5 === 0;
       this.group.add(new Konva.Line({
-        points: [0, y, width, y],
+        points: [xStart, y, xEnd, y],
         stroke: isMajor ? '#444' : '#333',
         strokeWidth: 1
       }));
