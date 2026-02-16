@@ -45,10 +45,15 @@ export class ShortcutManager {
       return;
     }
     
-    // Escape: Deselect / Cancel tool
+    // Escape: exit edit mode first, then deselect
     if (key === 'escape') {
       e.preventDefault();
-      store.setUI({ selection: null });
+      const ui = store.getState().ui;
+      if (ui.editPoints) {
+        store.setUI({ editPoints: false, subSelection: null, selection: null });
+      } else if (ui.selection) {
+        store.setUI({ selection: null, subSelection: null });
+      }
       store.setActiveTool('select');
       return;
     }

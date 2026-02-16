@@ -10,6 +10,8 @@ export class EditorSidebar extends LitElement {
       flex-direction: column;
       background: #252525; 
       border-left: 1px solid #333;
+      overflow: hidden;
+      min-height: 0;
     }
     .tabs {
       display: flex;
@@ -35,7 +37,13 @@ export class EditorSidebar extends LitElement {
       flex: 1;
       padding: 16px;
       overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #444 transparent;
     }
+    .content::-webkit-scrollbar { width: 6px; }
+    .content::-webkit-scrollbar-track { background: transparent; }
+    .content::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+    .content::-webkit-scrollbar-thumb:hover { background: #555; }
     .placeholder {
       color: #666;
       text-align: center;

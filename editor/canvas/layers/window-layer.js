@@ -5,10 +5,10 @@ import { store } from '../../state/editor-store.js';
 const WALL_THICKNESS_2D = 15;
 
 export class WindowLayer {
-  constructor(stage) {
-    this.stage = stage;
-    this.layer = new Konva.Layer();
-    stage.add(this.layer);
+  constructor(parentLayer) {
+    this.group = new Konva.Group();
+    this._layer = parentLayer;
+    parentLayer.add(this.group);
     
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
@@ -21,7 +21,7 @@ export class WindowLayer {
     const { windows } = store.getState().config;
     const { selection } = store.getState().ui;
     
-    this.layer.destroyChildren();
+    this.group.destroyChildren();
     
     windows.forEach((window_, index) => {
       const isSelected = selection?.type === 'window' && selection?.index === index;
@@ -41,9 +41,9 @@ export class WindowLayer {
         rotation: window_.rot ?? 0
       });
       
-      this.layer.add(rect);
+      this.group.add(rect);
     });
     
-    this.layer.batchDraw();
+    this._layer.batchDraw();
   }
 }

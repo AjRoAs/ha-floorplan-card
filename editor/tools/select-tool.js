@@ -39,17 +39,23 @@ export class SelectTool {
     
     const pos = this.stage.getPointerPosition();
     const config = store.getState().config;
+    const ui = store.getState().ui;
     const hit = hitAny(config, pos);
     
     if (hit) {
-      // Don't start room drag when clicking on a vertex handle (let the handle receive the drag)
-      if (hit.type === 'room') {
-        const room = config.rooms.find(r => r.id === hit.id);
-        if (room && this._isClickOnVertex(room, pos)) {
-          store.setUI({ selection: hit });
+      if (hit.type === 'room' && ui.editPoints) {
+        const alreadySelected = ui.selection?.type === 'room' && ui.selection?.id === hit.id;
+        if (alreadySelected) {
+          // Handles block mousedown via cancelBubble. If we got here, the click
+          // was on the room fill (not a handle). Just clear sub-selection, no re-render needed.
+          if (ui.subSelection) store.setUI({ subSelection: null });
           return;
         }
+        // Selecting a different room
+        store.setUI({ selection: hit, subSelection: null });
+        return;
       }
+      // Normal mode: select + start drag
       this.draggedSelection = hit;
       this.isDragging = true;
       this.dragStart = { ...pos };
@@ -57,11 +63,24 @@ export class SelectTool {
       return;
     }
     
-    store.setUI({ selection: null });
+    // In editPoints mode, keep the room selected (click empty = clear subSelection only)
+    if (ui.editPoints && ui.selection?.type === 'room') {
+      store.setUI({ subSelection: null });
+      return;
+    }
+    store.setUI({ selection: null, subSelection: null });
   }
   
-  _isClickOnVertex(room, pos, radius = 14) {
-    return room.points.some(p => Math.hypot(pos.x - p[0], pos.y - p[1]) <= radius);
+  _isClickOnHandle(room, pos, radius = 14) {
+    if (room.points.some(p => Math.hypot(pos.x - p[0], pos.y - p[1]) <= radius)) return true;
+    for (let i = 0; i < room.points.length; i++) {
+      const a = room.points[i];
+      const b = room.points[(i + 1) % room.points.length];
+      const mx = (a[0] + b[0]) / 2;
+      const my = (a[1] + b[1]) / 2;
+      if (Math.hypot(pos.x - mx, pos.y - my) <= radius) return true;
+    }
+    return false;
   }
   
   handleMouseMove() {

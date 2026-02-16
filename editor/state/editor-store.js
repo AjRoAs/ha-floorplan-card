@@ -16,10 +16,13 @@ export class EditorStore extends EventTarget {
       ui: {
         activeTool: 'select',
         selection: null,
+        subSelection: null, // { kind: 'vertex'|'wall', roomId, index }
         grid: { size: 10, snap: true, visible: true },
         angleSnap: 15, // 0=off, 15, 45, 90 degrees
+        editPoints: false, // show vertex+wall handles on selected room
         zoom: 1,
         pan: { x: 0, y: 0 },
+        mousePos: { x: 0, y: 0 },
         undoCount: 0,
         redoCount: 0
       }

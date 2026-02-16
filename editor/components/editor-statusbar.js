@@ -3,50 +3,136 @@ import { store } from '../state/editor-store.js';
 
 export class EditorStatusbar extends LitElement {
   static styles = css`
-    :host { 
-      display: flex; 
+    :host {
+      display: flex;
       align-items: center;
-      padding: 0 16px;
-      background: #1e1e1e; 
+      padding: 0 8px;
+      background: #1e1e1e;
       border-top: 1px solid #333;
-      font-size: 12px;
+      font-size: 11px;
       color: #888;
-      gap: 16px;
+      gap: 4px;
+      height: 100%;
+      user-select: none;
     }
-    .info { display: flex; gap: 8px; }
-    .label { color: #666; }
-    .value { color: #aaa; }
+    .info { display: flex; gap: 4px; align-items: center; }
+    .label { color: #555; }
+    .value { color: #aaa; font-variant-numeric: tabular-nums; min-width: 40px; }
+    .coord { color: #aaa; font-variant-numeric: tabular-nums; min-width: 90px; }
+    .sep { width: 1px; height: 16px; background: #333; margin: 0 6px; }
+    .spacer { flex: 1; }
+    .bar-btn {
+      background: none;
+      border: 1px solid transparent;
+      color: #888;
+      padding: 2px 6px;
+      cursor: pointer;
+      border-radius: 3px;
+      font-size: 12px;
+      line-height: 1;
+    }
+    .bar-btn:hover { background: rgba(255,255,255,0.08); color: #ccc; border-color: #444; }
+    .scale-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .scale-line {
+      height: 2px;
+      background: #888;
+      border-left: 1px solid #888;
+      border-right: 1px solid #888;
+      position: relative;
+    }
+    .scale-line::before, .scale-line::after {
+      content: '';
+      position: absolute;
+      width: 1px;
+      height: 6px;
+      background: #888;
+      top: -2px;
+    }
+    .scale-line::before { left: 0; }
+    .scale-line::after { right: 0; }
   `;
-  
+
   static properties = {
     zoom: { state: true },
-    gridSize: { state: true }
+    gridSize: { state: true },
+    mouseX: { state: true },
+    mouseY: { state: true },
+    scaleLabel: { state: true },
+    scaleWidth: { state: true }
   };
-  
+
   constructor() {
     super();
-    const state = store.getState().ui;
-    this.zoom = state.zoom;
-    this.gridSize = state.grid.size;
-    store.addEventListener('change', () => {
-      const s = store.getState().ui;
-      this.zoom = s.zoom;
-      this.gridSize = s.grid.size;
-    });
+    this._sync();
+    store.addEventListener('change', () => this._sync());
   }
-  
+
+  _sync() {
+    const ui = store.getState().ui;
+    this.zoom = ui.zoom;
+    this.gridSize = ui.grid.size;
+    this.mouseX = ui.mousePos?.x ?? 0;
+    this.mouseY = ui.mousePos?.y ?? 0;
+    this._updateScale(ui.zoom);
+  }
+
+  _updateScale(zoom) {
+    const targetPx = 80;
+    const cmPerPx = 1 / zoom;
+    const rawCm = targetPx * cmPerPx;
+    const niceValues = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
+    let best = niceValues[0];
+    for (const v of niceValues) {
+      if (Math.abs(v - rawCm) < Math.abs(best - rawCm)) best = v;
+    }
+    this.scaleWidth = Math.round(best * zoom);
+    this.scaleLabel = best >= 100 ? `${best / 100}m` : `${best}cm`;
+  }
+
+  _getCanvas() {
+    return document.querySelector('editor-canvas');
+  }
+
   render() {
     return html`
+      <div class="info">
+        <span class="label">X:</span>
+        <span class="coord">${this.mouseX} cm</span>
+        <span class="label">Z:</span>
+        <span class="coord">${this.mouseY} cm</span>
+      </div>
+
+      <div class="sep"></div>
+
+      <div class="scale-bar">
+        <div class="scale-line" style="width:${this.scaleWidth}px"></div>
+        <span class="value">${this.scaleLabel}</span>
+      </div>
+
+      <div class="sep"></div>
+
       <div class="info">
         <span class="label">Zoom:</span>
         <span class="value">${Math.round(this.zoom * 100)}%</span>
       </div>
+      <button class="bar-btn" @click="${() => this._getCanvas()?.zoomOut()}" title="Zoom out">−</button>
+      <button class="bar-btn" @click="${() => this._getCanvas()?.zoomIn()}" title="Zoom in">+</button>
+
+      <div class="sep"></div>
+
       <div class="info">
         <span class="label">Grid:</span>
         <span class="value">${this.gridSize}cm</span>
       </div>
-      <div class="spacer" style="flex:1"></div>
-      <span>Ready</span>
+
+      <div class="spacer"></div>
+
+      <button class="bar-btn" @click="${() => this._getCanvas()?.fitContent()}" title="Fit all content in view">Fit</button>
+      <button class="bar-btn" @click="${() => this._getCanvas()?.recenterOrigin()}" title="Move all points so bounding box starts at 0,0">Recenter 0,0</button>
     `;
   }
 }

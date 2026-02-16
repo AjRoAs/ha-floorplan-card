@@ -7,10 +7,10 @@ const ENTITY_COLORS = {
 };
 
 export class EntityLayer {
-  constructor(stage) {
-    this.stage = stage;
-    this.layer = new Konva.Layer();
-    stage.add(this.layer);
+  constructor(parentLayer) {
+    this.group = new Konva.Group();
+    this._layer = parentLayer;
+    parentLayer.add(this.group);
     
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
@@ -23,7 +23,7 @@ export class EntityLayer {
     const { entities, rooms } = store.getState().config;
     const { selection } = store.getState().ui;
     
-    this.layer.destroyChildren();
+    this.group.destroyChildren();
     
     const roomMap = new Map(rooms.map(r => [r.id, r]));
     
@@ -46,7 +46,7 @@ export class EntityLayer {
         strokeWidth: isSelected ? 3 : 2
       });
       
-      this.layer.add(circle);
+      this.group.add(circle);
       
       if (isSelected) {
         const label = new Konva.Text({
@@ -54,10 +54,10 @@ export class EntityLayer {
           text: entity.entity_id,
           fill: 'white', fontSize: 12
         });
-        this.layer.add(label);
+        this.group.add(label);
       }
     });
     
-    this.layer.batchDraw();
+    this._layer.batchDraw();
   }
 }

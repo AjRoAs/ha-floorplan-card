@@ -5,10 +5,10 @@ import { store } from '../../state/editor-store.js';
 const WALL_THICKNESS_2D = 15;
 
 export class DoorLayer {
-  constructor(stage) {
-    this.stage = stage;
-    this.layer = new Konva.Layer();
-    stage.add(this.layer);
+  constructor(parentLayer) {
+    this.group = new Konva.Group();
+    this._layer = parentLayer;
+    parentLayer.add(this.group);
     
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
@@ -21,7 +21,7 @@ export class DoorLayer {
     const { doors } = store.getState().config;
     const { selection } = store.getState().ui;
     
-    this.layer.destroyChildren();
+    this.group.destroyChildren();
     
     doors.forEach((door, index) => {
       const isSelected = selection?.type === 'door' && selection?.index === index;
@@ -42,7 +42,7 @@ export class DoorLayer {
         rotation: rot
       });
       
-      this.layer.add(rect);
+      this.group.add(rect);
       
       // Arco de swing: como en la card — "in" = arco arriba-derecha (270°), "out" = arco abajo-derecha (0°)
       const arc = new Konva.Arc({
@@ -55,9 +55,9 @@ export class DoorLayer {
         rotation: rot + (door.swing === 'out' ? 0 : 270)
       });
       
-      this.layer.add(arc);
+      this.group.add(arc);
     });
     
-    this.layer.batchDraw();
+    this._layer.batchDraw();
   }
 }

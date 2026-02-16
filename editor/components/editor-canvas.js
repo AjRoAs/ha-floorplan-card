@@ -35,26 +35,28 @@ export class EditorCanvas extends LitElement {
       draggable: false
     });
     
-    // Base layer
-    this.layer = new Konva.Layer();
-    this.stage.add(this.layer);
-    
-    // Create layers (order: grid, rooms, doors, windows, entities, then handles on top)
+    // Layer 1: Grid (non-interactive, listening: false for performance)
     this.gridLayer = new GridLayer(this.stage);
-    this.roomLayer = new RoomLayer(this.stage);
-    this.doorLayer = new DoorLayer(this.stage);
-    this.windowLayer = new WindowLayer(this.stage);
-    this.entityLayer = new EntityLayer(this.stage);
+
+    // Layer 2: Content (rooms, doors, windows, entities share one layer via Groups)
+    this.contentLayer = new Konva.Layer();
+    this.stage.add(this.contentLayer);
+    this.roomLayer = new RoomLayer(this.contentLayer);
+    this.doorLayer = new DoorLayer(this.contentLayer);
+    this.windowLayer = new WindowLayer(this.contentLayer);
+    this.entityLayer = new EntityLayer(this.contentLayer);
+
+    // Layer 3: Handles (draggable vertex/wall handles on top)
     this.handlesLayer = new Konva.Layer();
     this.stage.add(this.handlesLayer);
     this.roomLayer.setHandlesLayer(this.handlesLayer);
     
-    // Create tools
-    this.roomTool = new RoomTool(this.stage, this.layer);
-    this.selectTool = new SelectTool(this.stage, this.layer);
-    this.doorTool = new DoorTool(this.stage, this.layer);
-    this.windowTool = new WindowTool(this.stage, this.layer);
-    this.entityTool = new EntityTool(this.stage, this.layer);
+    // Create tools (they add temp shapes to the content layer)
+    this.roomTool = new RoomTool(this.stage, this.contentLayer);
+    this.selectTool = new SelectTool(this.stage, this.contentLayer);
+    this.doorTool = new DoorTool(this.stage, this.contentLayer);
+    this.windowTool = new WindowTool(this.stage, this.contentLayer);
+    this.entityTool = new EntityTool(this.stage, this.contentLayer);
     
     // Activate default tool
     this.selectTool.activate();
@@ -81,31 +83,59 @@ export class EditorCanvas extends LitElement {
       }
     });
     
-    // Zoom with scroll
+    // Track mouse position in content space (cm)
+    container.addEventListener('mousemove', (e) => {
+      const rect = container.getBoundingClientRect();
+      const sx = this.stage.scaleX();
+      const sy = this.stage.scaleY();
+      const cx = (e.clientX - rect.left - this.stage.x()) / sx;
+      const cy = (e.clientY - rect.top - this.stage.y()) / sy;
+      store.setUI({ mousePos: { x: Math.round(cx), y: Math.round(cy) } });
+    });
+
+    // Zoom with scroll (zoom toward pointer)
     container.addEventListener('wheel', (e) => {
       e.preventDefault();
       const scaleBy = 1.1;
       const oldScale = this.stage.scaleX();
       const newScale = e.deltaY < 0 ? oldScale * scaleBy : oldScale / scaleBy;
-      if (newScale >= 0.1 && newScale <= 5) {
+      if (newScale >= 0.1 && newScale <= 10) {
+        const rect = container.getBoundingClientRect();
+        const pointerX = e.clientX - rect.left;
+        const pointerY = e.clientY - rect.top;
+        const mousePointTo = {
+          x: (pointerX - this.stage.x()) / oldScale,
+          y: (pointerY - this.stage.y()) / oldScale
+        };
         this.stage.scale({ x: newScale, y: newScale });
-        store.setUI({ zoom: newScale });
+        this.stage.x(pointerX - mousePointTo.x * newScale);
+        this.stage.y(pointerY - mousePointTo.y * newScale);
+        store.setUI({ zoom: newScale, pan: { x: this.stage.x(), y: this.stage.y() } });
         this.stage.batchDraw();
       }
     });
     
-    // Pan with middle mouse or space+drag
+    // Pan: middle mouse, right-click drag, or Space+left-click drag
     let isPanning = false;
     let lastPos = null;
-    
+    let spaceDown = false;
+
+    document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.repeat) { spaceDown = true; } });
+    document.addEventListener('keyup', (e) => { if (e.code === 'Space') { spaceDown = false; } });
+
+    // Disable context menu on canvas so right-click can pan
+    container.addEventListener('contextmenu', (e) => e.preventDefault());
+
     this.stage.on('mousedown', (e) => {
-      if (e.evt.button === 1 || (e.evt.button === 0 && e.evt.spaceKey)) {
+      const btn = e.evt.button;
+      if (btn === 1 || btn === 2 || (btn === 0 && spaceDown)) {
         isPanning = true;
         lastPos = { x: e.evt.clientX, y: e.evt.clientY };
         container.style.cursor = 'grabbing';
+        e.evt.preventDefault();
       }
     });
-    
+
     this.stage.on('mousemove', (e) => {
       if (isPanning && lastPos) {
         const dx = e.evt.clientX - lastPos.x;
@@ -117,20 +147,88 @@ export class EditorCanvas extends LitElement {
         this.stage.batchDraw();
       }
     });
-    
+
     this.stage.on('mouseup', () => {
       isPanning = false;
       container.style.cursor = 'default';
     });
     
-    // Resize handler
-    window.addEventListener('resize', () => {
+    // Resize handler — ResizeObserver reacts to sidebar drag, window resize, etc.
+    this._resizeObserver = new ResizeObserver(() => {
       this.stage.width(container.clientWidth);
       this.stage.height(container.clientHeight);
       this.stage.batchDraw();
     });
+    this._resizeObserver.observe(container);
   }
   
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this._resizeObserver) this._resizeObserver.disconnect();
+  }
+
+  zoomIn() {
+    const s = this.stage.scaleX() * 1.25;
+    if (s <= 10) {
+      this.stage.scale({ x: s, y: s });
+      store.setUI({ zoom: s });
+      this.stage.batchDraw();
+    }
+  }
+
+  zoomOut() {
+    const s = this.stage.scaleX() / 1.25;
+    if (s >= 0.05) {
+      this.stage.scale({ x: s, y: s });
+      store.setUI({ zoom: s });
+      this.stage.batchDraw();
+    }
+  }
+
+  fitContent() {
+    const config = store.getState().config;
+    const allPts = config.rooms.flatMap(r => r.points);
+    if (allPts.length === 0) return;
+    const xs = allPts.map(p => p[0]);
+    const ys = allPts.map(p => p[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const w = maxX - minX || 100;
+    const h = maxY - minY || 100;
+    const cw = this.stage.width();
+    const ch = this.stage.height();
+    const pad = 60;
+    const scale = Math.min((cw - pad * 2) / w, (ch - pad * 2) / h, 5);
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    this.stage.scale({ x: scale, y: scale });
+    this.stage.x(cw / 2 - cx * scale);
+    this.stage.y(ch / 2 - cy * scale);
+    store.setUI({ zoom: scale, pan: { x: this.stage.x(), y: this.stage.y() } });
+    this.stage.batchDraw();
+  }
+
+  recenterOrigin() {
+    const config = store.getState().config;
+    const allPts = config.rooms.flatMap(r => r.points);
+    if (allPts.length === 0) return;
+    const xs = allPts.map(p => p[0]);
+    const ys = allPts.map(p => p[1]);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    if (minX === 0 && minY === 0) return;
+    const dx = -minX;
+    const dy = -minY;
+    const rooms = config.rooms.map(r => ({
+      ...r,
+      points: r.points.map(p => [p[0] + dx, p[1] + dy])
+    }));
+    const doors = config.doors.map(d => ({ ...d, x: d.x + dx, z: d.z + dy }));
+    const windows = config.windows.map(w => ({ ...w, x: w.x + dx, z: w.z + dy }));
+    store.setConfig({ rooms, doors, windows });
+    this.fitContent();
+  }
+
   switchTool(toolName) {
     // Deactivate all tools
     this.roomTool.deactivate();
