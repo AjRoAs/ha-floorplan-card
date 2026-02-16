@@ -11,33 +11,35 @@ export class EntityLayer {
     this.group = new Konva.Group();
     this._layer = parentLayer;
     parentLayer.add(this.group);
-    
+
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
     });
-    
+
     this.render();
   }
-  
+
   render() {
     const { entities, rooms } = store.getState().config;
     const { selection } = store.getState().ui;
-    
+
     this.group.destroyChildren();
-    
-    const roomMap = new Map(rooms.map(r => [r.id, r]));
-    
+
+    const roomMap = new Map(rooms.map(r => {
+      const xs = r.points.map(p => p[0]);
+      const zs = r.points.map(p => p[1]);
+      return [r.id, { ...r, _minX: Math.min(...xs), _minZ: Math.min(...zs) }];
+    }));
+
     entities.forEach(entity => {
       const room = roomMap.get(entity.room);
       if (!room) return;
-      
-      const roomMinX = Math.min(...room.points.map(p => p[0]));
-      const roomMinZ = Math.min(...room.points.map(p => p[1]));
-      const absX = roomMinX + entity.x;
-      const absY = roomMinZ + entity.z;
-      
+
+      const absX = room._minX + entity.x;
+      const absY = room._minZ + entity.z;
+
       const isSelected = selection?.type === 'entity' && selection?.id === entity.entity_id;
-      
+
       const circle = new Konva.Circle({
         x: absX, y: absY,
         radius: isSelected ? 10 : 8,
@@ -45,9 +47,9 @@ export class EntityLayer {
         stroke: isSelected ? '#3b82f6' : 'white',
         strokeWidth: isSelected ? 3 : 2
       });
-      
+
       this.group.add(circle);
-      
+
       if (isSelected) {
         const label = new Konva.Text({
           x: absX + 12, y: absY - 8,
@@ -57,7 +59,7 @@ export class EntityLayer {
         this.group.add(label);
       }
     });
-    
+
     this._layer.batchDraw();
   }
 }

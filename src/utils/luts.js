@@ -7,43 +7,78 @@
 export function lutTemperature(val, min = 10, max = 40) {
   const t = parseFloat(val);
   if (isNaN(t)) return "#888";
-  if (t < 18) return "#3b82f6";
-  if (t < 23) return "#10b981";
-  if (t < 28) return "#f59e0b";
-  if (t < 35) return "#ff7849";
-  return "#ef4444";
+  const t_norm = (t - min) / (max - min || 1);
+  const t_clamped = Math.max(0, Math.min(1, t_norm));
+  
+  // Proportional thresholds based on normalized range
+  const t1 = (18 - min) / (max - min || 1);  // Cold threshold
+  const t2 = (23 - min) / (max - min || 1);  // Comfortable threshold
+  const t3 = (28 - min) / (max - min || 1);  // Warm threshold
+  const t4 = (35 - min) / (max - min || 1);  // Hot threshold
+  
+  if (t_clamped < t1) return "#3b82f6";
+  if (t_clamped < t2) return lerpColor("#3b82f6", "#10b981", (t_clamped - t1) / (t2 - t1 || 1));
+  if (t_clamped < t3) return lerpColor("#10b981", "#f59e0b", (t_clamped - t2) / (t3 - t2 || 1));
+  if (t_clamped < t4) return lerpColor("#f59e0b", "#ff7849", (t_clamped - t3) / (t4 - t3 || 1));
+  return lerpColor("#ff7849", "#ef4444", (t_clamped - t4) / (1 - t4 || 1));
 }
 
 /** Humedad (%): seca→amarillo, óptima→verde, húmeda→azul */
 export function lutHumidity(val, min = 0, max = 100) {
   const h = parseFloat(val);
   if (isNaN(h)) return "#888";
-  if (h < 30) return "#fbbf24";
-  if (h < 50) return "#84cc16";
-  if (h < 70) return "#22c55e";
-  if (h < 90) return "#0ea5e9";
-  return "#3b82f6";
+  const h_norm = (h - min) / (max - min || 1);
+  const h_clamped = Math.max(0, Math.min(1, h_norm));
+  
+  // Proportional thresholds based on normalized range
+  const h1 = (30 - min) / (max - min || 1);  // Dry threshold
+  const h2 = (50 - min) / (max - min || 1);  // Low threshold
+  const h3 = (70 - min) / (max - min || 1);  // Optimal threshold
+  const h4 = (90 - min) / (max - min || 1);  // Humid threshold
+  
+  if (h_clamped < h1) return "#fbbf24";
+  if (h_clamped < h2) return lerpColor("#fbbf24", "#84cc16", (h_clamped - h1) / (h2 - h1 || 1));
+  if (h_clamped < h3) return lerpColor("#84cc16", "#22c55e", (h_clamped - h2) / (h3 - h2 || 1));
+  if (h_clamped < h4) return lerpColor("#22c55e", "#0ea5e9", (h_clamped - h3) / (h4 - h3 || 1));
+  return lerpColor("#0ea5e9", "#3b82f6", (h_clamped - h4) / (1 - h4 || 1));
 }
 
 /** Calidad de aire (AQI 0-500): bueno→verde, moderado→amarillo, malo→rojo */
 export function lutAirQuality(val, min = 0, max = 500) {
   const a = parseFloat(val);
   if (isNaN(a)) return "#888";
-  if (a <= 50) return "#22c55e";
-  if (a <= 100) return "#eab308";
-  if (a <= 150) return "#f97316";
-  if (a <= 200) return "#ef4444";
-  return "#7f1d1d";
+  const a_norm = (a - min) / (max - min || 1);
+  const a_clamped = Math.max(0, Math.min(1, a_norm));
+  
+  // Proportional thresholds based on normalized range
+  const a1 = (50 - min) / (max - min || 1);   // Good threshold
+  const a2 = (100 - min) / (max - min || 1);  // Moderate threshold
+  const a3 = (150 - min) / (max - min || 1);  // Unhealthy threshold
+  const a4 = (200 - min) / (max - min || 1);  // Very unhealthy threshold
+  
+  if (a_clamped <= a1) return "#22c55e";
+  if (a_clamped <= a2) return lerpColor("#22c55e", "#eab308", (a_clamped - a1) / (a2 - a1 || 1));
+  if (a_clamped <= a3) return lerpColor("#eab308", "#f97316", (a_clamped - a2) / (a3 - a2 || 1));
+  if (a_clamped <= a4) return lerpColor("#f97316", "#ef4444", (a_clamped - a3) / (a4 - a3 || 1));
+  return lerpColor("#ef4444", "#7f1d1d", (a_clamped - a4) / (1 - a4 || 1));
 }
 
 /** CO2 (ppm): bueno→verde, aceptable→amarillo, alto→naranja, muy alto→rojo */
 export function lutCo2(val, min = 400, max = 2000) {
   const c = parseFloat(val);
   if (isNaN(c)) return "#888";
-  if (c < 800) return "#22c55e";
-  if (c < 1000) return "#eab308";
-  if (c < 1500) return "#f97316";
-  return "#ef4444";
+  const c_norm = (c - min) / (max - min || 1);
+  const c_clamped = Math.max(0, Math.min(1, c_norm));
+  
+  // Proportional thresholds based on normalized range
+  const c1 = (800 - min) / (max - min || 1);   // Good threshold
+  const c2 = (1000 - min) / (max - min || 1);  // Acceptable threshold
+  const c3 = (1500 - min) / (max - min || 1);  // High threshold
+  
+  if (c_clamped < c1) return "#22c55e";
+  if (c_clamped < c2) return lerpColor("#22c55e", "#eab308", (c_clamped - c1) / (c2 - c1 || 1));
+  if (c_clamped < c3) return lerpColor("#eab308", "#f97316", (c_clamped - c2) / (c3 - c2 || 1));
+  return lerpColor("#f97316", "#ef4444", (c_clamped - c3) / (1 - c3 || 1));
 }
 
 /** LUT genérica: interpola entre colores según valor normalizado en [0,1] */

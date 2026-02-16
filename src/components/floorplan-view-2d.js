@@ -2,7 +2,7 @@ import { LitElement, html, svg, css } from 'lit';
 import { getProjectedDist } from '../utils/helpers';
 import { getIcon } from '../utils/icons';
 import { DIMENSIONS, COLORS } from '../constants';
-import { resolveEntityPosition, resolveRoomCenter, resolveWindowConfig, getItemEntities } from '../utils/configResolver';
+import { resolveEntityPosition, resolveWindowConfig, getItemEntities } from '../utils/configResolver';
 import { passesDeviceFilter, isHeatmapRelevant } from '../utils/filterUtils';
 import { getHeatmapColor } from '../utils/luts';
 import { getCameraDirection } from '../utils/cameraDirection';
@@ -48,6 +48,7 @@ export class FloorplanView2D extends LitElement {
 
   constructor() {
     super();
+    this._uid = Math.random().toString(36).slice(2, 8);
     this._panX = 0;
     this._panY = 0;
     this._zoom = 1;
@@ -151,16 +152,16 @@ export class FloorplanView2D extends LitElement {
 
   render() {
     if (!this.config) return html``;
-    
+
     // Bounds calculation
     let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
     this.config.rooms.forEach(r => {
-        r.points.forEach(p => {
-            minX = Math.min(minX, p[0]);
-            maxX = Math.max(maxX, p[0]);
-            minZ = Math.min(minZ, p[1]);
-            maxZ = Math.max(maxZ, p[1]);
-        });
+      r.points.forEach(p => {
+        minX = Math.min(minX, p[0]);
+        maxX = Math.max(maxX, p[0]);
+        minZ = Math.min(minZ, p[1]);
+        maxZ = Math.max(maxZ, p[1]);
+      });
     });
     const padding = DIMENSIONS.VIEW_2D_PADDING;
     const vbWidth = maxX - minX + padding * 2;
@@ -169,17 +170,18 @@ export class FloorplanView2D extends LitElement {
     this._vbWidth = vbWidth;
     this._vbHeight = vbHeight;
 
+    const roomMap = new Map(this.config.rooms.map(r => [r.id, r]));
+
     // Exterior sensor for heatmap edge color
     let extVal = null;
     let extColor = COLORS.CLIMATE_EXTERIOR_DEFAULT;
     const isHeatmap = this.viewSubMode === 'heatmap';
     if (isHeatmap) {
-        const extSensor = this.config.entities.find(e => e.type === 'sensor' && (e.entity_id.includes('exterior') || e.entity_id.includes('outdoor')));
-        if (extSensor && this.entities?.[extSensor.entity_id]) {
-            extVal = parseFloat(this.entities[extSensor.entity_id].state);
-            const dc = this.entities[extSensor.entity_id]?.attributes?.device_class;
-            extColor = getHeatmapColor(this.heatmapSensorType || 'temperature', extVal, undefined, undefined);
-        }
+      const extSensor = this.config.entities.find(e => e.type === 'sensor' && (e.entity_id.includes('exterior') || e.entity_id.includes('outdoor')));
+      if (extSensor && this.entities?.[extSensor.entity_id]) {
+        extVal = parseFloat(this.entities[extSensor.entity_id].state);
+        extColor = getHeatmapColor(this.heatmapSensorType || 'temperature', extVal, undefined, undefined);
+      }
     }
 
     const transform = `translate(${this._panX}, ${this._panY}) scale(${this._zoom})`;
@@ -197,23 +199,23 @@ export class FloorplanView2D extends LitElement {
         <g transform="${transform}">
         <defs>
           ${isHeatmap ? this.config.rooms.map(room => {
-             const sensor = this.config.entities.find(e => e.room === room.id && isHeatmapRelevant(e, this.heatmapSensorType || 'temperature', this.entities));
-             
-             if (sensor && this.entities?.[sensor.entity_id]) {
-                  const val = parseFloat(this.entities[sensor.entity_id].state);
-                  const centerColor = getHeatmapColor(this.heatmapSensorType || 'temperature', val, undefined, undefined);
-                  const mixVal = extVal != null ? (val * 0.7) + (extVal * 0.3) : val;
-                  const edgeColor = getHeatmapColor(this.heatmapSensorType || 'temperature', mixVal, undefined, undefined);
-                  
-                  return svg`
-                    <radialGradient id="grad-${room.id}" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      const sensor = this.config.entities.find(e => e.room === room.id && isHeatmapRelevant(e, this.heatmapSensorType || 'temperature', this.entities));
+
+      if (sensor && this.entities?.[sensor.entity_id]) {
+        const val = parseFloat(this.entities[sensor.entity_id].state);
+        const centerColor = getHeatmapColor(this.heatmapSensorType || 'temperature', val, undefined, undefined);
+        const mixVal = extVal != null ? (val * 0.7) + (extVal * 0.3) : val;
+        const edgeColor = getHeatmapColor(this.heatmapSensorType || 'temperature', mixVal, undefined, undefined);
+
+        return svg`
+                    <radialGradient id="grad-${this._uid}-${room.id}" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
                         <stop offset="0%" stop-color="${centerColor}" />
                         <stop offset="85%" stop-color="${edgeColor}" />
                     </radialGradient>
                   `;
-             }
-             return '';
-          }) : ''}
+      }
+      return '';
+    }) : ''}
         </defs>
 
         <!-- Exterior Background (heatmap mode) -->
@@ -224,92 +226,89 @@ export class FloorplanView2D extends LitElement {
         <!-- Rooms -->
         <g>
           ${this.config.rooms.map(room => {
-             // Resolve room center (auto-calculate if not provided)
-             const resolvedRoom = resolveRoomCenter(room);
-             
-             // Always generate closed polygon path for fill
-             const fillPathData = resolvedRoom.points.map((p, i) => `${i===0?'M':'L'} ${p[0]} ${p[1]}`).join(' ') + ' Z';
-             
-             // Generate wall lines path with door cutouts
-             const wallSegments = [];
-             const wallIndices = resolvedRoom.walls || [...Array(resolvedRoom.points.length).keys()];
-             
-             wallIndices.forEach(i => {
-               const a = resolvedRoom.points[i];
-               const b = resolvedRoom.points[(i + 1) % resolvedRoom.points.length];
-               
-               // Find doors on this wall segment
-               const doorsOnWall = [];
-               if (this.config.doors) {
-                 this.config.doors.forEach(door => {
-                   const d = getProjectedDist(door.x, door.z, a[0], a[1], b[0], b[1]);
-                   if (d !== null) {
-                     const doorW = door.w || DIMENSIONS.DOOR_WIDTH;
-                     doorsOnWall.push({ dist: d, halfWidth: doorW / 2 });
-                   }
-                 });
-               }
-               
-               // Sort doors by position along the wall
-               doorsOnWall.sort((x, y) => x.dist - y.dist);
-               
-               // Calculate wall direction
-               const dx = b[0] - a[0];
-               const dz = b[1] - a[1];
-               const wallLength = Math.hypot(dx, dz);
-               const dirX = dx / wallLength;
-               const dirZ = dz / wallLength;
-               
-               // Generate segments between doors
-               let prevEnd = 0;
-               doorsOnWall.forEach(door => {
-                 const doorStart = Math.max(0, door.dist - door.halfWidth);
-                 const doorEnd = Math.min(wallLength, door.dist + door.halfWidth);
-                 
-                 // Draw segment before door if there's space
-                 if (doorStart > prevEnd + 1) {
-                   const sx = a[0] + dirX * prevEnd;
-                   const sz = a[1] + dirZ * prevEnd;
-                   const ex = a[0] + dirX * doorStart;
-                   const ez = a[1] + dirZ * doorStart;
-                   wallSegments.push(`M ${sx} ${sz} L ${ex} ${ez}`);
-                 }
-                 
-                 prevEnd = doorEnd;
-               });
-               
-               // Draw final segment after last door
-               if (prevEnd < wallLength - 1) {
-                 const sx = a[0] + dirX * prevEnd;
-                 const sz = a[1] + dirZ * prevEnd;
-                 wallSegments.push(`M ${sx} ${sz} L ${b[0]} ${b[1]}`);
-               } else if (doorsOnWall.length === 0) {
-                 // No doors on this wall, draw complete segment
-                 wallSegments.push(`M ${a[0]} ${a[1]} L ${b[0]} ${b[1]}`);
-               }
-             });
-             
-             const wallPathData = wallSegments.join(' ');
-             
-             let fillColor = resolvedRoom.color;
-             let heatmapValue = null;
-             let heatmapUnit = '';
-             if (isHeatmap) {
-                const sensor = this.config.entities.find(e => e.room === resolvedRoom.id && isHeatmapRelevant(e, this.heatmapSensorType || 'temperature', this.entities));
-                if (sensor && this.entities?.[sensor.entity_id]) {
-                    fillColor = `url(#grad-${resolvedRoom.id})`;
-                    heatmapValue = this.entities[sensor.entity_id].state;
-                    heatmapUnit = this.entities[sensor.entity_id].attributes?.unit_of_measurement || '';
-                } else if (resolvedRoom.open_walls?.length > 0) {
-                    fillColor = extColor;
-                } else {
-                    fillColor = COLORS.CLIMATE_MISSING;
-                }
-             }
+      // Always generate closed polygon path for fill
+      const fillPathData = room.points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(' ') + ' Z';
 
-             const isDimmed = this.selectedRoomId && this.selectedRoomId !== resolvedRoom.id;
-             const roomOpacity = isDimmed ? DIMENSIONS.ENTITIES_3D.ROOM_DIM_OPACITY_2D : 1;
-             return svg`
+      // Generate wall lines path with door cutouts
+      const wallSegments = [];
+      const wallIndices = room.walls || [...Array(room.points.length).keys()];
+
+      wallIndices.forEach(i => {
+        const a = room.points[i];
+        const b = room.points[(i + 1) % room.points.length];
+
+        // Find doors on this wall segment
+        const doorsOnWall = [];
+        if (this.config.doors) {
+          this.config.doors.forEach(door => {
+            const d = getProjectedDist(door.x, door.z, a[0], a[1], b[0], b[1]);
+            if (d !== null) {
+              const doorW = door.w || DIMENSIONS.DOOR_WIDTH;
+              doorsOnWall.push({ dist: d, halfWidth: doorW / 2 });
+            }
+          });
+        }
+
+        // Sort doors by position along the wall
+        doorsOnWall.sort((x, y) => x.dist - y.dist);
+
+        // Calculate wall direction
+        const dx = b[0] - a[0];
+        const dz = b[1] - a[1];
+        const wallLength = Math.hypot(dx, dz);
+        const dirX = dx / wallLength;
+        const dirZ = dz / wallLength;
+
+        // Generate segments between doors
+        let prevEnd = 0;
+        doorsOnWall.forEach(door => {
+          const doorStart = Math.max(0, door.dist - door.halfWidth);
+          const doorEnd = Math.min(wallLength, door.dist + door.halfWidth);
+
+          // Draw segment before door if there's space
+          if (doorStart > prevEnd + 1) {
+            const sx = a[0] + dirX * prevEnd;
+            const sz = a[1] + dirZ * prevEnd;
+            const ex = a[0] + dirX * doorStart;
+            const ez = a[1] + dirZ * doorStart;
+            wallSegments.push(`M ${sx} ${sz} L ${ex} ${ez}`);
+          }
+
+          prevEnd = doorEnd;
+        });
+
+        // Draw final segment after last door
+        if (prevEnd < wallLength - 1) {
+          const sx = a[0] + dirX * prevEnd;
+          const sz = a[1] + dirZ * prevEnd;
+          wallSegments.push(`M ${sx} ${sz} L ${b[0]} ${b[1]}`);
+        } else if (doorsOnWall.length === 0) {
+          // No doors on this wall, draw complete segment
+          wallSegments.push(`M ${a[0]} ${a[1]} L ${b[0]} ${b[1]}`);
+        }
+      });
+
+      const wallPathData = wallSegments.join(' ');
+
+       let fillColor = room.color;
+       let heatmapValue = null;
+       let heatmapUnit = '';
+       if (isHeatmap) {
+         const sensor = this.config.entities.find(e => e.room === room.id && isHeatmapRelevant(e, this.heatmapSensorType || 'temperature', this.entities));
+         if (sensor && this.entities?.[sensor.entity_id]) {
+           fillColor = `url(#grad-${this._uid}-${room.id})`;
+           heatmapValue = this.entities[sensor.entity_id].state;
+           heatmapUnit = this.entities[sensor.entity_id].attributes?.unit_of_measurement || '';
+         } else if (room.open_walls?.length > 0) {
+           fillColor = extColor;
+         } else {
+           fillColor = COLORS.CLIMATE_MISSING;
+         }
+       }
+
+      const isDimmed = this.selectedRoomId && this.selectedRoomId !== room.id;
+      const roomOpacity = isDimmed ? DIMENSIONS.ENTITIES_3D.ROOM_DIM_OPACITY_2D : 1;
+      return svg`
               <!-- Room fill area -->
               <path 
                 class="room"
@@ -317,7 +316,7 @@ export class FloorplanView2D extends LitElement {
                 fill="${fillColor}"
                 stroke="none"
                 opacity="${roomOpacity}"
-                @click="${() => this._handleRoomClick(resolvedRoom)}"
+                @click="${() => this._handleRoomClick(room)}"
               />
               <!-- Room walls -->
               <path 
@@ -327,184 +326,184 @@ export class FloorplanView2D extends LitElement {
                 stroke="${COLORS.WALL_2D}"
                 stroke-width="${DIMENSIONS.LINE_WIDTH_2D}"
                 opacity="${roomOpacity}"
-                @click="${() => this._handleRoomClick(resolvedRoom)}"
+                @click="${() => this._handleRoomClick(room)}"
               />
               <!-- Room Label -->
-              ${resolvedRoom.center ? svg`
-                 <text x="${resolvedRoom.center.x}" y="${resolvedRoom.center.z}" 
+              ${room.center ? svg`
+                 <text x="${room.center.x}" y="${room.center.z}" 
                        text-anchor="middle" fill="${COLORS.ROOM_LABEL}" font-size="${DIMENSIONS.FONT_SIZE_2D}" font-weight="bold" opacity="${DIMENSIONS.ROOM_LABEL_OPACITY}">
-                   ${resolvedRoom.name}
+                   ${room.name}
                  </text>
                  ${isHeatmap && heatmapValue != null ? svg`
-                   <text x="${resolvedRoom.center.x}" y="${resolvedRoom.center.z + 24}" 
+                   <text x="${room.center.x}" y="${room.center.z + 24}" 
                          text-anchor="middle" fill="${COLORS.ROOM_LABEL}" font-size="${DIMENSIONS.FONT_SIZE_2D * 0.9}" opacity="0.95">
                      ${heatmapValue}${heatmapUnit}
                    </text>
                  ` : ''}
               ` : ''}
              `;
-          })}
+    })}
         </g>
         
         <!-- Windows -->
         <g>
             ${this.config.windows ? this.config.windows.map(win => {
-                // Resolve window configuration (width/height from percentage or explicit values)
-                const resolvedWin = resolveWindowConfig(win, DIMENSIONS.DEFAULT_WALL_LENGTH, DIMENSIONS.WALL_HEIGHT);
-                const w = resolvedWin.w;
-                const h = DIMENSIONS.WALL_THICKNESS; // Wall thickness in 2D (thickness of wall line)
-                return svg`
+      // Resolve window configuration (width/height from percentage or explicit values)
+      const resolvedWin = resolveWindowConfig(win, DIMENSIONS.DEFAULT_WALL_LENGTH, DIMENSIONS.WALL_HEIGHT);
+      const w = resolvedWin.w;
+      const h = DIMENSIONS.WALL_THICKNESS; // Wall thickness in 2D (thickness of wall line)
+      return svg`
                   <g transform="translate(${win.x}, ${win.z}) rotate(${win.rot || 0})">
                     <!-- White sill -->
-                    <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_SILL}" />
-                    <rect x="${-w/2}" y="${-h/2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-                    <rect x="${w/2 - 4}" y="${-h/2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-                    <rect x="${-w/2 + 4}" y="-2" width="${w - 8}" height="4" fill="${COLORS.WINDOW_GLASS}" stroke="${COLORS.WINDOW_GLASS_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/6}" />
+                    <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_SILL}" />
+                    <rect x="${-w / 2}" y="${-h / 2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
+                    <rect x="${w / 2 - 4}" y="${-h / 2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
+                    <rect x="${-w / 2 + 4}" y="-2" width="${w - 8}" height="4" fill="${COLORS.WINDOW_GLASS}" stroke="${COLORS.WINDOW_GLASS_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D / 6}" />
                   </g>
                 `;
-            }): ''}
+    }) : ''}
         </g>
 
         <!-- Doors -->
         <g>
             ${this.config.doors ? this.config.doors.map(door => {
-                const w = door.w || DIMENSIONS.DOOR_WIDTH;
-                const h = DIMENSIONS.WALL_THICKNESS;
-                const swingOut = door.swing === 'out';
-                
-                // Check door state from entities (any open = door open)
-                let isOpen = false;
-                const doorEntities = getItemEntities(door);
-                if (this.entities && doorEntities.length) {
-                  isOpen = doorEntities.some(eid => {
-                    const s = this.entities[eid]?.state;
-                    return s === 'on' || s === 'open';
-                  });
-                }
-                
-                return svg`
+      const w = door.w || DIMENSIONS.DOOR_WIDTH;
+      const h = DIMENSIONS.WALL_THICKNESS;
+      const swingOut = door.swing === 'out';
+
+      // Check door state from entities (any open = door open)
+      let isOpen = false;
+      const doorEntities = getItemEntities(door);
+      if (this.entities && doorEntities.length) {
+        isOpen = doorEntities.some(eid => {
+          const s = this.entities[eid]?.state;
+          return s === 'on' || s === 'open';
+        });
+      }
+
+      return svg`
                   <g transform="translate(${door.x}, ${door.z}) rotate(${door.rot || 0})">
                      <!-- Clear floor -->
-                     <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill-opacity="0" />
+                     <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill-opacity="0" />
 
                      <!-- Jambs -->
-                     <rect x="${-w/2}" y="${-h/2}" width="5" height="${h}" fill="${COLORS.DOOR_FRAME}" />
-                     <rect x="${w/2 - 5}" y="${-h/2}" width="5" height="${h}" fill="${COLORS.DOOR_FRAME}" />
+                     <rect x="${-w / 2}" y="${-h / 2}" width="5" height="${h}" fill="${COLORS.DOOR_FRAME}" />
+                     <rect x="${w / 2 - 5}" y="${-h / 2}" width="5" height="${h}" fill="${COLORS.DOOR_FRAME}" />
                      
                      ${isOpen ? svg`
                        <!-- Door Leaf (Open - parallel to frame, along the wall) -->
-                       <rect x="${-w/2}" y="${swingOut ? DIMENSIONS.WALL_THICKNESS/2 - 2.5 : -DIMENSIONS.WALL_THICKNESS/2 - 2.5}" width="${w}" height="5" 
-                             fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/6}" opacity="0.8" />
+                       <rect x="${-w / 2}" y="${swingOut ? DIMENSIONS.WALL_THICKNESS / 2 - 2.5 : -DIMENSIONS.WALL_THICKNESS / 2 - 2.5}" width="${w}" height="5" 
+                             fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D / 6}" opacity="0.8" />
                      ` : svg`
                        <!-- Door Leaf (Closed - in frame) -->
-                       <rect x="${-w/2}" y="${swingOut ? 0 : -w}" width="5" height="${w}" 
-                             fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/6}" />
+                       <rect x="${-w / 2}" y="${swingOut ? 0 : -w}" width="5" height="${w}" 
+                             fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D / 6}" />
                        
                        <!-- Swing Arc (only show when closed) -->
-                       <path d="${swingOut ? 
-                         `M ${-w/2 + 5} 0 A ${w} ${w} 0 0 0 ${w/2} ${w}` : 
-                         `M ${-w/2 + 5} ${-w} A ${w} ${w} 0 0 1 ${w/2} 0`}" 
+                       <path d="${swingOut ?
+            `M ${-w / 2 + 5} 0 A ${w} ${w} 0 0 0 ${w / 2} ${w}` :
+            `M ${-w / 2 + 5} ${-w} A ${w} ${w} 0 0 1 ${w / 2} 0`}" 
                              fill="none" 
                              stroke="${COLORS.DOOR_LEAF}" 
-                             stroke-width="${DIMENSIONS.LINE_WIDTH_2D/6}" 
+                             stroke-width="${DIMENSIONS.LINE_WIDTH_2D / 6}" 
                              stroke-dasharray="10,10" 
                              opacity="0.7" />
                      `}
                   </g>
                 `;
-            }) : ''}
+    }) : ''}
         </g>
         
         <!-- Entities Icons Overlay -->
         <g>
            ${this.config.entities.map(ent => {
-               const resolvedEnt = resolveEntityPosition(ent);
-               
-               if (!resolvedEnt.room) return '';
-               const room = this.config.rooms.find(r => r.id === resolvedEnt.room);
-               if(!room) return '';
-               
-               let rMinX = Infinity, rMinZ = Infinity;
-               room.points.forEach(p => {
-                   rMinX = Math.min(rMinX, p[0]);
-                   rMinZ = Math.min(rMinZ, p[1]);
-               });
+      const resolvedEnt = resolveEntityPosition(ent);
 
-               const fallback = DIMENSIONS.ROOM_CENTER_FALLBACK_OFFSET;
-               let cx = room.center ? room.center.x : (rMinX + fallback);
-               let cz = room.center ? room.center.z : (rMinZ + fallback);
+      if (!resolvedEnt.room) return '';
+      const room = roomMap.get(resolvedEnt.room);
+      if (!room) return '';
 
-               if (typeof resolvedEnt.x === 'number' && typeof resolvedEnt.z === 'number') {
-                   cx = rMinX + resolvedEnt.x;
-                   cz = rMinZ + resolvedEnt.z;
-               }
+      let rMinX = Infinity, rMinZ = Infinity;
+      room.points.forEach(p => {
+        rMinX = Math.min(rMinX, p[0]);
+        rMinZ = Math.min(rMinZ, p[1]);
+      });
 
-               const isHeatmapMode = this.viewSubMode === 'heatmap';
-               const visible = !isHeatmapMode && passesDeviceFilter(resolvedEnt, this.deviceFilters);
-               if(!visible) return '';
+      const fallback = DIMENSIONS.ROOM_CENTER_FALLBACK_OFFSET;
+      let cx = room.center ? room.center.x : (rMinX + fallback);
+      let cz = room.center ? room.center.z : (rMinZ + fallback);
 
-               const stateObj = this.entities?.[resolvedEnt.entity_id];
-               const isActive = stateObj && stateObj.state !== 'off' && stateObj.state !== 'unavailable';
-               const isUnavailable = !stateObj || stateObj.state === 'unavailable';
-               const iconColor = isActive ? COLORS.ICON_ACTIVE : (isUnavailable ? COLORS.ICON_UNAVAILABLE : COLORS.ICON_INACTIVE);
-               
-               const scale = DIMENSIONS.FONT_SIZE_ICONS_2D; 
-               const offset = DIMENSIONS.ICON_CENTER_OFFSET * scale;
+      if (typeof resolvedEnt.x === 'number' && typeof resolvedEnt.z === 'number') {
+        cx = rMinX + resolvedEnt.x;
+        cz = rMinZ + resolvedEnt.z;
+      }
 
-               const isLight = resolvedEnt.type === 'light';
-               const showLightGlow = isLight && isActive && this.deviceFilters?.light !== false;
-               let lightGlowColor = '#fbbf24';
-               if (showLightGlow && stateObj?.attributes?.rgb_color) {
-                 const [r, g, b] = stateObj.attributes.rgb_color;
-                 lightGlowColor = `rgb(${r},${g},${b})`;
-               }
+      const isHeatmapMode = this.viewSubMode === 'heatmap';
+      const visible = !isHeatmapMode && passesDeviceFilter(resolvedEnt, this.deviceFilters);
+      if (!visible) return '';
 
-               const showFov = resolvedEnt.type === 'camera' && this.deviceFilters?.camera !== false;
-               const fov = resolvedEnt.fov ?? DIMENSIONS.ENTITIES_3D?.CAMERA_FOV_DEFAULT ?? 90;
-               const range = (resolvedEnt.fov_range ?? DIMENSIONS.ENTITIES_3D?.CAMERA_FOV_RANGE ?? 300) * DIMENSIONS.ENTITIES_3D.CAMERA_FOV_RANGE_2D_SCALE;
-               const { angleRad } = getCameraDirection(resolvedEnt, cx, cz, { invertZ: true });
-               const halfFov = (fov / 2) * Math.PI / 180;
-               const leftA = angleRad - halfFov;
-               const rightA = angleRad + halfFov;
-               const x1 = cx + range * Math.cos(leftA);
-               const z1 = cz - range * Math.sin(leftA);
-               const x2 = cx + range * Math.cos(rightA);
-               const z2 = cz - range * Math.sin(rightA);
-               const fovPath = `M ${cx} ${cz} L ${x1} ${z1} L ${x2} ${z2} Z`;
-               const baseCx = (x1 + x2) / 2;
-               const baseCz = (z1 + z2) / 2;
+      const stateObj = this.entities?.[resolvedEnt.entity_id];
+      const isActive = stateObj && stateObj.state !== 'off' && stateObj.state !== 'unavailable';
+      const isUnavailable = !stateObj || stateObj.state === 'unavailable';
+      const iconColor = isActive ? COLORS.ICON_ACTIVE : (isUnavailable ? COLORS.ICON_UNAVAILABLE : COLORS.ICON_INACTIVE);
 
-               const glowRadius = DIMENSIONS.LIGHT_GLOW_RADIUS ?? 80;
+      const scale = DIMENSIONS.FONT_SIZE_ICONS_2D;
+      const offset = DIMENSIONS.ICON_CENTER_OFFSET * scale;
 
-               return svg`
-                  ${showLightGlow ? svg`
-                    <defs>
-                      <radialGradient id="light-glow-${resolvedEnt.entity_id.replace(/\./g, '-')}" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
-                        <stop offset="0%" stop-color="${lightGlowColor}" stop-opacity="0.4"/>
-                        <stop offset="50%" stop-color="${lightGlowColor}" stop-opacity="0.15"/>
-                        <stop offset="100%" stop-color="${lightGlowColor}" stop-opacity="0"/>
-                      </radialGradient>
-                    </defs>
-                    <circle cx="${cx}" cy="${cz}" r="${glowRadius}" fill="url(#light-glow-${resolvedEnt.entity_id.replace(/\./g, '-')})" />
-                  ` : ''}
-                  ${showFov ? svg`
-                    <defs>
-                      <linearGradient id="fov-gradient-${resolvedEnt.entity_id.replace(/\./g, '-')}" x1="${cx}" y1="${cz}" x2="${baseCx}" y2="${baseCz}" gradientUnits="userSpaceOnUse">
-                        <stop offset="0%" stop-color="#22c55e" stop-opacity="0.4"/>
-                        <stop offset="30%" stop-color="#22c55e" stop-opacity="0.08"/>
-                        <stop offset="100%" stop-color="#22c55e" stop-opacity="0"/>
-                      </linearGradient>
-                    </defs>
-                    <path d="${fovPath}" fill="url(#fov-gradient-${resolvedEnt.entity_id.replace(/\./g, '-')})" stroke="none"/>
-                  ` : ''}
-                  <circle cx="${cx}" cy="${cz}" r="15" fill="${COLORS.ICON_BG}" stroke="${COLORS.WALL_2D}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D/4}"/>
+      const isLight = resolvedEnt.type === 'light';
+      const showLightGlow = isLight && isActive && this.deviceFilters?.light !== false;
+      let lightGlowColor = '#fbbf24';
+      if (showLightGlow && stateObj?.attributes?.rgb_color) {
+        const [r, g, b] = stateObj.attributes.rgb_color;
+        lightGlowColor = `rgb(${r},${g},${b})`;
+      }
+
+      const showFov = resolvedEnt.type === 'camera' && this.deviceFilters?.camera !== false;
+      const fov = resolvedEnt.fov ?? DIMENSIONS.ENTITIES_3D?.CAMERA_FOV_DEFAULT ?? 90;
+      const range = (resolvedEnt.fov_range ?? DIMENSIONS.ENTITIES_3D?.CAMERA_FOV_RANGE ?? 300) * DIMENSIONS.ENTITIES_3D.CAMERA_FOV_RANGE_2D_SCALE;
+      const { angleRad } = getCameraDirection(resolvedEnt, cx, cz, { invertZ: true });
+      const halfFov = (fov / 2) * Math.PI / 180;
+      const leftA = angleRad - halfFov;
+      const rightA = angleRad + halfFov;
+      const x1 = cx + range * Math.cos(leftA);
+      const z1 = cz - range * Math.sin(leftA);
+      const x2 = cx + range * Math.cos(rightA);
+      const z2 = cz - range * Math.sin(rightA);
+      const fovPath = `M ${cx} ${cz} L ${x1} ${z1} L ${x2} ${z2} Z`;
+      const baseCx = (x1 + x2) / 2;
+      const baseCz = (z1 + z2) / 2;
+
+      const glowRadius = DIMENSIONS.LIGHT_GLOW_RADIUS ?? 80;
+
+       return svg`
+                   ${showLightGlow ? svg`
+                     <defs>
+                       <radialGradient id="light-glow-${this._uid}-${resolvedEnt.entity_id.replace(/\./g, '-')}" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+                         <stop offset="0%" stop-color="${lightGlowColor}" stop-opacity="0.4"/>
+                         <stop offset="50%" stop-color="${lightGlowColor}" stop-opacity="0.15"/>
+                         <stop offset="100%" stop-color="${lightGlowColor}" stop-opacity="0"/>
+                       </radialGradient>
+                     </defs>
+                     <circle cx="${cx}" cy="${cz}" r="${glowRadius}" fill="url(#light-glow-${this._uid}-${resolvedEnt.entity_id.replace(/\./g, '-')})" />
+                   ` : ''}
+                   ${showFov ? svg`
+                     <defs>
+                       <linearGradient id="fov-gradient-${this._uid}-${resolvedEnt.entity_id.replace(/\./g, '-')}" x1="${cx}" y1="${cz}" x2="${baseCx}" y2="${baseCz}" gradientUnits="userSpaceOnUse">
+                         <stop offset="0%" stop-color="#22c55e" stop-opacity="0.4"/>
+                         <stop offset="30%" stop-color="#22c55e" stop-opacity="0.08"/>
+                         <stop offset="100%" stop-color="#22c55e" stop-opacity="0"/>
+                       </linearGradient>
+                     </defs>
+                     <path d="${fovPath}" fill="url(#fov-gradient-${this._uid}-${resolvedEnt.entity_id.replace(/\./g, '-')})" stroke="none"/>
+                   ` : ''}
+                  <circle cx="${cx}" cy="${cz}" r="15" fill="${COLORS.ICON_BG}" stroke="${COLORS.WALL_2D}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D / 4}"/>
                   <g transform="translate(${cx - offset}, ${cz - offset}) scale(${scale})">
                       <g fill="${iconColor}" stroke="${iconColor}">
                         ${getIcon(resolvedEnt.entity_id, isActive)}
                       </g>
                   </g>
                `;
-           })}
+    })}
         </g>
         </g>
       </svg>
@@ -512,18 +511,18 @@ export class FloorplanView2D extends LitElement {
   }
 
   _handleRoomClick(room) {
-     if (this._didPan) return;
-     this.dispatchEvent(new CustomEvent('room-select', { 
-         detail: { room },
-         bubbles: true, 
-         composed: true 
-     }));
+    if (this._didPan) return;
+    this.dispatchEvent(new CustomEvent('room-select', {
+      detail: { room },
+      bubbles: true,
+      composed: true
+    }));
   }
 
   _handleDoubleClick() {
-     this._panX = 0;
-     this._panY = 0;
-     this._zoom = 1;
+    this._panX = 0;
+    this._panY = 0;
+    this._zoom = 1;
   }
 
   _handleTouchMove(e) {

@@ -69,6 +69,10 @@ export class EditorStatusbar extends LitElement {
     super();
     this._sync();
     store.addEventListener('change', () => this._sync());
+    store.addEventListener('mousepos', (e) => {
+      this.mouseX = e.detail.x;
+      this.mouseY = e.detail.y;
+    });
   }
 
   _sync() {

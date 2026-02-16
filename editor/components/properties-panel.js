@@ -117,7 +117,7 @@ export class PropertiesPanel extends LitElement {
       ${this.editPoints ? this._renderPointsEditor(room) : ''}
       ${this._renderWallsList(room)}
 
-      <button class="delete-btn" @click="${() => this.deleteRoom(room.id)}">Delete Room</button>
+      <button class="delete-btn" @click="${() => store.deleteSelection()}">Delete Room</button>
     `;
   }
 
@@ -312,7 +312,7 @@ export class PropertiesPanel extends LitElement {
           </div>
         </div>
       </div>
-      <button class="delete-btn" @click="${() => this.deleteDoor(this.selection.index)}">Delete Door</button>
+      <button class="delete-btn" @click="${() => store.deleteSelection()}">Delete Door</button>
     `;
   }
 
@@ -335,7 +335,7 @@ export class PropertiesPanel extends LitElement {
           <div class="field"><label>Elevation</label><input type="number" .value="${w.y || 90}" @change="${e => this.updateWindow(this.selection.index, { y: parseInt(e.target.value) })}" /></div>
         </div>
       </div>
-      <button class="delete-btn" @click="${() => this.deleteWindow(this.selection.index)}">Delete Window</button>
+      <button class="delete-btn" @click="${() => store.deleteSelection()}">Delete Window</button>
     `;
   }
 
@@ -360,7 +360,7 @@ export class PropertiesPanel extends LitElement {
         </div>
         <div class="field"><label>Height offset</label><input type="number" step="0.1" .value="${entity.height_offset ?? 0.8}" @change="${e => this.updateEntity(idx, { height_offset: parseFloat(e.target.value) })}" /></div>
       </div>
-      <button class="delete-btn" @click="${() => this.deleteEntity(idx)}">Delete Entity</button>
+      <button class="delete-btn" @click="${() => store.deleteSelection()}">Delete Entity</button>
     `;
   }
 
@@ -376,9 +376,5 @@ export class PropertiesPanel extends LitElement {
   updateDoor(i, u) { const d = [...this.config.doors]; d[i] = { ...d[i], ...u }; store.setConfig({ doors: d }); }
   updateWindow(i, u) { const w = [...this.config.windows]; w[i] = { ...w[i], ...u }; store.setConfig({ windows: w }); }
   updateEntity(i, u) { const e = [...this.config.entities]; e[i] = { ...e[i], ...u }; store.setConfig({ entities: e }); }
-  deleteRoom(id) { store.setConfig({ rooms: this.config.rooms.filter(r => r.id !== id) }); store.setUI({ selection: null, subSelection: null }); }
-  deleteDoor(i) { store.setConfig({ doors: this.config.doors.filter((_, j) => j !== i) }); store.setUI({ selection: null }); }
-  deleteWindow(i) { store.setConfig({ windows: this.config.windows.filter((_, j) => j !== i) }); store.setUI({ selection: null }); }
-  deleteEntity(i) { store.setConfig({ entities: this.config.entities.filter((_, j) => j !== i) }); store.setUI({ selection: null }); }
 }
 customElements.define('properties-panel', PropertiesPanel);

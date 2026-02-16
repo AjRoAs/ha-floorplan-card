@@ -2,6 +2,7 @@
  * Hit-test utilities for select tool - detect clicks on doors, windows, entities, rooms
  */
 import { pointInPolygon } from './geometry.js';
+import { WALL_THICKNESS_2D } from '../constants.js';
 
 /** Check if point is inside a rotated rectangle (door/window) - simplified bounding box */
 function pointInRotatedRect(px, py, cx, cy, w, h, rotDeg) {
@@ -19,24 +20,24 @@ function pointInRotatedRect(px, py, cx, cy, w, h, rotDeg) {
 
 /** Find entity at point (entities are circles) */
 export function hitEntity(entities, rooms, point) {
-  const roomMap = new Map(rooms.map(r => [r.id, r]));
+  const roomMap = new Map(rooms.map(r => {
+    const xs = r.points.map(p => p[0]);
+    const zs = r.points.map(p => p[1]);
+    return [r.id, { _minX: Math.min(...xs), _minZ: Math.min(...zs) }];
+  }));
   const hitRadius = 12;
   for (let i = entities.length - 1; i >= 0; i--) {
     const entity = entities[i];
     const room = roomMap.get(entity.room);
     if (!room) continue;
-    const roomMinX = Math.min(...room.points.map(p => p[0]));
-    const roomMinZ = Math.min(...room.points.map(p => p[1]));
-    const absX = roomMinX + entity.x;
-    const absY = roomMinZ + entity.z;
+    const absX = room._minX + entity.x;
+    const absY = room._minZ + entity.z;
     const dist = Math.hypot(point.x - absX, point.y - absY);
     if (dist <= hitRadius) return { type: 'entity', index: i, id: entity.entity_id };
   }
   return null;
 }
 
-// En vista 2D puerta/ventana = abertura en muro (mismo grosor que la card)
-const WALL_THICKNESS_2D = 15;
 
 /** Find door at point (hit area = ancho × grosor muro, como dibujo 2D) */
 export function hitDoor(doors, point) {

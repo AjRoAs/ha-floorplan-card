@@ -5,12 +5,13 @@ import { MOCK_CONFIG, MOCK_HASS } from "./mockData";
 import { getIcon, icons } from "./utils/icons";
 import { resolveConfig, getFloorConfig } from "./utils/configResolver";
 import { FILTER_TYPES } from "./utils/filterUtils";
+import { STRINGS } from "./constants";
 
 const HEATMAP_SENSOR_TYPES = [
-  { value: "temperature", label: "Temperatura" },
-  { value: "humidity", label: "Humedad" },
-  { value: "air_quality", label: "Calidad aire" },
-  { value: "co2", label: "CO₂" },
+  { value: "temperature", label: STRINGS.SENSOR_TEMPERATURE },
+  { value: "humidity", label: STRINGS.SENSOR_HUMIDITY },
+  { value: "air_quality", label: STRINGS.SENSOR_AIR_QUALITY },
+  { value: "co2", label: STRINGS.SENSOR_CO2 },
 ];
 
 export class FloorplanCard extends LitElement {
@@ -221,30 +222,41 @@ export class FloorplanCard extends LitElement {
   // HA Lovelace API: setConfig with validation
   setConfig(config) {
     if (!config) {
-      throw new Error("Floorplan Card: configuración requerida.");
+      throw new Error(STRINGS.ERROR_CONFIG_REQUIRED);
     }
     if (!config.rooms && (!config.floors || !Array.isArray(config.floors) || config.floors.length === 0)) {
-      throw new Error("Floorplan Card: se requiere 'rooms' o 'floors[]' en la configuración.");
+      throw new Error(STRINGS.ERROR_ROOMS_REQUIRED);
     }
     this.config = config;
+  }
+
+  willUpdate(changed) {
+    if (changed.has('config')) {
+      this._resolvedConfig = resolveConfig(this.config);
+    }
+    if (changed.has('config') || changed.has('_currentFloorIndex')) {
+      this._floorConfig = this._resolvedConfig
+        ? getFloorConfig(this._resolvedConfig, this._currentFloorIndex)
+        : null;
+    }
   }
 
   render() {
     const startObj = this.hass && this.hass.states ? this.hass.states : {};
 
-    if (!this.config) return html`<div class="card"><p style="padding:16px;opacity:0.6">Floorplan Card: sin configuración.</p></div>`;
-    const cfg = resolveConfig(this.config);
-    const floorConfig = getFloorConfig(cfg, this._currentFloorIndex);
+    if (!this.config) return html`<div class="card"><p style="padding:16px;opacity:0.6">${STRINGS.ERROR_NO_CONFIG}</p></div>`;
+    const cfg = this._resolvedConfig;
+    const floorConfig = this._floorConfig;
 
     return html`
       <div class="card">
         <div class="header">
           <div style="display: flex; gap: 8px; align-items: center;">
             ${cfg.levels > 1
-              ? html`
+        ? html`
                   <div class="btn-group">
                     ${cfg.floors.map(
-                      (f, i) => html`
+          (f, i) => html`
                         <button
                           class="${this._currentFloorIndex === i ? "active" : ""}"
                           @click="${() => this._selectFloor(i)}"
@@ -253,10 +265,10 @@ export class FloorplanCard extends LitElement {
                           ${f.name}
                         </button>
                       `
-                    )}
+        )}
                   </div>
                 `
-              : ""}
+        : ""}
             <div class="btn-group">
               <button
                 class="${this._viewMode === "2D" ? "active" : ""}"
@@ -273,60 +285,60 @@ export class FloorplanCard extends LitElement {
             </div>
             <div class="filters-panel">
               <div class="btn-group">
-                <button
-                  class="${this._viewSubMode === "devices" ? "active" : ""}"
-                  @click="${() => (this._viewSubMode = "devices")}"
-                >
-                  Dispositivos
-                </button>
-                <button
-                  class="${this._viewSubMode === "heatmap" ? "active" : ""}"
-                  @click="${() => (this._viewSubMode = "heatmap")}"
-                >
-                  Heatmap
-                </button>
+                 <button
+                   class="${this._viewSubMode === "devices" ? "active" : ""}"
+                   @click="${() => (this._viewSubMode = "devices")}"
+                 >
+                   ${STRINGS.TAB_DEVICES}
+                 </button>
+                 <button
+                   class="${this._viewSubMode === "heatmap" ? "active" : ""}"
+                   @click="${() => (this._viewSubMode = "heatmap")}"
+                 >
+                   ${STRINGS.TAB_HEATMAP}
+                 </button>
               </div>
               ${this._viewSubMode === "devices"
-                ? html`
+         ? html`
                     ${FILTER_TYPES.map(
-                      (t) => html`
-                        <label class="filter-checkbox">
-                          <input
-                            type="checkbox"
-                            ?checked="${this._deviceFilters[t]}"
-                            @change="${(e) =>
-                              (this._deviceFilters = {
-                                ...this._deviceFilters,
-                                [t]: e.target.checked,
-                              })}"
-                          />
-                          ${t}
-                        </label>
-                      `
-                    )}
-                  `
-                : html`
-                    <label class="filter-label">Sensor:</label>
-                    <select
-                      class="heatmap-select"
-                      .value="${this._heatmapSensorType}"
-                      @change="${(e) =>
-                        (this._heatmapSensorType = e.target.value)}"
-                    >
-                      ${HEATMAP_SENSOR_TYPES.map(
-                        (opt) => html`
-                          <option value="${opt.value}">${opt.label}</option>
-                        `
-                      )}
-                    </select>
-                  `}
+           (t) => html`
+                         <label class="filter-checkbox">
+                           <input
+                             type="checkbox"
+                             ?checked="${this._deviceFilters[t]}"
+                             @change="${(e) =>
+             (this._deviceFilters = {
+               ...this._deviceFilters,
+               [t]: e.target.checked,
+             })}"
+                           />
+                           ${t}
+                         </label>
+                       `
+         )}
+                   `
+         : html`
+                     <label class="filter-label">${STRINGS.LABEL_SENSOR}</label>
+                     <select
+                       class="heatmap-select"
+                       .value="${this._heatmapSensorType}"
+                       @change="${(e) =>
+             (this._heatmapSensorType = e.target.value)}"
+                     >
+                       ${HEATMAP_SENSOR_TYPES.map(
+               (opt) => html`
+                           <option value="${opt.value}">${opt.label}</option>
+                         `
+             )}
+                     </select>
+                   `}
             </div>
           </div>
         </div>
 
         <div class="content">
           ${this._viewMode === "3D"
-            ? html`<floorplan-view-3d
+        ? html`<floorplan-view-3d
                 .config="${floorConfig}"
                 .hass="${this.hass}"
                 .entities="${startObj}"
@@ -336,7 +348,7 @@ export class FloorplanCard extends LitElement {
                 .selectedRoomId="${this._selectedRoom?.id}"
                 @room-select="${this._handleRoomSelect}"
               ></floorplan-view-3d>`
-            : html`<floorplan-view-2d
+        : html`<floorplan-view-2d
                 .config="${floorConfig}"
                 .entities="${startObj}"
                 .viewSubMode="${this._viewSubMode}"
@@ -359,14 +371,14 @@ export class FloorplanCard extends LitElement {
           </div>
 
           ${this._selectedRoom
-            ? html`
+        ? html`
                 <div>
                   ${floorConfig.entities
-                    .filter((e) => e.room === this._selectedRoom.id)
-                    .map((e) => {
-                      const stateObj = startObj[e.entity_id];
-                      const isActive = stateObj && stateObj.state !== "off" && stateObj.state !== "unavailable";
-                      return html`
+            .filter((e) => e.room === this._selectedRoom.id)
+            .map((e) => {
+              const stateObj = startObj[e.entity_id];
+              const isActive = stateObj && stateObj.state !== "off" && stateObj.state !== "unavailable";
+              return html`
                         <div class="entity-row"
                           @click="${() => this._openMoreInfo(e.entity_id)}"
                           style="cursor: pointer;"
@@ -379,37 +391,37 @@ export class FloorplanCard extends LitElement {
                               ${getIcon(e.entity_id, isActive)}
                             </span>
                             ${stateObj?.attributes?.friendly_name ||
-                            e.entity_id}
+                e.entity_id}
                           </span>
                           <span style="display:flex;align-items:center;gap:8px;">
                             <strong
                               >${stateObj ? stateObj.state : "N/A"}
                               ${stateObj?.attributes?.unit_of_measurement ||
-                              ""}</strong
+                ""}</strong
                             >
                             ${this._isToggleable(e)
-                              ? html`<button
+                  ? html`<button
                                   class="toggle-btn"
                                   @click="${(ev) => { ev.stopPropagation(); this._toggleEntity(e); }}"
                                   title="Toggle"
                                 >
                                   ${isActive ? "ON" : "OFF"}
                                 </button>`
-                              : ""}
+                  : ""}
                           </span>
                         </div>
                       `;
-                    })}
+            })}
                   ${floorConfig.entities.filter(
-                    (e) => e.room === this._selectedRoom?.id
-                  ).length === 0
-                    ? html`<div style="opacity:0.7; font-style:italic">
+              (e) => e.room === this._selectedRoom?.id
+            ).length === 0
+            ? html`<div style="opacity:0.7; font-style:italic">
                         No devices configured.
                       </div>`
-                    : ""}
+            : ""}
                 </div>
               `
-            : ""}
+        : ""}
         </div>
       </div>
     `;
@@ -460,8 +472,7 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "floorplan-card",
   name: "Floorplan Card",
-  description:
-    "Plano arquitectónico interactivo 2D/3D con entidades en tiempo real",
+  description: STRINGS.CARD_DESCRIPTION,
   preview: true,
 });
 

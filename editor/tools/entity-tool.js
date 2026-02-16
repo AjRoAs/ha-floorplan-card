@@ -39,15 +39,26 @@ export class EntityTool {
     const room = findContainingRoom(rooms, { x: pos.x, y: pos.y });
     
     if (!room) return;
-    this.showPicker(pos, room);
+    this.showPicker(e.evt, pos, room);
   }
   
-  showPicker(pos, room) {
+  showPicker(evt, pos, room) {
     this.hidePicker();
     
     const picker = document.createElement('div');
+    
+    // Use viewport coordinates for positioning
+    let left = evt.clientX;
+    let top = evt.clientY;
+    
+    // Bounds checking: adjust if picker would overflow viewport
+    const pickerW = 160;
+    const pickerH = 240;
+    if (left + pickerW > window.innerWidth) left = window.innerWidth - pickerW - 8;
+    if (top + pickerH > window.innerHeight) top = window.innerHeight - pickerH - 8;
+    
     picker.style.cssText = `
-      position: fixed; left: ${pos.x}px; top: ${pos.y}px;
+      position: fixed; left: ${left}px; top: ${top}px;
       background: #252525; border: 1px solid #444; border-radius: 8px;
       padding: 8px; z-index: 1000; box-shadow: 0 4px 12px rgba(0,0,0,0.5);
     `;

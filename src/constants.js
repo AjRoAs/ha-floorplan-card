@@ -69,7 +69,6 @@ export const DIMENSIONS = {
     MIN_DISTANCE: 200,
     MAX_DISTANCE: 100000,
     ORBIT_BASE_DISTANCE: 1500,
-    FRUSTUM_SIZE: 1000,
     COMPASS_FALLBACK_RADIUS: 500,
   },
 
@@ -195,4 +194,33 @@ export const COMPASS = {
   CARDINAL_HOVER: "#fff",
   BG_GRADIENT: ["#2a2a2a", "#1a1a1a", "#0d0d0d"],
   INNER_FILL: "#0f0f0f",
+};
+
+// Internationalization strings (Spanish)
+export const STRINGS = {
+  // Sensor types (heatmap)
+  SENSOR_TEMPERATURE: "Temperatura",
+  SENSOR_HUMIDITY: "Humedad",
+  SENSOR_AIR_QUALITY: "Calidad aire",
+  SENSOR_CO2: "CO₂",
+
+  // Error messages
+  ERROR_CONFIG_REQUIRED: "Floorplan Card: configuración requerida.",
+  ERROR_ROOMS_REQUIRED: "Floorplan Card: se requiere 'rooms' o 'floors[]' en la configuración.",
+  ERROR_NO_CONFIG: "Floorplan Card: sin configuración.",
+
+  // UI tabs and labels
+  TAB_DEVICES: "Dispositivos",
+  TAB_HEATMAP: "Heatmap",
+  LABEL_SENSOR: "Sensor:",
+
+  // Card description
+  CARD_DESCRIPTION: "Plano arquitectónico interactivo 2D/3D con entidades en tiempo real",
+
+  // Floor names
+  FLOOR_GROUND: "Planta Baja",
+  FLOOR_SINGLE: "Planta única",
+
+  // Floor name template (for dynamic floor names)
+  getFloorName: (index) => `Piso ${index}`,
 };

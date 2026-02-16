@@ -32,6 +32,14 @@ export class EditorStore extends EventTarget {
   getState() { return this.state; }
   
   setConfig(updates) {
+    // Validate config keys
+    const validKeys = ['title', 'north_offset', 'rooms', 'doors', 'windows', 'entities', 'levels', 'floors'];
+    for (const key in updates) {
+      if (!validKeys.includes(key)) {
+        console.warn('[EditorStore] Unknown config key:', key);
+      }
+    }
+    
     this.state.config = { ...this.state.config, ...updates };
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
@@ -40,9 +48,41 @@ export class EditorStore extends EventTarget {
     this.state.ui = { ...this.state.ui, ...updates };
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'ui' } }));
   }
+
+  setMousePos(pos) {
+    this.state.ui.mousePos = pos;
+    this.dispatchEvent(new CustomEvent('mousepos', { detail: pos }));
+  }
   
   setActiveTool(tool) {
     this.setUI({ activeTool: tool });
+  }
+
+  deleteSelection() {
+    const { selection, subSelection } = this.state.ui;
+    if (!selection) return;
+    const config = this.state.config;
+    
+    switch (selection.type) {
+      case 'room':
+        this.setConfig({ rooms: config.rooms.filter(r => r.id !== selection.id) });
+        break;
+      case 'door':
+        this.setConfig({ doors: config.doors.filter((_, i) => i !== selection.index) });
+        break;
+      case 'window':
+        this.setConfig({ windows: config.windows.filter((_, i) => i !== selection.index) });
+        break;
+      case 'entity': {
+        const idx = selection.index ?? config.entities.findIndex(e => e.entity_id === selection.id);
+        if (idx >= 0) {
+          this.setConfig({ entities: config.entities.filter((_, i) => i !== idx) });
+        }
+        break;
+      }
+    }
+    
+    this.setUI({ selection: null, subSelection: null });
   }
   
   /**

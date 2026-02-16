@@ -181,31 +181,7 @@ export class SelectTool {
   
   handleKeyDown(e) {
     if (e.key !== 'Delete' && e.key !== 'Backspace') return;
-    const state = store.getState();
-    const { selection } = state.ui;
-    if (!selection) return;
-    
-    const config = state.config;
-    
-    switch (selection.type) {
-      case 'room':
-        store.setConfig({ rooms: config.rooms.filter(r => r.id !== selection.id) });
-        break;
-      case 'door':
-        store.setConfig({ doors: config.doors.filter((_, i) => i !== selection.index) });
-        break;
-      case 'window':
-        store.setConfig({ windows: config.windows.filter((_, i) => i !== selection.index) });
-        break;
-      case 'entity':
-        const entityIndex = selection.index ?? config.entities.findIndex(e => e.entity_id === selection.id);
-        if (entityIndex >= 0) {
-          store.setConfig({ entities: config.entities.filter((_, i) => i !== entityIndex) });
-        }
-        break;
-    }
-    
-    store.setUI({ selection: null });
+    store.deleteSelection();
     this.draggedSelection = null;
   }
 }

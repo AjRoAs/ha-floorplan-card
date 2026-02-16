@@ -1,4 +1,4 @@
-import { DIMENSIONS, FLOOR_DEFAULTS } from "../constants";
+import { DIMENSIONS, FLOOR_DEFAULTS, STRINGS } from "../constants";
 
 /**
  * Resolve config and normalize to floors array.
@@ -15,7 +15,7 @@ export function resolveConfig(config) {
   if (config.floors && Array.isArray(config.floors) && config.floors.length > 0) {
     floors = config.floors.map((f, i) => ({
       id: f.id ?? i,
-      name: f.name ?? (i === 0 ? "Planta Baja" : `Piso ${i}`),
+      name: f.name ?? (i === 0 ? STRINGS.FLOOR_GROUND : STRINGS.getFloorName(i)),
       rooms: resolveRooms(f.rooms),
       windows: resolveWindows(f.windows),
       doors: f.doors ?? [],
@@ -25,7 +25,7 @@ export function resolveConfig(config) {
     floors = [
       {
         id: 0,
-        name: "Planta única",
+        name: STRINGS.FLOOR_SINGLE,
         rooms: resolveRooms(config.rooms),
         windows: resolveWindows(config.windows),
         doors: config.doors ?? [],
@@ -138,32 +138,32 @@ export function getItemEntities(item) {
  * @returns {Object} Resolved window config
  */
 export function resolveWindowConfig(
-  window,
+  win,
   wallLength = DIMENSIONS.DEFAULT_WALL_LENGTH,
   wallHeight = DIMENSIONS.WALL_HEIGHT
 ) {
   // Width resolution: explicit w, or calculate from width_percent
-  let width = window.w;
-  if (!width && typeof window.width_percent === "number") {
-    width = (wallLength * window.width_percent) / 100;
+  let width = win.w;
+  if (!width && typeof win.width_percent === "number") {
+    width = (wallLength * win.width_percent) / 100;
   }
   width = width || DIMENSIONS.WINDOW_WIDTH;
 
   // Height resolution: explicit h, or calculate from height_percent
-  let height = window.h;
-  if (!height && typeof window.height_percent === "number") {
-    height = (wallHeight * window.height_percent) / 100;
+  let height = win.h;
+  if (!height && typeof win.height_percent === "number") {
+    height = (wallHeight * win.height_percent) / 100;
   }
   height = height || DIMENSIONS.WINDOW_HEIGHT;
 
   // Elevation (Y position from floor)
   const elevation =
-    window.y !== undefined ? window.y : DIMENSIONS.WINDOW_ELEVATION;
+    win.y !== undefined ? win.y : DIMENSIONS.WINDOW_ELEVATION;
 
-  const entities = getItemEntities(window);
+  const entities = getItemEntities(win);
 
   return {
-    ...window,
+    ...win,
     w: width,
     h: height,
     y: elevation,

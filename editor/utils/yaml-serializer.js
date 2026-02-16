@@ -9,7 +9,7 @@ export function configToYaml(config) {
     title: config.title || '',
     north_offset: config.north_offset || 0,
   };
-  
+
   // Add rooms
   if (config.rooms?.length > 0) {
     output.rooms = config.rooms.map(room => ({
@@ -20,7 +20,7 @@ export function configToYaml(config) {
       ...(room.open_walls?.length > 0 ? { open_walls: room.open_walls } : {})
     }));
   }
-  
+
   // Add doors
   if (config.doors?.length > 0) {
     output.doors = config.doors.map(door => ({
@@ -33,7 +33,7 @@ export function configToYaml(config) {
       ...(door.entities?.length > 0 ? { entities: door.entities } : {})
     }));
   }
-  
+
   // Add windows
   if (config.windows?.length > 0) {
     output.windows = config.windows.map(window => ({
@@ -46,7 +46,7 @@ export function configToYaml(config) {
       ...(window.entities?.length > 0 ? { entities: window.entities } : {})
     }));
   }
-  
+
   // Add entities
   if (config.entities?.length > 0) {
     output.entities = config.entities.map(entity => {
@@ -58,15 +58,21 @@ export function configToYaml(config) {
         z: entity.z,
         height_offset: entity.height_offset ?? 0.8
       };
-      
+
       if (entity.type === 'light' && entity.light_type) {
         result.light_type = entity.light_type;
       }
-      
+      if (entity.fov) {
+        result.fov = entity.fov;
+      }
+      if (entity.target_offset) {
+        result.target_offset = entity.target_offset;
+      }
+
       return result;
     });
   }
-  
+
   return yaml.dump(output, {
     lineWidth: -1,
     noRefs: true,

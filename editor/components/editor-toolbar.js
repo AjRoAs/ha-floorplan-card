@@ -339,9 +339,9 @@ export class EditorToolbar extends LitElement {
             <input type="number" min="5" max="100" step="5"
                    .value="${this.gridSize}"
                    @change="${e => {
-                     const v = parseInt(e.target.value) || 10;
-                     store.setUI({ grid: { ...store.getState().ui.grid, size: v } });
-                   }}"
+        const v = parseInt(e.target.value) || 10;
+        store.setUI({ grid: { ...store.getState().ui.grid, size: v } });
+      }}"
                    title="Grid size (cm)" />
             <span class="ribbon-label">Size (cm)</span>
           </div>
@@ -565,10 +565,13 @@ export class EditorToolbar extends LitElement {
       try {
         const text = await file.text();
         const { yamlToConfig } = await import('../utils/yaml-parser.js');
-        const config = yamlToConfig(text);
-        if (config) {
-          store.setConfig(config);
+        const result = yamlToConfig(text);
+        if (result.config) {
+          store.setConfig(result.config);
           store.setUI({ selection: null });
+          if (result.errors && result.errors.length) {
+            console.warn('YAML import warnings:', result.errors);
+          }
         } else {
           alert('Could not parse YAML. Check the file format.');
         }

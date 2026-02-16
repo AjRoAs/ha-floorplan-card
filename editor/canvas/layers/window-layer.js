@@ -1,28 +1,26 @@
 import Konva from 'konva';
 import { store } from '../../state/editor-store.js';
-
-// En vista 2D (planta) la ventana es una abertura en el muro: ancho = win.w, grosor = grosor del muro (como en la card)
-const WALL_THICKNESS_2D = 15;
+import { WALL_THICKNESS_2D } from '../../constants.js';
 
 export class WindowLayer {
   constructor(parentLayer) {
     this.group = new Konva.Group();
     this._layer = parentLayer;
     parentLayer.add(this.group);
-    
+
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
     });
-    
+
     this.render();
   }
-  
+
   render() {
     const { windows } = store.getState().config;
     const { selection } = store.getState().ui;
-    
+
     this.group.destroyChildren();
-    
+
     windows.forEach((window_, index) => {
       const isSelected = selection?.type === 'window' && selection?.index === index;
       const w = window_.w || 150;
@@ -40,10 +38,10 @@ export class WindowLayer {
         strokeWidth: isSelected ? 3 : 1,
         rotation: window_.rot ?? 0
       });
-      
+
       this.group.add(rect);
     });
-    
+
     this._layer.batchDraw();
   }
 }

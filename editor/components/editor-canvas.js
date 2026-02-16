@@ -18,15 +18,15 @@ export class EditorCanvas extends LitElement {
     :host { display: block; width: 100%; height: 100%; position: relative; }
     #canvas-container { width: 100%; height: 100%; background: #1a1a1a; }
   `;
-  
+
   render() {
     // Use light DOM for Konva canvas (events don't work in Shadow DOM)
     return html`<div id="canvas-container"></div>`;
   }
-  
+
   firstUpdated() {
     const container = this.renderRoot.getElementById('canvas-container');
-    
+
     // Create stage
     this.stage = new Konva.Stage({
       container: container,
@@ -34,7 +34,7 @@ export class EditorCanvas extends LitElement {
       height: container.clientHeight,
       draggable: false
     });
-    
+
     // Layer 1: Grid (non-interactive, listening: false for performance)
     this.gridLayer = new GridLayer(this.stage);
 
@@ -50,27 +50,27 @@ export class EditorCanvas extends LitElement {
     this.handlesLayer = new Konva.Layer();
     this.stage.add(this.handlesLayer);
     this.roomLayer.setHandlesLayer(this.handlesLayer);
-    
+
     // Create tools (they add temp shapes to the content layer)
     this.roomTool = new RoomTool(this.stage, this.contentLayer);
     this.selectTool = new SelectTool(this.stage, this.contentLayer);
     this.doorTool = new DoorTool(this.stage, this.contentLayer);
     this.windowTool = new WindowTool(this.stage, this.contentLayer);
     this.entityTool = new EntityTool(this.stage, this.contentLayer);
-    
+
     // Activate default tool
     this.selectTool.activate();
-    
+
     // Listen for tool changes
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'ui') {
         this.switchTool(store.getState().ui.activeTool);
       }
     });
-    
+
     // Push initial history state
     history.pushState(store.getState().config);
-    
+
     // Listen for config changes to push history
     let lastConfig = JSON.stringify(store.getState().config);
     store.addEventListener('change', (e) => {
@@ -82,16 +82,17 @@ export class EditorCanvas extends LitElement {
         }
       }
     });
-    
+
     // Track mouse position in content space (cm)
-    container.addEventListener('mousemove', (e) => {
+    this._handleMouseMove = (e) => {
       const rect = container.getBoundingClientRect();
       const sx = this.stage.scaleX();
       const sy = this.stage.scaleY();
       const cx = (e.clientX - rect.left - this.stage.x()) / sx;
       const cy = (e.clientY - rect.top - this.stage.y()) / sy;
-      store.setUI({ mousePos: { x: Math.round(cx), y: Math.round(cy) } });
-    });
+      store.setMousePos({ x: Math.round(cx), y: Math.round(cy) });
+    };
+    container.addEventListener('mousemove', this._handleMouseMove);
 
     // Zoom with scroll (zoom toward pointer)
     container.addEventListener('wheel', (e) => {
@@ -114,17 +115,20 @@ export class EditorCanvas extends LitElement {
         this.stage.batchDraw();
       }
     });
-    
+
     // Pan: middle mouse, right-click drag, or Space+left-click drag
     let isPanning = false;
     let lastPos = null;
     let spaceDown = false;
 
-    document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.repeat) { spaceDown = true; } });
-    document.addEventListener('keyup', (e) => { if (e.code === 'Space') { spaceDown = false; } });
+    this._handleKeyDown = (e) => { if (e.code === 'Space' && !e.repeat) { spaceDown = true; } };
+    this._handleKeyUp = (e) => { if (e.code === 'Space') { spaceDown = false; } };
+    document.addEventListener('keydown', this._handleKeyDown);
+    document.addEventListener('keyup', this._handleKeyUp);
 
     // Disable context menu on canvas so right-click can pan
-    container.addEventListener('contextmenu', (e) => e.preventDefault());
+    this._handleContextMenu = (e) => e.preventDefault();
+    container.addEventListener('contextmenu', this._handleContextMenu);
 
     this.stage.on('mousedown', (e) => {
       const btn = e.evt.button;
@@ -152,7 +156,7 @@ export class EditorCanvas extends LitElement {
       isPanning = false;
       container.style.cursor = 'default';
     });
-    
+
     // Resize handler — ResizeObserver reacts to sidebar drag, window resize, etc.
     this._resizeObserver = new ResizeObserver(() => {
       this.stage.width(container.clientWidth);
@@ -161,10 +165,17 @@ export class EditorCanvas extends LitElement {
     });
     this._resizeObserver.observe(container);
   }
-  
+
   disconnectedCallback() {
     super.disconnectedCallback();
     if (this._resizeObserver) this._resizeObserver.disconnect();
+    const container = this.shadowRoot?.querySelector('.canvas-container');
+    if (container) {
+      container.removeEventListener('mousemove', this._handleMouseMove);
+      container.removeEventListener('contextmenu', this._handleContextMenu);
+    }
+    document.removeEventListener('keydown', this._handleKeyDown);
+    document.removeEventListener('keyup', this._handleKeyUp);
   }
 
   zoomIn() {
@@ -236,9 +247,9 @@ export class EditorCanvas extends LitElement {
     this.doorTool.deactivate();
     this.windowTool.deactivate();
     this.entityTool.deactivate();
-    
+
     // Activate selected tool
-    switch(toolName) {
+    switch (toolName) {
       case 'room':
         this.roomTool.activate();
         break;

@@ -7,14 +7,14 @@ import yaml from 'js-yaml';
  */
 export function yamlToConfig(yamlString) {
   const errors = [];
-  
+
   try {
     const parsed = yaml.load(yamlString);
-    
+
     if (!parsed || typeof parsed !== 'object') {
       return { config: null, errors: ['Invalid YAML structure'] };
     }
-    
+
     const config = {
       title: parsed.title || '',
       north_offset: parsed.north_offset || 0,
@@ -23,7 +23,7 @@ export function yamlToConfig(yamlString) {
       windows: [],
       entities: []
     };
-    
+
     // Validate and import rooms
     if (parsed.rooms) {
       if (!Array.isArray(parsed.rooms)) {
@@ -38,7 +38,7 @@ export function yamlToConfig(yamlString) {
             errors.push(`Room ${room.id}: missing or invalid points`);
             return;
           }
-          
+
           config.rooms.push({
             id: room.id,
             name: room.name || room.id,
@@ -49,7 +49,7 @@ export function yamlToConfig(yamlString) {
         });
       }
     }
-    
+
     // Import doors
     if (parsed.doors && Array.isArray(parsed.doors)) {
       config.doors = parsed.doors.map(door => ({
@@ -62,7 +62,7 @@ export function yamlToConfig(yamlString) {
         entities: door.entities || []
       }));
     }
-    
+
     // Import windows
     if (parsed.windows && Array.isArray(parsed.windows)) {
       config.windows = parsed.windows.map(window => ({
@@ -75,25 +75,18 @@ export function yamlToConfig(yamlString) {
         entities: window.entities || []
       }));
     }
-    
+
     // Import entities (convert relative to absolute coordinates)
     if (parsed.entities && Array.isArray(parsed.entities)) {
       const roomMap = new Map(config.rooms.map(r => [r.id, r]));
-      
+
       config.entities = parsed.entities.map(entity => {
         const room = roomMap.get(entity.room);
-        
-        // Entity coordinates are relative to room, convert if needed
+
+        // Entity coordinates are already relative to room in YAML
         let x = entity.x || 0;
         let z = entity.z || 0;
-        
-        if (room) {
-          const roomMinX = Math.min(...room.points.map(p => p[0]));
-          const roomMinZ = Math.min(...room.points.map(p => p[1]));
-          x = x; // Already relative in YAML
-          z = z;
-        }
-        
+
         return {
           entity_id: entity.entity_id || 'unknown.entity',
           room: entity.room,
@@ -107,9 +100,9 @@ export function yamlToConfig(yamlString) {
         };
       });
     }
-    
+
     return { config, errors };
-    
+
   } catch (err) {
     return { config: null, errors: [`YAML parse error: ${err.message}`] };
   }

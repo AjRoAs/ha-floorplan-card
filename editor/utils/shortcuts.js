@@ -5,46 +5,46 @@ export class ShortcutManager {
   constructor() {
     this.handleKeyDown = this.handleKeyDown.bind(this);
   }
-  
+
   init() {
     document.addEventListener('keydown', this.handleKeyDown);
   }
-  
+
   destroy() {
     document.removeEventListener('keydown', this.handleKeyDown);
   }
-  
+
   handleKeyDown(e) {
     // Don't trigger shortcuts when typing in inputs
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
       return;
     }
-    
+
     const key = e.key.toLowerCase();
     const ctrl = e.ctrlKey || e.metaKey;
     const shift = e.shiftKey;
-    
+
     // Undo: Ctrl+Z
     if (ctrl && key === 'z' && !shift) {
       e.preventDefault();
       store.undo();
       return;
     }
-    
+
     // Redo: Ctrl+Shift+Z
     if (ctrl && key === 'z' && shift) {
       e.preventDefault();
       store.redo();
       return;
     }
-    
+
     // Delete: Delete or Backspace
     if (key === 'delete' || key === 'backspace') {
       e.preventDefault();
       this.handleDelete();
       return;
     }
-    
+
     // Escape: exit edit mode first, then deselect
     if (key === 'escape') {
       e.preventDefault();
@@ -57,7 +57,7 @@ export class ShortcutManager {
       store.setActiveTool('select');
       return;
     }
-    
+
     // G: Toggle grid
     if (key === 'g') {
       e.preventDefault();
@@ -67,7 +67,7 @@ export class ShortcutManager {
       });
       return;
     }
-    
+
     // S: Toggle snap
     if (key === 's') {
       e.preventDefault();
@@ -77,7 +77,7 @@ export class ShortcutManager {
       });
       return;
     }
-    
+
     // Number keys for tools
     switch (key) {
       case '1':
@@ -102,44 +102,9 @@ export class ShortcutManager {
         break;
     }
   }
-  
+
   handleDelete() {
-    const state = store.getState();
-    const { selection, config } = state;
-    if (!selection) return;
-    
-    switch (selection.type) {
-      case 'room':
-        store.setConfig({
-          rooms: config.rooms.filter(r => r.id !== selection.id)
-        });
-        store.pushHistory();
-        break;
-      case 'door':
-        store.setConfig({
-          doors: config.doors.filter((_, i) => i !== selection.index)
-        });
-        store.pushHistory();
-        break;
-      case 'window':
-        store.setConfig({
-          windows: config.windows.filter((_, i) => i !== selection.index)
-        });
-        store.pushHistory();
-        break;
-      case 'entity': {
-        const idx = selection.index ?? config.entities.findIndex(e => e.entity_id === selection.id);
-        if (idx >= 0) {
-          store.setConfig({
-            entities: config.entities.filter((_, i) => i !== idx)
-          });
-          store.pushHistory();
-        }
-        break;
-      }
-    }
-    
-    store.setUI({ selection: null });
+    store.deleteSelection();
   }
 }
 

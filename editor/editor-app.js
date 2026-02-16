@@ -2,7 +2,6 @@ import { LitElement, html, css } from 'lit';
 import { store } from './state/editor-store.js';
 import { shortcuts } from './utils/shortcuts.js';
 import { autoSave } from './utils/auto-save.js';
-import { yamlToConfig } from './utils/yaml-parser.js';
 import './components/editor-toolbar.js';
 import './components/editor-canvas.js';
 import './components/editor-sidebar.js';
@@ -54,7 +53,7 @@ export class EditorApp extends LitElement {
   static properties = {
     _sidebarWidth: { state: true }
   };
-  
+
   constructor() {
     super();
     this._sidebarWidth = 350;
@@ -66,7 +65,7 @@ export class EditorApp extends LitElement {
     super.connectedCallback();
     shortcuts.init();
     autoSave.init();
-    
+
     // Check for saved state and restore
     const savedState = autoSave.load();
     if (savedState) {
@@ -83,13 +82,13 @@ export class EditorApp extends LitElement {
       console.log('Restored from auto-save');
     }
   }
-  
+
   disconnectedCallback() {
     super.disconnectedCallback();
     shortcuts.destroy();
     autoSave.destroy();
   }
-  
+
   render() {
     return html`
       <div class="container" style="--sidebar-w: ${this._sidebarWidth}px">
