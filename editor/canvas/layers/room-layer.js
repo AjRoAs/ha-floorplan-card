@@ -10,6 +10,7 @@ export class RoomLayer {
     this.handlesLayer = null;
     this._isDraggingHandle = false;
     this._guides = [];
+    this._lastRoomsHash = null;
 
     store.addEventListener('change', (e) => {
       if (this._isDraggingHandle) return;
@@ -29,6 +30,11 @@ export class RoomLayer {
   render() {
     const { rooms } = store.getState().config;
     const { selection, editPoints } = store.getState().ui;
+
+    // Dirty flag: only re-render if rooms data or selection/editPoints changed
+    const currentHash = `${rooms.map(r => `${r.id}-${JSON.stringify(r.points)}-${r.color}-${r.name}-${JSON.stringify(r.open_walls)}`).join('|')}|${selection?.type}-${selection?.id}|${editPoints}`;
+    if (this._lastRoomsHash === currentHash) return;
+    this._lastRoomsHash = currentHash;
 
     this.group.destroyChildren();
     if (this.handlesLayer) this.handlesLayer.destroyChildren();

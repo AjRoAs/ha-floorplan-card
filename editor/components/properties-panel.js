@@ -45,17 +45,17 @@ export class PropertiesPanel extends LitElement {
   constructor() {
     super();
     this._sync();
-    store.addEventListener('change', () => this._sync());
+    store.addEventListener('change', (e) => {
+      // Skip updates on mousepos changes (60fps optimization)
+      if (e.detail?.type === 'ui' && e.detail.mousePos !== undefined) return;
+      this._sync();
+    });
   }
 
-  _sync() {
-    const ui = store.getState().ui;
-    this.selection = ui.selection;
-    this.subSelection = ui.subSelection;
-    this.config = store.getState().config;
-    this.editPoints = ui.editPoints ?? false;
-    // Force re-render (Lit may miss changes to nested objects with same reference)
-    this.requestUpdate();
+  shouldUpdate(changedProperties) {
+    // Skip updates if only mousepos changed (which fires at 60fps)
+    // Only update on relevant property changes
+    return changedProperties.has('selection') || changedProperties.has('subSelection') || changedProperties.has('config') || changedProperties.has('editPoints');
   }
 
   render() {

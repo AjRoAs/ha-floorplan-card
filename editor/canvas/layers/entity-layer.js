@@ -11,6 +11,7 @@ export class EntityLayer {
     this.group = new Konva.Group();
     this._layer = parentLayer;
     parentLayer.add(this.group);
+    this._lastHash = null;
 
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
@@ -22,6 +23,11 @@ export class EntityLayer {
   render() {
     const { entities, rooms } = store.getState().config;
     const { selection } = store.getState().ui;
+
+    // Dirty flag: only re-render if entities data or selection changed
+    const currentHash = `${entities.map(e => `${e.entity_id}-${e.room}-${e.x}-${e.z}-${e.type}`).join('|')}|${selection?.type}-${selection?.id}`;
+    if (this._lastHash === currentHash) return;
+    this._lastHash = currentHash;
 
     this.group.destroyChildren();
 

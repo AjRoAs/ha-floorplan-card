@@ -1,5 +1,8 @@
 import { DIMENSIONS, FLOOR_DEFAULTS, STRINGS } from "../constants";
 
+// WeakMap cache for memoizing room center calculations
+const roomCenterCache = new WeakMap();
+
 /**
  * Resolve config and normalize to floors array.
  * - levels === 1, no floors: root rooms/windows/doors/entities → single floor
@@ -99,14 +102,23 @@ function getWallIndices(room) {
  * @returns {Object} Resolved room config with center and walls
  */
 export function resolveRoomCenter(room) {
+  // Check cache first
+  if (roomCenterCache.has(room)) {
+    return roomCenterCache.get(room);
+  }
+
   const center = room.center || calculateRoomCenter(room.points);
   const walls = getWallIndices(room);
 
-  return {
+  const resolved = {
     ...room,
     center,
     walls,
   };
+
+  // Cache the resolved room
+  roomCenterCache.set(room, resolved);
+  return resolved;
 }
 
 /**

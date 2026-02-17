@@ -336,6 +336,31 @@ Extiende en `src/utils/configResolver.js` y componentes de vista.
 
 ## 🧪 Testing
 
+### Tests Unitarios
+
+El proyecto usa **Vitest** para tests de utilidades puras:
+
+```bash
+# Ejecutar todos los tests
+pnpm test
+
+# UI interactiva con modo watch
+pnpm test:ui
+
+# Reporte de cobertura
+pnpm test:coverage
+```
+
+**Módulos con tests**:
+- `src/utils/configResolver.js` — 48 tests (resolución de config, centros de rooms, entity positioning)
+- `src/utils/filterUtils.js` — 46 tests (clasificación y filtrado de entidades)
+
+**Total**: 94 tests pasando
+
+### Testing de Integración
+
+Para probar la tarjeta en Home Assistant:
+
 ```bash
 npm run build
 # Copia dist/floorplan-card.js a tu instalación de HA

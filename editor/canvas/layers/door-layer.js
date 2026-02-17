@@ -7,6 +7,7 @@ export class DoorLayer {
     this.group = new Konva.Group();
     this._layer = parentLayer;
     parentLayer.add(this.group);
+    this._lastHash = null;
 
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
@@ -18,6 +19,11 @@ export class DoorLayer {
   render() {
     const { doors } = store.getState().config;
     const { selection } = store.getState().ui;
+
+    // Dirty flag: only re-render if doors data or selection changed
+    const currentHash = `${doors.map((d, i) => `${i}-${d.x}-${d.z}-${d.w}-${d.rot}-${d.swing}`).join('|')}|${selection?.type}-${selection?.index}`;
+    if (this._lastHash === currentHash) return;
+    this._lastHash = currentHash;
 
     this.group.destroyChildren();
 

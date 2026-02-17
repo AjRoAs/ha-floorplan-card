@@ -20,6 +20,14 @@ export class FloorplanView3D extends LitElement {
         theme: { type: String }
     };
 
+    shouldUpdate(changedProperties) {
+        // Skip template re-render if only entities changed (scene updates handled separately)
+        if (changedProperties.size === 1 && changedProperties.has('entities')) {
+            return false;
+        }
+        return true;
+    }
+
     static styles = css`
     :host {
       display: block;
@@ -300,10 +308,18 @@ export class FloorplanView3D extends LitElement {
         this.camera.position.set(POSITION.x, POSITION.y, POSITION.z);
         this.camera.lookAt(this.scene.position);
 
-        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-        this.renderer.setPixelRatio(window.devicePixelRatio || 1);
-        this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        // Try to create WebGL renderer, fallback to 2D if fails
+        try {
+            this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            this.renderer.setPixelRatio(window.devicePixelRatio || 1);
+            this.renderer.shadowMap.enabled = true;
+            this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        } catch (e) {
+            console.warn('WebGL initialization failed, falling back to 2D view:', e);
+            this._webGLError = true;
+            this.dispatchEvent(new CustomEvent('webgl-error', { detail: e, bubbles: true, composed: true }));
+            return;
+        }
 
         this.mount.innerHTML = '';
         this.renderer.domElement.style.width = '100%';
@@ -386,6 +402,13 @@ export class FloorplanView3D extends LitElement {
             if (this.modelGroup) this.modelGroup.remove(m);
         });
 
+        // Dispose CanvasTextures from camera FOV cones
+        this.scene.traverse(obj => {
+            if (obj.material && obj.material.alphaMap instanceof THREE.CanvasTexture) {
+                obj.material.alphaMap.dispose();
+            }
+        });
+
         // Dispose light objects from lightsMap
         Object.values(this.lightsMap).forEach(bundle => {
             if (bundle.light) {
@@ -405,11 +428,27 @@ export class FloorplanView3D extends LitElement {
         }
         this._entityById = new Map((this.config?.entities || []).map(e => [e.entity_id, e]));
 
-        // Clear all children from modelGroup
-        if (this.modelGroup) {
-            while (this.modelGroup.children.length > 0) {
-                this.modelGroup.remove(this.modelGroup.children[0]);
+        // Clear all children from modelGroup and dispose their resources
+        this.modelGroup.traverse(obj => {
+            if (obj !== this.modelGroup) { // Don't dispose the group itself
+                if (obj.geometry) obj.geometry.dispose();
+                if (obj.material) {
+                    if (Array.isArray(obj.material)) {
+                        obj.material.forEach(mat => {
+                            if (mat.map) mat.map.dispose();
+                            if (mat.alphaMap) mat.alphaMap.dispose();
+                            mat.dispose();
+                        });
+                    } else {
+                        if (obj.material.map) obj.material.map.dispose();
+                        if (obj.material.alphaMap) obj.material.alphaMap.dispose();
+                        obj.material.dispose();
+                    }
+                }
             }
+        });
+        while (this.modelGroup.children.length > 0) {
+            this.modelGroup.remove(this.modelGroup.children[0]);
         }
 
         this.buildFloorplan();
@@ -1319,10 +1358,13 @@ export class FloorplanView3D extends LitElement {
 
         // Reset all walls to opaque
         walls.forEach(w => {
-            if (w.material.opacity < 1) {
-                w.material.opacity = 1;
+            const targetOpacity = 1;
+            // Only update material if opacity actually changed
+            if (!w.userData._lastOpacity || Math.abs(w.userData._lastOpacity - targetOpacity) > 0.01) {
+                w.material.opacity = targetOpacity;
                 w.material.transparent = false;
                 w.material.needsUpdate = true;
+                w.userData._lastOpacity = targetOpacity;
             }
         });
 
@@ -1339,9 +1381,13 @@ export class FloorplanView3D extends LitElement {
             const wallOpacity = 1 - t;
             if (wallOpacity < 1) {
                 walls.forEach(w => {
-                    w.material.opacity = wallOpacity;
-                    w.material.transparent = true;
-                    w.material.needsUpdate = true;
+                    // Only update if opacity changed significantly
+                    if (!w.userData._lastOpacity || Math.abs(w.userData._lastOpacity - wallOpacity) > 0.01) {
+                        w.material.opacity = wallOpacity;
+                        w.material.transparent = true;
+                        w.material.needsUpdate = true;
+                        w.userData._lastOpacity = wallOpacity;
+                    }
                 });
             }
             return;
@@ -1362,15 +1408,23 @@ export class FloorplanView3D extends LitElement {
                 const distWall = camPosClone.distanceTo(wallCenter);
                 const distCenter = camPosClone.distanceTo(rCenter);
                 if (distWall < distCenter - 2) {
-                    w.material.opacity = opacity;
-                    w.material.transparent = true;
-                    w.material.needsUpdate = true;
+                    // Only update if opacity changed
+                    if (!w.userData._lastOpacity || Math.abs(w.userData._lastOpacity - opacity) > 0.01) {
+                        w.material.opacity = opacity;
+                        w.material.transparent = true;
+                        w.material.needsUpdate = true;
+                        w.userData._lastOpacity = opacity;
+                    }
                 }
             } else {
                 // Walls of other rooms: always translucent (5%)
-                w.material.opacity = opacity;
-                w.material.transparent = true;
-                w.material.needsUpdate = true;
+                // Only update if opacity changed
+                if (!w.userData._lastOpacity || Math.abs(w.userData._lastOpacity - opacity) > 0.01) {
+                    w.material.opacity = opacity;
+                    w.material.transparent = true;
+                    w.material.needsUpdate = true;
+                    w.userData._lastOpacity = opacity;
+                }
             }
         });
     }
@@ -1465,7 +1519,7 @@ export class FloorplanView3D extends LitElement {
                 const cx = this.camera.position.x;
                 const cy = this.camera.position.y;
                 const cz = this.camera.position.z;
-                if (this._cameraDirty || Math.abs(cx - this._lastCamX) > 0.1 || Math.abs(cy - this._lastCamY) > 0.1 || Math.abs(cz - this._lastCamZ) > 0.1) {
+                if (this._cameraDirty || Math.abs(cx - this._lastCamX) > 1.0 || Math.abs(cy - this._lastCamY) > 1.0 || Math.abs(cz - this._lastCamZ) > 1.0) {
                     this.updateWallObstructions();
                     this._lastCamX = cx;
                     this._lastCamY = cy;
@@ -1622,6 +1676,13 @@ export class FloorplanView3D extends LitElement {
     }
 
     render() {
+        if (this._webGLError) {
+            return html`
+              <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #666; font-size: 16px;">
+                WebGL not supported on this device. Please use the 2D view.
+              </div>
+            `;
+        }
         return html`
       <div class="view-3d-wrapper">
         <div id="mount"></div>

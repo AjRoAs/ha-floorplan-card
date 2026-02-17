@@ -9,7 +9,10 @@
     "build:card": "cross-env VITE_TARGET=card vite build",
     "build:editor": "cross-env VITE_TARGET=editor vite build",
     "build": "pnpm run build:card && pnpm run build:editor",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest",
+    "test:ui": "vitest --ui",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "js-yaml": "^4.1.1",
@@ -19,6 +22,8 @@
   },
   "devDependencies": {
     "cross-env": "^10.1.0",
-    "vite": "^7.3.1"
+    "jsdom": "^28.1.0",
+    "vite": "^7.3.1",
+    "vitest": "^4.0.18"
   }
 }

@@ -7,6 +7,7 @@ export class WindowLayer {
     this.group = new Konva.Group();
     this._layer = parentLayer;
     parentLayer.add(this.group);
+    this._lastHash = null;
 
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
@@ -18,6 +19,11 @@ export class WindowLayer {
   render() {
     const { windows } = store.getState().config;
     const { selection } = store.getState().ui;
+
+    // Dirty flag: only re-render if windows data or selection changed
+    const currentHash = `${windows.map((w, i) => `${i}-${w.x}-${w.z}-${w.w}-${w.rot}`).join('|')}|${selection?.type}-${selection?.index}`;
+    if (this._lastHash === currentHash) return;
+    this._lastHash = currentHash;
 
     this.group.destroyChildren();
 
