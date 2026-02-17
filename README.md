@@ -351,14 +351,26 @@ pnpm test:ui
 pnpm test:coverage
 ```
 
-**Módulos con tests (Card)**:
+**Módulos con tests**:
+
+**Card** (206 tests):
 - `src/utils/configResolver.js` — 48 tests (resolución de config, centros de rooms, entity positioning)
 - `src/utils/filterUtils.js` — 46 tests (clasificación y filtrado de entidades)
 - `src/utils/luts.js` — 57 tests (lookups de color para temperatura, humedad, CO2, air quality)
 - `src/utils/helpers.js` — 26 tests (proyección geométrica para detección de muros)
 - `src/utils/cameraDirection.js` — 28 tests (dirección de cámaras con target_offset y rot)
+- `src/tests/smoke.test.js` — 1 test (sanity check)
 
-**Total**: 205 tests pasando
+**Editor** (216 tests):
+- `editor/utils/geometry.test.js` — 24 tests (pointInPolygon, findContainingRoom con edge cases)
+- `editor/utils/snap.test.js` — 32 tests (snapToGrid, smartSnap con axis alignment)
+- `editor/utils/wall-detector.test.js` — 23 tests (findNearestWall, projection, rotation)
+- `editor/utils/hit-test.test.js` — 46 tests (hit detection con priority ordering)
+- `editor/utils/yaml-parser.test.js` — 27 tests (YAML→config parsing, validation, defaults)
+- `editor/utils/yaml-serializer.test.js` — 20 tests (config→YAML serialization, roundtrip)
+- `editor/state/history.test.js` — 44 tests (undo/redo stack, maxSize, serialization)
+
+**Total**: **422 tests** ✅ all passing
 
 ### Testing de Integración
 

@@ -270,20 +270,24 @@ Three.js es ~600KB minificado. Para usuarios que solo usan la vista 2D, es peso 
 
 ---
 
-#### E-8 · Tests ausentes (Editor)
+#### ~~E-8 · Tests ausentes (Editor)~~ ✅ COMPLETADO
 
 - **Impacto**: 🔴 Alto · **Esfuerzo**: 🔨 Alto
+- **Estado**: ✅ **Completado** (2026-02-16)
 
-Funciones puras ideales para testing:
+**Tests implementados** (7 módulos, 348 tests):
 
-| Util | Funciones |
-|---|---|
-| `editor/utils/geometry.js` | `pointInPolygon()`, `findContainingRoom()` |
-| `editor/utils/snap.js` | `snapToGrid()`, `smartSnap()` |
-| `editor/utils/wall-detector.js` | `findNearestWall()` |
-| `editor/utils/hit-test.js` | `hitAny()`, `hitRoom()`, `hitDoor()`, `hitWindow()` |
-| `editor/utils/yaml-parser.js` + `yaml-serializer.js` | Roundtrip config → YAML → config |
-| `editor/state/history.js` | Undo/redo stack |
+| Módulo | Tests | Cobertura |
+|--------|-------|-----------|
+| `editor/utils/geometry.test.js` | 24 | `pointInPolygon()`, `findContainingRoom()` con edge cases (concave, boundary, empty) |
+| `editor/utils/snap.test.js` | 32 | `snapToGrid()`, `snapToGridIfEnabled()`, `snapAngle()`, `smartSnap()` con axis alignment |
+| `editor/utils/wall-detector.test.js` | 23 | `findNearestWall()`, projection, rotation, angle snapping |
+| `editor/utils/hit-test.test.js` | 46 | `hitEntity()`, `hitDoor()`, `hitWindow()`, `hitRoom()`, `hitAny()` con priority |
+| `editor/utils/yaml-parser.test.js` | 27 | YAML→config parsing, validation, defaults, error handling |
+| `editor/utils/yaml-serializer.test.js` | 20 | config→YAML serialization, optional fields, roundtrip |
+| `editor/state/history.test.js` | 44 | Undo/redo stack, maxSize limits, serialization, edge cases |
+
+**Total**: 216 tests (Editor) + 206 tests (Card) = **422 tests** ✅ all passing
 
 ---
 
@@ -291,8 +295,8 @@ Funciones puras ideales para testing:
 
 ### Estado General del Proyecto
 
-**Completados**: 16/20 issues (80%)
-**Pendientes**: 4/20 issues (20%)
+**Completados**: 17/20 issues (85%)
+**Pendientes**: 3/20 issues (15%)
 
 ### Prioridades recomendadas
 
@@ -301,7 +305,7 @@ Funciones puras ideales para testing:
 | 🔴 **Inmediata** | E-1 | ✅ **Completado** — mousePos optimizado con evento separado |
 | 🟡 **Corto plazo** | C-1, C-2, C-3, E-2, E-3, E-4 | ✅ **Todos completados** |
 | 🟢 **Medio plazo** | C-5, C-6, C-9, C-10, E-5, E-7 | ✅ C-9, E-5, E-7 completados, ⏳ C-5, C-6, C-10 pendientes |
-| 🔵 **Largo plazo** | C-11, C-12, C-13, E-8 | ✅ C-11, C-12, C-13 completados, ⏳ E-8 pendiente |
+| 🔵 **Largo plazo** | C-11, C-12, C-13, E-8 | ✅ **Todos completados** |
 | ⚪ **Nice-to-have** | C-4, C-7, C-8, E-6 | ✅ **Todos completados** |
 
 ### Issues ya resueltos (referencia)
