@@ -1,11 +1,11 @@
 # Pending Issues & Technical Debt
 
-> Última actualización: 2026-02-16 20:46 (GMT-3)
-> **Progreso**: 16/20 issues completados (80%)
+> Última actualización: 2026-02-16 20:47 (GMT-3)
+> **Progreso**: 17/20 issues completados (85%)
 >
 > Este documento consolida todos los bugs conocidos, mejoras de rendimiento, y deuda técnica pendiente del proyecto, tanto para la **tarjeta** (card) como para el **editor visual**.
 > 
-> **Estado actual**: 16/20 issues completados (80%), 4 pendientes (20%)
+> **Estado actual**: 17/20 issues completados (85%), 3 pendientes (15%)
 
 ---
 
@@ -273,9 +273,9 @@ Three.js es ~600KB minificado. Para usuarios que solo usan la vista 2D, es peso 
 #### ~~E-8 · Tests ausentes (Editor)~~ ✅ COMPLETADO
 
 - **Impacto**: 🔴 Alto · **Esfuerzo**: 🔨 Alto
-- **Estado**: ✅ **Completado** (2026-02-16)
+- **Estado**: ✅ **COMPLETADO** (2026-02-16 20:46)
 
-**Tests implementados** (7 módulos, 348 tests):
+**Tests implementados** (7 módulos, 216 tests):
 
 | Módulo | Tests | Cobertura |
 |--------|-------|-----------|
@@ -289,6 +289,13 @@ Three.js es ~600KB minificado. Para usuarios que solo usan la vista 2D, es peso 
 
 **Total**: 216 tests (Editor) + 206 tests (Card) = **422 tests** ✅ all passing
 
+**Infraestructura**:
+- Test framework: Vitest 4.0.18 con jsdom
+- Scripts: `pnpm test`, `pnpm test:ui`, `pnpm test:coverage`
+- Patrón: Tests exhaustivos con edge cases (NaN, null, undefined, boundary conditions)
+
+**Commit**: `959f2f6` - "test: complete E-8 editor tests - 216 passing tests across 7 modules"
+
 ---
 
 ## Resumen
@@ -298,13 +305,25 @@ Three.js es ~600KB minificado. Para usuarios que solo usan la vista 2D, es peso 
 **Completados**: 17/20 issues (85%)
 **Pendientes**: 3/20 issues (15%)
 
+### Próximos Pasos Recomendados
+
+Los 3 issues pendientes son **refactors arquitectónicos** que requieren:
+- Análisis cuidadoso de dependencias
+- Testing exhaustivo post-refactor (422 tests existentes deben seguir pasando)
+- Commits incrementales por cada módulo extraído
+
+**Orden recomendado**:
+1. **C-6** (Extraer shared logic) — Menor riesgo, más fácil de verificar
+2. **C-5** (Modularizar 3D view) — 4 extracciones incrementales con verificación entre cada una
+3. **C-10** (Lazy-load Three.js) — Depende de C-5, requiere testing de dynamic imports
+
 ### Prioridades recomendadas
 
 | Prioridad | Items | Estado |
 |---|---|---|
 | 🔴 **Inmediata** | E-1 | ✅ **Completado** — mousePos optimizado con evento separado |
 | 🟡 **Corto plazo** | C-1, C-2, C-3, E-2, E-3, E-4 | ✅ **Todos completados** |
-| 🟢 **Medio plazo** | C-5, C-6, C-9, C-10, E-5, E-7 | ✅ C-9, E-5, E-7 completados, ⏳ C-5, C-6, C-10 pendientes |
+| 🟢 **Medio plazo** | C-5, C-6, C-9, C-10, E-5, E-7 | ✅ C-9, E-5, E-7 completados, ⏳ **C-5, C-6, C-10 pendientes** |
 | 🔵 **Largo plazo** | C-11, C-12, C-13, E-8 | ✅ **Todos completados** |
 | ⚪ **Nice-to-have** | C-4, C-7, C-8, E-6 | ✅ **Todos completados** |
 
