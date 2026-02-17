@@ -351,11 +351,14 @@ pnpm test:ui
 pnpm test:coverage
 ```
 
-**Módulos con tests**:
+**Módulos con tests (Card)**:
 - `src/utils/configResolver.js` — 48 tests (resolución de config, centros de rooms, entity positioning)
 - `src/utils/filterUtils.js` — 46 tests (clasificación y filtrado de entidades)
+- `src/utils/luts.js` — 57 tests (lookups de color para temperatura, humedad, CO2, air quality)
+- `src/utils/helpers.js` — 26 tests (proyección geométrica para detección de muros)
+- `src/utils/cameraDirection.js` — 28 tests (dirección de cámaras con target_offset y rot)
 
-**Total**: 94 tests pasando
+**Total**: 205 tests pasando
 
 ### Testing de Integración
 

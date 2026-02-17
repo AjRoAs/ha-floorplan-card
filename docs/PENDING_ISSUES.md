@@ -1,10 +1,11 @@
 # Pending Issues & Technical Debt
 
-> Última actualización: 2026-02-16 21:23 (GMT-3)
+> Última actualización: 2026-02-16 20:46 (GMT-3)
+> **Progreso**: 16/20 issues completados (80%)
 >
 > Este documento consolida todos los bugs conocidos, mejoras de rendimiento, y deuda técnica pendiente del proyecto, tanto para la **tarjeta** (card) como para el **editor visual**.
 > 
-> **Estado actual**: 15/20 issues completados (75%), 0 en progreso (0%), 5 pendientes (25%)
+> **Estado actual**: 16/20 issues completados (80%), 4 pendientes (20%)
 
 ---
 
@@ -164,20 +165,22 @@ Three.js es ~600KB minificado. Para usuarios que solo usan la vista 2D, es peso 
 
 ---
 
-#### C-13 · Tests ausentes (Card) — 🔄 PARCIALMENTE COMPLETADO
+#### C-13 · Tests ausentes (Card) — ✅ COMPLETADO
 
 - **Impacto**: 🔴 Alto · **Esfuerzo**: 🔨 Alto
-- **Archivos**: todos los `src/utils/`
-- **Estado**: 🔄 **Parcialmente completado** (2/5 módulos con tests)
+- **Archivos**: `src/utils/*.test.js`
+- **Estado**: ✅ **COMPLETADO** (5/5 módulos con tests) · Timestamp: 2026-02-16 20:46
 
-**Progreso actual**:
-- ✅ **Completado**: 94 tests pasando
-  - `configResolver.test.js` — 48 tests (resolveRoomCenter, entity positioning, defaults)
-  - `filterUtils.test.js` — 46 tests (clasificación, filtrado, edge cases)
-- ⏳ **Pendiente**:
-  - `luts.js` — lookups de color (temperatura, humedad, CO2, luminosidad, etc.)
-  - `helpers.js` — `getProjectedDist()` para proyección geométrica
-  - `cameraDirection.js` — `getCameraDirection()` para dirección de cámaras
+**Progreso completo**:
+- ✅ `configResolver.test.js` — 48 tests (resolveRoomCenter, entity positioning, defaults)
+- ✅ `filterUtils.test.js` — 46 tests (clasificación, filtrado, edge cases)
+- ✅ `luts.test.js` — 57 tests (temperatura, humedad, CO2, air quality, generic LUT, sensor detection)
+- ✅ `helpers.test.js` — 26 tests (getProjectedDist para detección de muros)
+- ✅ `cameraDirection.test.js` — 28 tests (target_offset, rot fallback, inversión de ejes)
+
+**Total**: 205 tests pasando
+
+**Solución implementada**: Tests exhaustivos con cobertura completa de edge cases (NaN, null, undefined, boundary conditions). Todos los módulos utilitarios del Card ahora tienen validación automática.
 
 **Infraestructura**:
 - Test framework: Vitest 4.0.18 con jsdom
@@ -288,8 +291,7 @@ Funciones puras ideales para testing:
 
 ### Estado General del Proyecto
 
-**Completados**: 15/20 issues (75%)
-**Parcialmente completados**: 1/20 issue (5%) — C-13 con 2/5 módulos testeados
+**Completados**: 16/20 issues (80%)
 **Pendientes**: 4/20 issues (20%)
 
 ### Prioridades recomendadas
@@ -299,7 +301,7 @@ Funciones puras ideales para testing:
 | 🔴 **Inmediata** | E-1 | ✅ **Completado** — mousePos optimizado con evento separado |
 | 🟡 **Corto plazo** | C-1, C-2, C-3, E-2, E-3, E-4 | ✅ **Todos completados** |
 | 🟢 **Medio plazo** | C-5, C-6, C-9, C-10, E-5, E-7 | ✅ C-9, E-5, E-7 completados, ⏳ C-5, C-6, C-10 pendientes |
-| 🔵 **Largo plazo** | C-11, C-12, C-13, E-8 | ✅ C-11, C-12 completados, 🔄 C-13 parcial (2/5 módulos), ⏳ E-8 pendiente |
+| 🔵 **Largo plazo** | C-11, C-12, C-13, E-8 | ✅ C-11, C-12, C-13 completados, ⏳ E-8 pendiente |
 | ⚪ **Nice-to-have** | C-4, C-7, C-8, E-6 | ✅ **Todos completados** |
 
 ### Issues ya resueltos (referencia)
