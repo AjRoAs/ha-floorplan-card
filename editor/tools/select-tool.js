@@ -44,8 +44,20 @@ export class SelectTool {
     if (!this.isActive || e.evt.button !== 0) return;
 
     const pos = this.stage.getPointerPosition();
-    const config = store.getState().config;
     const ui = store.getState().ui;
+
+    // Calibration mode: capture two points in content space
+    if (ui.calibrationMode) {
+      const sx = this.stage.scaleX();
+      const sy = this.stage.scaleY();
+      const contentX = (pos.x - this.stage.x()) / sx;
+      const contentY = (pos.y - this.stage.y()) / sy;
+      const points = [...(ui.calibrationPoints || []), { x: contentX, y: contentY }];
+      store.setUI({ calibrationPoints: points.slice(0, 2) });
+      return;
+    }
+
+    const config = store.getState().config;
     const hit = hitAny(config, pos);
 
     if (hit) {

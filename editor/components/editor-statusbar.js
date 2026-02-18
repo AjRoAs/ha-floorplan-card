@@ -1,5 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
+import { t } from '../../src/i18n/index.js';
 
 export class EditorStatusbar extends LitElement {
   static styles = css`
@@ -76,17 +77,20 @@ export class EditorStatusbar extends LitElement {
   }
 
   _sync() {
-    const ui = store.getState().ui;
+    const { ui, config } = store.getState();
     this.zoom = ui.zoom;
     this.gridSize = ui.grid.size;
-    this.mouseX = ui.mousePos?.x ?? 0;
-    this.mouseY = ui.mousePos?.y ?? 0;
+    const sf = config.scale_factor ?? 1;
+    this.mouseX = Math.round((ui.mousePos?.x ?? 0) * sf);
+    this.mouseY = Math.round((ui.mousePos?.y ?? 0) * sf);
     this._updateScale(ui.zoom);
   }
 
   _updateScale(zoom) {
+    const config = store.getState().config;
+    const sf = config.scale_factor ?? 1;
     const targetPx = 80;
-    const cmPerPx = 1 / zoom;
+    const cmPerPx = (1 / zoom) * sf;
     const rawCm = targetPx * cmPerPx;
     const niceValues = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
     let best = niceValues[0];
@@ -123,8 +127,8 @@ export class EditorStatusbar extends LitElement {
         <span class="label">Zoom:</span>
         <span class="value">${Math.round(this.zoom * 100)}%</span>
       </div>
-      <button class="bar-btn" @click="${() => this._getCanvas()?.zoomOut()}" title="Zoom out">−</button>
-      <button class="bar-btn" @click="${() => this._getCanvas()?.zoomIn()}" title="Zoom in">+</button>
+      <button class="bar-btn" @click="${() => this._getCanvas()?.zoomOut()}" title="${t('editor.status.zoomOut')}">−</button>
+      <button class="bar-btn" @click="${() => this._getCanvas()?.zoomIn()}" title="${t('editor.status.zoomIn')}">+</button>
 
       <div class="sep"></div>
 
@@ -135,8 +139,8 @@ export class EditorStatusbar extends LitElement {
 
       <div class="spacer"></div>
 
-      <button class="bar-btn" @click="${() => this._getCanvas()?.fitContent()}" title="Fit all content in view">Fit</button>
-      <button class="bar-btn" @click="${() => this._getCanvas()?.recenterOrigin()}" title="Move all points so bounding box starts at 0,0">Recenter 0,0</button>
+      <button class="bar-btn" @click="${() => this._getCanvas()?.fitContent()}" title="${t('editor.status.fitTip')}">${t('editor.status.fit')}</button>
+      <button class="bar-btn" @click="${() => this._getCanvas()?.recenterOrigin()}" title="${t('editor.status.recenterTip')}">${t('editor.status.recenter')}</button>
     `;
   }
 }

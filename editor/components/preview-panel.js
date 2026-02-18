@@ -1,5 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
+import { t } from '../../src/i18n/index.js';
 import { buildMockHass, getToggleableEntities, getSensorEntities } from '../utils/mock-hass.js';
 
 const SYNC_DEBOUNCE_MS = 200;
@@ -73,6 +74,9 @@ export class PreviewPanel extends LitElement {
         this._scheduleSync();
         this._updateEntityLists();
       }
+      if (e.detail.type === 'ui') {
+        this._syncSelectionToCard();
+      }
     });
   }
 
@@ -85,6 +89,7 @@ export class PreviewPanel extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     if (this._syncTimer) clearTimeout(this._syncTimer);
+    if (this._cardEl) this._cardEl.removeEventListener('floorplan-select', this._handleFloorplanSelect);
   }
 
   async _loadCard() {
@@ -106,9 +111,21 @@ export class PreviewPanel extends LitElement {
     this._cardEl.style.width = '100%';
     this._cardEl.style.height = '100%';
     this._cardEl.style.display = 'block';
+    this._cardEl.addEventListener('floorplan-select', this._handleFloorplanSelect);
     container.appendChild(this._cardEl);
 
     this._pushConfigToCard();
+    this._syncSelectionToCard();
+  }
+
+  _handleFloorplanSelect = (e) => {
+    const detail = e.detail || {};
+    store.setUI({ selection: { type: detail.type, id: detail.id, index: detail.index } });
+  };
+
+  _syncSelectionToCard() {
+    if (!this._cardEl) return;
+    this._cardEl.selection = store.getState().ui.selection;
   }
 
   _updateEntityLists() {
@@ -152,6 +169,7 @@ export class PreviewPanel extends LitElement {
     }
 
     this._cardEl.hass = buildMockHass(config, this._entityOverrides);
+    this._syncSelectionToCard();
   }
 
   _toggleEntity(entityId) {
@@ -188,16 +206,16 @@ export class PreviewPanel extends LitElement {
         <button class="${this._viewMode === '3D' ? 'active' : ''}"
                 @click="${() => this._viewMode = '3D'}">3D</button>
         <span style="flex:1"></span>
-        <button @click="${() => this._pushConfigToCard()}" title="Force refresh">⟳ Refresh</button>
+        <button @click="${() => this._pushConfigToCard()}" title="${t('editor.preview.refreshTip')}">⟳ ${t('editor.preview.refresh')}</button>
       </div>
 
       <div class="preview-container">
-        ${!this._cardLoaded ? html`<div class="empty">Loading card…</div>` : ''}
+        ${!this._cardLoaded ? html`<div class="empty">${t('editor.preview.loading')}</div>` : ''}
       </div>
 
       ${this._hasEntities ? html`
         <div class="entities-section">
-          <div class="section-title">Mock Entity States</div>
+          <div class="section-title">${t('editor.preview.mockStates')}</div>
           ${this._toggleables.map(ent => {
             const st = this._getEntityState(ent.entity_id);
             const isOn = st === 'on' || st === 'open';
@@ -206,7 +224,7 @@ export class PreviewPanel extends LitElement {
                 <span class="entity-id" title="${ent.entity_id}">${ent.entity_id}</span>
                 <button class="toggle-btn ${isOn ? 'on' : 'off'}"
                         @click="${() => this._toggleEntity(ent.entity_id)}">
-                  ${isOn ? 'ON' : 'OFF'}
+                  ${isOn ? t('common.on') : t('common.off')}
                 </button>
               </div>
             `;

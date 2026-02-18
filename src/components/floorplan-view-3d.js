@@ -7,6 +7,7 @@ import { passesDeviceFilter, isHeatmapRelevant } from '../utils/filterUtils';
 import { getHeatmapColor } from '../utils/luts';
 import { findExteriorSensorValue, calculateHeatmapGradientColors, isDoorOpen } from '../utils/floorplanLogic';
 import { buildFloorplan } from '../scene/SceneBuilder';
+import { t } from '../i18n/index.js';
 import { getThemeColors, updateThemeColors, updateSunPosition, updateLightsState } from '../scene/LightingManager';
 import { updateWallObstructions } from '../scene/WallManager';
 import { centerCamera, constrainCameraToEllipse, updateCameraTransition } from '../scene/CameraManager';
@@ -797,7 +798,7 @@ export class FloorplanView3D extends LitElement {
         if (this._webGLError) {
             return html`
               <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #666; font-size: 16px;">
-                WebGL not supported on this device. Please use the 2D view.
+                ${t('card.error.webglNotSupported')}
               </div>
             `;
         }

@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { store } from './state/editor-store.js';
 import { shortcuts } from './utils/shortcuts.js';
 import { autoSave } from './utils/auto-save.js';
+import { detectLanguage } from '../src/i18n/index.js';
 import './components/editor-toolbar.js';
 import './components/editor-canvas.js';
 import './components/editor-sidebar.js';
@@ -63,6 +64,7 @@ export class EditorApp extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    detectLanguage();
     shortcuts.init();
     autoSave.init();
 
@@ -93,7 +95,6 @@ export class EditorApp extends LitElement {
       if (savedState.ui.backgroundImage?.hasImage) {
         this._restoreBackgroundImage();
       }
-      console.log('Restored from auto-save');
     }
   }
 

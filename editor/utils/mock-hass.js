@@ -2,13 +2,16 @@
  * Generate mock Home Assistant states from editor config entities.
  * Produces realistic state objects for lights, sensors, cameras, switches, etc.
  */
+import { t } from '../../src/i18n/index.js';
 
-const SENSOR_DEFAULTS = {
-  temperature: { state: '22.5', unit: '°C', friendly: 'Temperatura' },
-  humidity: { state: '55', unit: '%', friendly: 'Humedad' },
-  motion: { state: 'off', unit: '', friendly: 'Movimiento' },
-  occupancy: { state: 'off', unit: '', friendly: 'Ocupación' },
-};
+function _sensorDefaults() {
+  return {
+    temperature: { state: '22.5', unit: '°C', friendly: t('common.sensor.temperature') },
+    humidity: { state: '55', unit: '%', friendly: t('common.sensor.humidity') },
+    motion: { state: 'off', unit: '', friendly: t('common.sensor.motion') },
+    occupancy: { state: 'off', unit: '', friendly: t('common.sensor.occupancy') },
+  };
+}
 
 function inferSensorType(entityId) {
   if (entityId.includes('temp')) return 'temperature';
@@ -59,7 +62,7 @@ export function buildMockHass(config, overrides = {}) {
       };
     } else if (domain === 'sensor') {
       const sType = inferSensorType(id);
-      const def = SENSOR_DEFAULTS[sType];
+      const def = _sensorDefaults()[sType];
       states[id] = {
         state: override !== undefined ? String(override) : def.state,
         attributes: {

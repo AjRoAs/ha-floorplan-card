@@ -1,5 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
+import { t } from '../../src/i18n/index.js';
 import { configToYaml } from '../utils/yaml-serializer.js';
 import { yamlToConfig } from '../utils/yaml-parser.js';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter } from '@codemirror/view';
@@ -92,6 +93,9 @@ export class YamlPanel extends LitElement {
     this._lineCount = 0;
     this._errors = [];
     this._syncStatus = 'ok';
+    this._dispatchSyncStatus = () => {
+      this.dispatchEvent(new CustomEvent('yaml-sync-status', { bubbles: true, composed: true, detail: { status: this._syncStatus } }));
+    };
     this._editorView = null;
     this._updatingFromConfig = false;
     this._updatingFromYaml = false;
@@ -142,6 +146,7 @@ export class YamlPanel extends LitElement {
     });
 
     this._editorView = new EditorView({ state, parent: wrap });
+    this._dispatchSyncStatus();
   }
 
   disconnectedCallback() {
@@ -164,12 +169,14 @@ export class YamlPanel extends LitElement {
     this._lineCount = newYaml.split('\n').length;
     this._errors = [];
     this._syncStatus = 'ok';
+    this._dispatchSyncStatus();
     this._updatingFromConfig = false;
   }
 
   _onEditorChange(text) {
     this._lineCount = text.split('\n').length;
     this._syncStatus = 'editing';
+    this._dispatchSyncStatus();
 
     if (this._debounceTimer) clearTimeout(this._debounceTimer);
     this._debounceTimer = setTimeout(() => {
@@ -195,22 +202,22 @@ export class YamlPanel extends LitElement {
         const c = result.config;
         for (const room of (c.rooms || [])) {
           if (room.points?.length < 3) {
-            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: `Room "${room.id}": less than 3 vertices` });
+            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: t('editor.lint.fewVertices', { id: room.id }) });
           }
         }
         const roomIds = new Set();
         for (const room of (c.rooms || [])) {
           if (roomIds.has(room.id)) {
-            diagnostics.push({ from: 0, to: 1, severity: 'error', message: `Duplicate room ID: "${room.id}"` });
+            diagnostics.push({ from: 0, to: 1, severity: 'error', message: t('editor.lint.dupRoomId', { id: room.id }) });
           }
           roomIds.add(room.id);
         }
         for (const ent of (c.entities || [])) {
           if (ent.room && !roomIds.has(ent.room)) {
-            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: `Entity "${ent.entity_id}" references unknown room "${ent.room}"` });
+            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: t('editor.lint.unknownRoom', { entityId: ent.entity_id, room: ent.room }) });
           }
           if (ent.entity_id && !ent.entity_id.includes('.')) {
-            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: `Entity ID "${ent.entity_id}" should be in "domain.name" format` });
+            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: t('editor.lint.badEntityId', { entityId: ent.entity_id }) });
           }
         }
       }
@@ -237,6 +244,7 @@ export class YamlPanel extends LitElement {
       this._errors = [err.message];
       this._syncStatus = 'error';
     }
+    this._dispatchSyncStatus();
   }
 
   async copyToClipboard() {
@@ -274,14 +282,14 @@ export class YamlPanel extends LitElement {
 
     return html`
       <div class="toolbar">
-        <button @click="${this.copyToClipboard}">${this.copied ? 'Copied!' : 'Copy'}</button>
-        <button class="secondary" @click="${this.downloadYaml}">Download</button>
+        <button @click="${this.copyToClipboard}">${this.copied ? t('editor.yaml.copied') : t('editor.yaml.copy')}</button>
+        <button class="secondary" @click="${this.downloadYaml}">${t('editor.yaml.download')}</button>
         <span class="spacer"></span>
       </div>
       <div class="editor-wrap"></div>
       <div class="status">
-        <span class="${statusClass}">${statusIcon} ${this._syncStatus === 'ok' ? 'Synced' : this._syncStatus === 'editing' ? 'Typing...' : this._syncStatus === 'warnings' ? `${this._errors.length} warnings` : 'Parse error'}</span>
-        <span>${this._lineCount} lines</span>
+        <span class="${statusClass}">${statusIcon} ${this._syncStatus === 'ok' ? t('editor.yaml.synced') : this._syncStatus === 'editing' ? t('editor.yaml.typing') : this._syncStatus === 'warnings' ? t('editor.yaml.warnings', { count: this._errors.length }) : t('editor.yaml.parseError')}</span>
+        <span>${t('editor.yaml.lines', { count: this._lineCount })}</span>
         ${this._errors.length ? html`<span class="error" title="${this._errors.join('\n')}">${this._errors[0]}</span>` : ''}
       </div>
     `;

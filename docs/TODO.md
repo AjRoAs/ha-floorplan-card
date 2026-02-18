@@ -2,7 +2,7 @@
 
 Archivo centralizado de tareas pendientes del proyecto.
 
-> Ultima actualizacion: 2026-02-18
+> Ultima actualizacion: 2026-02-18 (Etapa 4 completada)
 
 ---
 
@@ -14,18 +14,18 @@ Archivo centralizado de tareas pendientes del proyecto.
 | **1** | Imagen de fondo + YAML core | ✅ Completada (16 tareas) |
 | **2** | Edicion avanzada | ✅ Completada (16 tareas) |
 | **3** | Multi-pisos + Preview | ✅ Completada (18 tareas) |
-| **4** | Pulido y extras | 5 extras pendientes |
-| | **Total** | **5 pendientes** / 67 completados |
+| **4** | Pulido y extras | ✅ Completada |
+| | **Total** | **72 completados** |
 
 ---
 
-## Etapa 4 — Extras pendientes
+## Etapa 4 — Extras (completados)
 
-- [ ] **4.8** · Import parcial (merge) — Agregar rooms/entities del YAML importado a los existentes en lugar de reemplazar.
-- [ ] **4.9** · Indicador de estado sync YAML — Icono verde/amarillo/rojo en tab YAML.
-- [ ] **4.10** · Calibracion de escala — Trazar linea sobre medida conocida para calcular factor de escala.
-- [ ] **4.11** · Multiples imagenes por piso — Cada piso con su propia imagen de fondo.
-- [ ] **4.12** · Click-to-select bidireccional — Click en preview selecciona en editor y viceversa.
+- [x] **4.8** · Import parcial (merge) — Agregar rooms/entities del YAML importado a los existentes. ✅ Modal Reemplazar / Combinar en import y drag-drop.
+- [x] **4.9** · Indicador de estado sync YAML — Icono verde/amarillo/rojo en tab YAML. ✅
+- [x] **4.10** · Calibracion de escala — Trazar linea sobre medida conocida, introducir longitud real (cm), factor aplicado a export YAML y barra de escala. ✅
+- [x] **4.11** · Multiples imagenes por piso — Cada piso tiene su propia imagen de fondo; al cambiar de piso se guarda/carga la imagen. ✅
+- [x] **4.12** · Click-to-select bidireccional — Click en preview (2D) selecciona en editor; seleccion en editor se resalta en preview. ✅
 
 ---
 

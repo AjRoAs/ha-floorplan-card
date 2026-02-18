@@ -1,54 +1,59 @@
 import yaml from 'js-yaml';
 
-function serializeRooms(rooms) {
+function scale(n, sf) {
+  if (sf == null || sf === 1) return n;
+  return typeof n === 'number' ? Math.round(n * sf * 100) / 100 : n;
+}
+
+function serializeRooms(rooms, sf = 1) {
   if (!rooms?.length) return undefined;
   return rooms.map(room => ({
     id: room.id,
     name: room.name,
     color: room.color,
-    points: room.points,
+    points: room.points?.map(pt => [scale(pt[0], sf), scale(pt[1], sf)]),
     ...(room.open_walls?.length > 0 ? { open_walls: room.open_walls } : {}),
     ...(Array.isArray(room.walls) ? { walls: room.walls } : {}),
-    ...(room.center ? { center: room.center } : {}),
-    ...(typeof room.height === 'number' ? { height: room.height } : {})
+    ...(room.center ? { center: { x: scale(room.center.x, sf), z: scale(room.center.z, sf) } } : {}),
+    ...(typeof room.height === 'number' ? { height: scale(room.height, sf) } : {})
   }));
 }
 
-function serializeDoors(doors) {
+function serializeDoors(doors, sf = 1) {
   if (!doors?.length) return undefined;
   return doors.map(door => ({
-    x: door.x,
-    z: door.z,
-    w: door.w,
-    h: door.h,
+    x: scale(door.x, sf),
+    z: scale(door.z, sf),
+    w: scale(door.w, sf),
+    h: scale(door.h, sf),
     rot: door.rot,
     ...(door.swing && door.swing !== 'in' ? { swing: door.swing } : {}),
     ...(door.entities?.length > 0 ? { entities: door.entities } : {})
   }));
 }
 
-function serializeWindows(windows) {
+function serializeWindows(windows, sf = 1) {
   if (!windows?.length) return undefined;
   return windows.map(w => ({
-    x: w.x,
-    z: w.z,
-    w: w.w,
-    h: w.h,
+    x: scale(w.x, sf),
+    z: scale(w.z, sf),
+    w: scale(w.w, sf),
+    h: scale(w.h, sf),
     rot: w.rot,
-    y: w.y || 90,
+    y: scale(w.y || 90, sf),
     ...(w.entities?.length > 0 ? { entities: w.entities } : {})
   }));
 }
 
-function serializeEntities(entities) {
+function serializeEntities(entities, sf = 1) {
   if (!entities?.length) return undefined;
   return entities.map(entity => {
     const result = {
       entity_id: entity.entity_id,
       room: entity.room,
       type: entity.type,
-      x: entity.x,
-      z: entity.z,
+      x: scale(entity.x, sf),
+      z: scale(entity.z, sf),
       height_offset: entity.height_offset ?? 0.8
     };
     if (entity.type === 'light' && entity.light_type) result.light_type = entity.light_type;
@@ -75,6 +80,8 @@ export function configToYaml(config) {
     north_offset: config.north_offset || 0,
   };
 
+  const sf = config.scale_factor ?? 1;
+
   // ── Multi-floor format ──
   if (config.floors && config.floors.length > 1) {
     output.levels = config.floors.length;
@@ -83,13 +90,13 @@ export function configToYaml(config) {
         id: floor.id,
         name: floor.name,
       };
-      if (floor.elevation != null && floor.elevation !== 0) f.elevation = floor.elevation;
-      if (floor.height != null && floor.height !== 300) f.height = floor.height;
+      if (floor.elevation != null && floor.elevation !== 0) f.elevation = scale(floor.elevation, sf);
+      if (floor.height != null && floor.height !== 300) f.height = scale(floor.height, sf);
 
-      const rooms = serializeRooms(floor.rooms);
-      const doors = serializeDoors(floor.doors);
-      const windows = serializeWindows(floor.windows);
-      const entities = serializeEntities(floor.entities);
+      const rooms = serializeRooms(floor.rooms, sf);
+      const doors = serializeDoors(floor.doors, sf);
+      const windows = serializeWindows(floor.windows, sf);
+      const entities = serializeEntities(floor.entities, sf);
 
       if (rooms) f.rooms = rooms;
       if (doors) f.doors = doors;
@@ -103,10 +110,10 @@ export function configToYaml(config) {
   }
 
   // ── Flat format (single floor, backward compatible) ──
-  const rooms = serializeRooms(config.rooms);
-  const doors = serializeDoors(config.doors);
-  const windows = serializeWindows(config.windows);
-  const entities = serializeEntities(config.entities);
+  const rooms = serializeRooms(config.rooms, sf);
+  const doors = serializeDoors(config.doors, sf);
+  const windows = serializeWindows(config.windows, sf);
+  const entities = serializeEntities(config.entities, sf);
 
   if (rooms) output.rooms = rooms;
   if (doors) output.doors = doors;

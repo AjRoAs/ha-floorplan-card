@@ -1,4 +1,5 @@
-import { DIMENSIONS, FLOOR_DEFAULTS, STRINGS } from "../constants";
+import { DIMENSIONS, FLOOR_DEFAULTS } from "../constants";
+import { t } from "../i18n/index.js";
 
 // WeakMap cache for memoizing room center calculations
 const roomCenterCache = new WeakMap();
@@ -18,7 +19,7 @@ export function resolveConfig(config) {
   if (config.floors && Array.isArray(config.floors) && config.floors.length > 0) {
     floors = config.floors.map((f, i) => ({
       id: f.id ?? i,
-      name: f.name ?? (i === 0 ? STRINGS.FLOOR_GROUND : STRINGS.getFloorName(i)),
+      name: f.name ?? (i === 0 ? t('common.floor.ground') : t('common.floor.name', { index: i })),
       elevation: f.elevation ?? i * FLOOR_DEFAULTS.FLOOR_HEIGHT,
       height: f.height ?? FLOOR_DEFAULTS.FLOOR_HEIGHT,
       rooms: resolveRooms(f.rooms),
@@ -30,7 +31,7 @@ export function resolveConfig(config) {
     floors = [
       {
         id: 0,
-        name: STRINGS.FLOOR_SINGLE,
+        name: t('common.floor.single'),
         elevation: 0,
         height: FLOOR_DEFAULTS.FLOOR_HEIGHT,
         rooms: resolveRooms(config.rooms),

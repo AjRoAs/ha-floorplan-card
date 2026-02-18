@@ -64,7 +64,17 @@ The card build (`dist/floorplan-card.js`) does **not** include Konva or js-yaml 
 ### Sidebar
 
 - **Properties tab**: Edit selected element's properties (name, color, dimensions, entity IDs, etc.)
-- **YAML tab**: Live YAML preview of the current configuration, with **Copy** and **Download** buttons
+- **YAML tab**: Live YAML preview with **Copy** and **Download**. Sync status indicator (green / yellow / red dot) on the tab.
+- **Preview tab**: Live card preview (2D/3D). Click on room, door, window or entity in preview to select it in the editor; selection in the editor is highlighted in the preview.
+
+### Import & scale
+
+- **Import YAML**: Toolbar or drag-and-drop. Choose **Replace all** or **Merge** (add imported rooms/entities to the current layout).
+- **Scale calibration** (Piso tab): Click **Calibrate**, then click two points on the canvas over a known length. Enter the real length in cm; the factor is applied to the scale bar and to exported YAML coordinates.
+
+### Multi-floor and background
+
+- **Multiple floors**: Each floor has its own background image. When you switch floors, the image is saved/loaded per floor. Duplicating a floor copies its background image.
 
 ### Persistence
 
@@ -125,19 +135,18 @@ The `EditorStore` (in `state/editor-store.js`) is an `EventTarget`-based reactiv
   config: {          // Serialized to YAML
     title: '',
     north_offset: 0,
-    rooms: [],       // { id, name, color, points: [[x,z]...] }
-    doors: [],       // { x, z, w, h, rot, swing, entities }
-    windows: [],     // { x, z, w, h, rot, y, entities }
-    entities: []     // { entity_id, room, type, x, z, height_offset }
+    scale_factor: 1, // 1 unit = scale_factor cm (set via calibration)
+    rooms: [], doors: [], windows: [], entities: [],
+    floors: []       // Multi-floor: each floor has rooms, doors, windows, entities, backgroundImage
   },
   ui: {              // Not serialized
     activeTool: 'select',
-    selection: null, // { type: 'room'|'door'|'window'|'entity', id|index }
+    selection: null,
     grid: { size: 10, snap: true, visible: true },
-    zoom: 1,
-    pan: { x: 0, y: 0 },
-    undoCount: 0,
-    redoCount: 0
+    zoom: 1, pan: { x: 0, y: 0 },
+    backgroundImage: { url, visible, opacity, x, y, scaleX, scaleY, rotation, locked },
+    calibrationMode: false,
+    calibrationPoints: []  // Two points for scale calibration
   }
 }
 ```
@@ -187,9 +196,10 @@ entities:
     height_offset: 0.8
 ```
 
-## V1 Scope Limitations
+## Current scope
 
-- No multi-floor support
-- No live HA preview
-- No background image overlay
-- No import UI (yaml-parser exists but no file picker in toolbar)
+- Multi-floor supported (selector, per-floor background image, YAML floors array).
+- Live preview tab with embedded card; click-to-select sync between preview and editor (2D).
+- Background image per floor; import, opacity, lock, resize; optional IndexedDB persistence.
+- Import YAML via toolbar or drag-and-drop (Replace or Merge).
+- Scale calibration: two-point line + real length (cm); factor applied to export and status bar.

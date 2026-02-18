@@ -1,5 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
+import { t } from '../../src/i18n/index.js';
 import './properties-panel.js';
 import './yaml-panel.js';
 import './preview-panel.js';
@@ -50,26 +51,44 @@ export class EditorSidebar extends LitElement {
       text-align: center;
       margin-top: 40px;
     }
+    .tab-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    .tab-dot.ok { background: #22c55e; }
+    .tab-dot.editing { background: #eab308; }
+    .tab-dot.warnings { background: #eab308; }
+    .tab-dot.error { background: #ef4444; }
   `;
   
   static properties = {
-    activeTab: { state: true }
+    activeTab: { state: true },
+    yamlSyncStatus: { state: true }
   };
   
   constructor() {
     super();
     this.activeTab = 'properties';
+    this.yamlSyncStatus = null;
+    this.addEventListener('yaml-sync-status', (e) => {
+      this.yamlSyncStatus = e.detail?.status ?? null;
+    });
   }
-  
+
   render() {
+    const yamlDot = this.yamlSyncStatus ? html`<span class="tab-dot ${this.yamlSyncStatus}"></span>` : '';
     return html`
       <div class="tabs">
         <div class="tab ${this.activeTab === 'properties' ? 'active' : ''}" 
-             @click="${() => this.activeTab = 'properties'}">Propiedades</div>
+             @click="${() => this.activeTab = 'properties'}">${t('editor.sidebar.properties')}</div>
         <div class="tab ${this.activeTab === 'yaml' ? 'active' : ''}" 
-             @click="${() => this.activeTab = 'yaml'}">YAML</div>
+             @click="${() => this.activeTab = 'yaml'}">${yamlDot}${t('editor.sidebar.yaml')}</div>
         <div class="tab ${this.activeTab === 'preview' ? 'active' : ''}" 
-             @click="${() => this.activeTab = 'preview'}">Preview</div>
+             @click="${() => this.activeTab = 'preview'}">${t('editor.sidebar.preview')}</div>
       </div>
       <div class="content">
         ${this.activeTab === 'properties' 

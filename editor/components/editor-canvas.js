@@ -55,6 +55,11 @@ export class EditorCanvas extends LitElement {
     this.stage.add(this.handlesLayer);
     this.roomLayer.setHandlesLayer(this.handlesLayer);
 
+    // Layer 4: Calibration line overlay (when calibrating scale)
+    this.calibrationLayer = new Konva.Layer();
+    this.calibrationLayer.listening(false);
+    this.stage.add(this.calibrationLayer);
+
     // Create tools (they add temp shapes to the content layer)
     this.roomTool = new RoomTool(this.stage, this.contentLayer);
     this.selectTool = new SelectTool(this.stage, this.contentLayer);
@@ -65,10 +70,11 @@ export class EditorCanvas extends LitElement {
     // Activate default tool
     this.selectTool.activate();
 
-    // Listen for tool changes
+    // Listen for tool changes and calibration overlay
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'ui') {
         this.switchTool(store.getState().ui.activeTool);
+        this._updateCalibrationLine();
       }
     });
 
@@ -201,12 +207,19 @@ export class EditorCanvas extends LitElement {
         const { yamlToConfig } = await import('../utils/yaml-parser.js');
         const result = yamlToConfig(text);
         if (result.config) {
-          const summary = `${result.config.rooms?.length || 0} rooms, ${result.config.doors?.length || 0} doors, ${result.config.windows?.length || 0} windows, ${result.config.entities?.length || 0} entities`;
-          const warnings = result.errors?.length ? `\n\nWarnings:\n${result.errors.join('\n')}` : '';
-          if (confirm(`Import "${file.name}"?\n\n${summary}${warnings}`)) {
-            store.setConfig(result.config);
-            store.setUI({ selection: null });
-          }
+          const c = result.config;
+          const summary = [
+            `${c.rooms?.length || 0} rooms`,
+            `${c.doors?.length || 0} doors`,
+            `${c.windows?.length || 0} windows`,
+            `${c.entities?.length || 0} entities`
+          ].join(', ');
+          const warnings = result.errors?.length
+            ? `\n\nWarnings (${result.errors.length}):\n• ${result.errors.join('\n• ')}`
+            : '';
+          store.setUI({
+            importPending: { file: file.name, result, summary, warnings }
+          });
         } else {
           alert('Could not parse YAML: ' + (result.errors?.[0] || 'Unknown error'));
         }
@@ -288,6 +301,28 @@ export class EditorCanvas extends LitElement {
     const windows = config.windows.map(w => ({ ...w, x: w.x + dx, z: w.z + dy }));
     store.setConfig({ rooms, doors, windows });
     this.fitContent();
+  }
+
+  _updateCalibrationLine() {
+    this.calibrationLayer?.destroyChildren();
+    const ui = store.getState().ui;
+    if (!ui.calibrationMode || !ui.calibrationPoints?.length) {
+      this.calibrationLayer?.batchDraw();
+      return;
+    }
+    const points = ui.calibrationPoints;
+    const flat = points.length === 2
+      ? [points[0].x, points[0].y, points[1].x, points[1].y]
+      : [points[0].x, points[0].y, points[0].x, points[0].y];
+    const line = new Konva.Line({
+      points: flat,
+      stroke: '#03a9f4',
+      strokeWidth: 3,
+      lineCap: 'round',
+      lineJoin: 'round'
+    });
+    this.calibrationLayer.add(line);
+    this.calibrationLayer.batchDraw();
   }
 
   switchTool(toolName) {

@@ -1,14 +1,28 @@
 // Simple reactive store using EventTarget
 import { history } from './history.js';
 import { FLOOR_DEFAULTS } from '../constants.js';
+import { t } from '../../src/i18n/index.js';
+
+const DEFAULT_BACKGROUND_IMAGE = {
+  url: null,
+  visible: true,
+  opacity: 0.3,
+  x: 0,
+  y: 0,
+  scaleX: 1,
+  scaleY: 1,
+  rotation: 0,
+  locked: true
+};
 
 function _emptyFloor(id, name) {
   return {
     id,
-    name: name || `Piso ${id}`,
+    name: name || t('common.floor.name', { index: id }),
     elevation: id * FLOOR_DEFAULTS.FLOOR_HEIGHT,
     height: FLOOR_DEFAULTS.FLOOR_HEIGHT,
-    rooms: [], doors: [], windows: [], entities: []
+    rooms: [], doors: [], windows: [], entities: [],
+    backgroundImage: { ...DEFAULT_BACKGROUND_IMAGE }
   };
 }
 
@@ -26,7 +40,8 @@ export class EditorStore extends EventTarget {
         rooms: [],
         doors: [],
         windows: [],
-        entities: []
+        entities: [],
+        scale_factor: 1      // 1 editor unit = scale_factor cm (set via calibration)
       },
       ui: {
         activeTool: 'select',
@@ -52,7 +67,10 @@ export class EditorStore extends EventTarget {
           scaleY: 1,
           rotation: 0,
           locked: true
-        }
+        },
+        importPending: null,  // { file, result, summary, warnings } when YAML import awaits Replace/Merge
+        calibrationMode: false,
+        calibrationPoints: []  // [{ x, y }, { x, y }] content coords when calibrating scale
       }
     };
   }
@@ -60,7 +78,7 @@ export class EditorStore extends EventTarget {
   getState() { return this.state; }
   
   setConfig(updates) {
-    const validKeys = ['title', 'north_offset', 'rooms', 'doors', 'windows', 'entities', 'levels', 'floors'];
+    const validKeys = ['title', 'north_offset', 'rooms', 'doors', 'windows', 'entities', 'levels', 'floors', 'scale_factor'];
     for (const key in updates) {
       if (!validKeys.includes(key)) {
         console.warn('[EditorStore] Unknown config key:', key);
@@ -70,10 +88,19 @@ export class EditorStore extends EventTarget {
     this.state.config = { ...this.state.config, ...updates };
 
     // When floors[] is replaced wholesale (e.g. YAML import), reset floor index
-    // and skip working-set sync (the parser already set the working set correctly).
+    // and ensure each floor has backgroundImage.
     if ('floors' in updates) {
-      if (this.state.ui.currentFloorIndex >= (updates.floors?.length || 0)) {
+      const floors = this.state.config.floors || [];
+      floors.forEach(f => {
+        if (!f.backgroundImage) f.backgroundImage = { ...DEFAULT_BACKGROUND_IMAGE };
+      });
+      if (this.state.ui.currentFloorIndex >= floors.length) {
         this.state.ui.currentFloorIndex = 0;
+      }
+      if (floors.length > 0) {
+        const idx = this.state.ui.currentFloorIndex;
+        const f = floors[idx];
+        if (f?.backgroundImage) this.state.ui.backgroundImage = { ...DEFAULT_BACKGROUND_IMAGE, ...f.backgroundImage };
       }
     } else if (this.state.config.floors.length > 0) {
       // Keep floors[] in sync when working-set data changes
@@ -84,6 +111,40 @@ export class EditorStore extends EventTarget {
     }
 
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
+  }
+
+  /**
+   * Merge imported config into the current working set (add rooms/entities/etc.
+   * without replacing). Rooms are merged by id (only new ids added). Doors,
+   * windows and entities are appended.
+   * @param {Object} imported - Parsed config from YAML (may have rooms/doors/windows/entities or floors[].*)
+   */
+  mergeConfig(imported) {
+    const cur = this.state.config;
+    const impRooms = imported.rooms ?? imported.floors?.[0]?.rooms ?? [];
+    const impDoors = imported.doors ?? imported.floors?.[0]?.doors ?? [];
+    const impWindows = imported.windows ?? imported.floors?.[0]?.windows ?? [];
+    const impEntities = imported.entities ?? imported.floors?.[0]?.entities ?? [];
+
+    const existingRoomIds = new Set((cur.rooms || []).map(r => r.id));
+    const newRooms = (cur.rooms || []).slice();
+    for (const r of impRooms) {
+      if (!existingRoomIds.has(r.id)) {
+        newRooms.push(r);
+        existingRoomIds.add(r.id);
+      }
+    }
+
+    const newDoors = [...(cur.doors || []), ...impDoors];
+    const newWindows = [...(cur.windows || []), ...impWindows];
+    const newEntities = [...(cur.entities || []), ...impEntities];
+
+    this.setConfig({
+      rooms: newRooms,
+      doors: newDoors,
+      windows: newWindows,
+      entities: newEntities
+    });
   }
   
   setUI(updates) {
@@ -98,6 +159,13 @@ export class EditorStore extends EventTarget {
 
   setBackgroundImage(updates) {
     this.state.ui.backgroundImage = { ...this.state.ui.backgroundImage, ...updates };
+    // Persist to current floor when in multi-floor mode
+    const { config } = this.state;
+    if (config.floors?.length > 0) {
+      const idx = this.state.ui.currentFloorIndex;
+      const floor = config.floors[idx];
+      if (floor) floor.backgroundImage = { ...this.state.ui.backgroundImage };
+    }
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'ui' } }));
   }
   
@@ -142,7 +210,7 @@ export class EditorStore extends EventTarget {
   }
 
   /**
-   * Switch active floor. Saves current floor, loads new one, clears selection.
+   * Switch active floor. Saves current floor (including background image), loads new one, clears selection.
    */
   setCurrentFloor(index) {
     const { config } = this.state;
@@ -150,8 +218,17 @@ export class EditorStore extends EventTarget {
     if (index === this.state.ui.currentFloorIndex) return;
 
     this._syncWorkingSetToFloor();
+    // Persist current floor's background image
+    const currentIdx = this.state.ui.currentFloorIndex;
+    const floor = config.floors[currentIdx];
+    if (floor) floor.backgroundImage = { ...this.state.ui.backgroundImage };
     this._loadFloorToWorkingSet(index);
     this.state.ui.currentFloorIndex = index;
+    // Load new floor's background image into ui
+    const newFloor = config.floors[index];
+    if (newFloor?.backgroundImage) {
+      this.state.ui.backgroundImage = { ...DEFAULT_BACKGROUND_IMAGE, ...newFloor.backgroundImage };
+    }
     this.setUI({ currentFloorIndex: index, selection: null, subSelection: null, multiSubSelection: [] });
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
@@ -165,10 +242,11 @@ export class EditorStore extends EventTarget {
       this._syncWorkingSetToFloor();
       return;
     }
-    const floor0 = _emptyFloor(0, 'Planta Baja');
+    const floor0 = _emptyFloor(0, t('common.floor.ground'));
     for (const key of FLOOR_DATA_KEYS) {
       floor0[key] = config[key] ?? [];
     }
+    floor0.backgroundImage = { ...DEFAULT_BACKGROUND_IMAGE, ...this.state.ui.backgroundImage };
     config.floors = [floor0];
     config.levels = 1;
     this.state.ui.currentFloorIndex = 0;
@@ -182,7 +260,7 @@ export class EditorStore extends EventTarget {
     this._ensureMultiFloor();
     const { config } = this.state;
     const newId = config.floors.length;
-    const newFloor = _emptyFloor(newId, `Piso ${newId}`);
+    const newFloor = _emptyFloor(newId, t('common.floor.name', { index: newId }));
     config.floors.push(newFloor);
     config.levels = config.floors.length;
     this._loadFloorToWorkingSet(newId);
@@ -217,6 +295,8 @@ export class EditorStore extends EventTarget {
     // If only one floor left, collapse back to single-floor mode
     if (config.floors.length === 1) {
       this._loadFloorToWorkingSet(0);
+      const last = config.floors[0];
+      if (last?.backgroundImage) this.state.ui.backgroundImage = { ...DEFAULT_BACKGROUND_IMAGE, ...last.backgroundImage };
       config.floors = [];
       config.levels = 1;
       this.state.ui.currentFloorIndex = 0;
@@ -239,11 +319,12 @@ export class EditorStore extends EventTarget {
     const source = config.floors[index];
     const newId = config.floors.length;
     const dup = {
-      ..._emptyFloor(newId, `${source.name} (copia)`),
+      ..._emptyFloor(newId, t('common.floor.copy', { name: source.name })),
       rooms: JSON.parse(JSON.stringify(source.rooms)),
       doors: JSON.parse(JSON.stringify(source.doors)),
       windows: JSON.parse(JSON.stringify(source.windows)),
       entities: JSON.parse(JSON.stringify(source.entities)),
+      backgroundImage: { ...DEFAULT_BACKGROUND_IMAGE, ...source.backgroundImage }
     };
 
     // Re-generate room IDs to avoid duplicates

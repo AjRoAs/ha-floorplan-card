@@ -22,6 +22,7 @@ export class FloorplanView2D extends LitElement {
     deviceFilters: { type: Object },
     heatmapSensorType: { type: String },
     selectedRoomId: { type: String },
+    editorSelection: { type: Object },
     _panX: { state: true },
     _panY: { state: true },
     _zoom: { state: true },
@@ -47,6 +48,7 @@ export class FloorplanView2D extends LitElement {
     .room:hover {
         filter: brightness(0.95);
     }
+    .editor-selected { stroke: #03a9f4; stroke-width: 3; stroke-dasharray: 6,4; }
     text {
       pointer-events: none;
       user-select: none;
@@ -311,7 +313,9 @@ export class FloorplanView2D extends LitElement {
          }
        }
 
-      const isDimmed = this.selectedRoomId && this.selectedRoomId !== room.id;
+      const effectiveSelectedRoomId = this.editorSelection?.type === 'room' ? this.editorSelection.id : this.selectedRoomId;
+      const isDimmed = effectiveSelectedRoomId && effectiveSelectedRoomId !== room.id;
+      const isEditorSelectedRoom = this.editorSelection?.type === 'room' && this.editorSelection?.id === room.id;
       const roomOpacity = isDimmed ? DIMENSIONS.ENTITIES_3D.ROOM_DIM_OPACITY_2D : 1;
       return svg`
               <!-- Room fill area -->
@@ -325,11 +329,11 @@ export class FloorplanView2D extends LitElement {
               />
               <!-- Room walls -->
               <path 
-                class="room-walls"
+                class="room-walls ${isEditorSelectedRoom ? 'editor-selected' : ''}"
                 d="${wallPathData}"
                 fill="none"
-                stroke="${COLORS.WALL_2D}"
-                stroke-width="${DIMENSIONS.LINE_WIDTH_2D}"
+                stroke="${isEditorSelectedRoom ? '#03a9f4' : COLORS.WALL_2D}"
+                stroke-width="${isEditorSelectedRoom ? 3 : DIMENSIONS.LINE_WIDTH_2D}"
                 opacity="${roomOpacity}"
                 @click="${() => this._handleRoomClick(room)}"
               />
@@ -352,13 +356,16 @@ export class FloorplanView2D extends LitElement {
         
         <!-- Windows -->
         <g>
-            ${this.config.windows ? this.config.windows.map(win => {
+            ${this.config.windows ? this.config.windows.map((win, wi) => {
       // Resolve window configuration (width/height from percentage or explicit values)
       const resolvedWin = resolveWindowConfig(win, DIMENSIONS.DEFAULT_WALL_LENGTH, DIMENSIONS.WALL_HEIGHT);
       const w = resolvedWin.w;
       const h = DIMENSIONS.WALL_THICKNESS; // Wall thickness in 2D (thickness of wall line)
+      const isEditorSelectedWindow = this.editorSelection?.type === 'window' && this.editorSelection?.index === wi;
       return svg`
-                  <g transform="translate(${win.x}, ${win.z}) rotate(${win.rot || 0})">
+                  <g transform="translate(${win.x}, ${win.z}) rotate(${win.rot || 0})"
+                     @click="${(e) => { e.stopPropagation(); this._dispatchFloorplanSelect({ type: 'window', index: wi }); }}">
+                    ${isEditorSelectedWindow ? svg`<rect x="${-w / 2 - 4}" y="${-h / 2 - 4}" width="${w + 8}" height="${h + 8}" fill="none" stroke="#03a9f4" stroke-width="3"/>` : ''}
                     <!-- White sill -->
                     <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_SILL}" />
                     <rect x="${-w / 2}" y="${-h / 2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
@@ -371,15 +378,18 @@ export class FloorplanView2D extends LitElement {
 
         <!-- Doors -->
         <g>
-            ${this.config.doors ? this.config.doors.map(door => {
+            ${this.config.doors ? this.config.doors.map((door, di) => {
       const w = door.w || DIMENSIONS.DOOR_WIDTH;
       const h = DIMENSIONS.WALL_THICKNESS;
       const swingOut = door.swing === 'out';
 
       const isOpen = isDoorOpen(door, this.entities);
+      const isEditorSelectedDoor = this.editorSelection?.type === 'door' && this.editorSelection?.index === di;
 
       return svg`
-                  <g transform="translate(${door.x}, ${door.z}) rotate(${door.rot || 0})">
+                  <g transform="translate(${door.x}, ${door.z}) rotate(${door.rot || 0})"
+                     @click="${(e) => { e.stopPropagation(); this._dispatchFloorplanSelect({ type: 'door', index: di }); }}">
+                     ${isEditorSelectedDoor ? svg`<rect x="${-w / 2 - 6}" y="${-Math.max(w, h) / 2 - 6}" width="${w + 12}" height="${Math.max(w, h) + 12}" fill="none" stroke="#03a9f4" stroke-width="3"/>` : ''}
                      <!-- Clear floor -->
                      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill-opacity="0" />
 
@@ -453,8 +463,10 @@ export class FloorplanView2D extends LitElement {
       const baseCz = (z1 + z2) / 2;
 
       const glowRadius = DIMENSIONS.LIGHT_GLOW_RADIUS ?? 80;
+      const isEditorSelectedEntity = this.editorSelection?.type === 'entity' && this.editorSelection?.id === resolvedEnt.entity_id;
 
        return svg`
+                  <g cursor="pointer" @click="${(e) => { e.stopPropagation(); this._dispatchFloorplanSelect({ type: 'entity', id: resolvedEnt.entity_id }); }}">
                    ${showLightGlow ? svg`
                      <defs>
                        <radialGradient id="light-glow-${this._uid}-${resolvedEnt.entity_id.replace(/\./g, '-')}" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
@@ -475,11 +487,12 @@ export class FloorplanView2D extends LitElement {
                      </defs>
                      <path d="${fovPath}" fill="url(#fov-gradient-${this._uid}-${resolvedEnt.entity_id.replace(/\./g, '-')})" stroke="none"/>
                    ` : ''}
-                  <circle cx="${cx}" cy="${cz}" r="15" fill="${COLORS.ICON_BG}" stroke="${COLORS.WALL_2D}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D / 4}"/>
+                  <circle cx="${cx}" cy="${cz}" r="15" fill="${COLORS.ICON_BG}" stroke="${isEditorSelectedEntity ? '#03a9f4' : COLORS.WALL_2D}" stroke-width="${isEditorSelectedEntity ? 3 : DIMENSIONS.LINE_WIDTH_2D / 4}"/>
                   <g transform="translate(${cx - offset}, ${cz - offset}) scale(${scale})">
                       <g fill="${iconColor}" stroke="${iconColor}">
                         ${getIcon(resolvedEnt.entity_id, isActive)}
                       </g>
+                  </g>
                   </g>
                `;
     })}
@@ -489,6 +502,10 @@ export class FloorplanView2D extends LitElement {
     `;
   }
 
+  _dispatchFloorplanSelect(detail) {
+    this.dispatchEvent(new CustomEvent('floorplan-select', { detail, bubbles: true, composed: true }));
+  }
+
   _handleRoomClick(room) {
     if (this._didPan) return;
     this.dispatchEvent(new CustomEvent('room-select', {
@@ -496,6 +513,7 @@ export class FloorplanView2D extends LitElement {
       bubbles: true,
       composed: true
     }));
+    this._dispatchFloorplanSelect({ type: 'room', id: room.id });
   }
 
   _handleDoubleClick() {
