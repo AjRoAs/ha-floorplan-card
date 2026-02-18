@@ -106,6 +106,7 @@ export const es = {
   'editor.group.settings': 'Ajustes',
   'editor.group.place': 'Colocar',
   'editor.group.types': 'Tipos',
+  'editor.group.selectionLayer': 'Capa de Seleccion',
 
   // ── Editor: Floor selector ───────────────────────────────────────────────
   'editor.floor.label': 'Piso',
@@ -156,6 +157,27 @@ export const es = {
   'editor.stats.full': '{rooms} hab. · {doors} puertas · {windows} ventanas · {entities} entidades',
   'editor.stats.rooms': '{rooms} hab. · {doors} puertas · {windows} ventanas',
   'editor.stats.entities': '{entities} entidades en {rooms} habitaciones',
+
+  // ── Editor: Selection layers ────────────────────────────────────────────
+  'editor.selection.structure': 'Muros/Vertices',
+  'editor.selection.structureTip': 'Seleccionar rooms (o vertices en modo edicion)',
+  'editor.selection.openings': 'Puertas/Ventanas',
+  'editor.selection.openingsTip': 'Seleccionar puertas y ventanas',
+  'editor.selection.entities': 'Entidades',
+  'editor.selection.entitiesTip': 'Seleccionar entidades',
+  'editor.selection.aesthetics': 'Esteticos',
+  'editor.selection.aestheticsTip': 'Reservado para elementos esteticos (stub)',
+
+  // ── Editor: Layers panel ────────────────────────────────────────────────
+  'editor.layers.title': 'Capas',
+  'editor.layers.select': 'Seleccionar',
+  'editor.layers.selectTip': 'Capa activa de seleccion',
+  'editor.layers.visibleTip': 'Alternar visibilidad',
+  'editor.layers.lockTip': 'Alternar bloqueo',
+
+  // ── Editor: Multi-select actions ───────────────────────────────────────
+  'editor.multi.duplicateTip': 'Duplicar seleccion (Ctrl+D)',
+  'editor.multi.deleteTip': 'Eliminar seleccion (Del)',
 
   // ── Editor: Import dialog ────────────────────────────────────────────────
   'editor.import.confirm': '¿Importar "{filename}"?\n\n{summary}',
@@ -241,6 +263,13 @@ export const es = {
   'editor.sidebar.properties': 'Propiedades',
   'editor.sidebar.yaml': 'YAML',
   'editor.sidebar.preview': 'Preview',
+  'editor.sidebar.elements': 'Elementos',
+  'editor.sidebar.layersElements': 'Capas y Elementos',
+  'editor.sidebar.rooms': 'Habitaciones',
+  'editor.sidebar.doors': 'Puertas',
+  'editor.sidebar.windows': 'Ventanas',
+  'editor.sidebar.entities': 'Entidades',
+  'editor.sidebar.noElements': 'Sin elementos',
 
   // ── Editor: Preview panel ────────────────────────────────────────────────
   'editor.preview.refresh': 'Actualizar',

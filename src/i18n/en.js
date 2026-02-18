@@ -106,6 +106,7 @@ export const en = {
   'editor.group.settings': 'Settings',
   'editor.group.place': 'Place',
   'editor.group.types': 'Types',
+  'editor.group.selectionLayer': 'Selection Layer',
 
   // ── Editor: Floor selector ───────────────────────────────────────────────
   'editor.floor.label': 'Floor',
@@ -156,6 +157,27 @@ export const en = {
   'editor.stats.full': '{rooms} rooms · {doors} doors · {windows} windows · {entities} entities',
   'editor.stats.rooms': '{rooms} rooms · {doors} doors · {windows} windows',
   'editor.stats.entities': '{entities} entities in {rooms} rooms',
+
+  // ── Editor: Selection layers ────────────────────────────────────────────
+  'editor.selection.structure': 'Walls/Vertices',
+  'editor.selection.structureTip': 'Select rooms (or vertices in edit mode)',
+  'editor.selection.openings': 'Doors/Windows',
+  'editor.selection.openingsTip': 'Select doors and windows',
+  'editor.selection.entities': 'Entities',
+  'editor.selection.entitiesTip': 'Select entities',
+  'editor.selection.aesthetics': 'Aesthetics',
+  'editor.selection.aestheticsTip': 'Reserved for aesthetic elements (stub)',
+
+  // ── Editor: Layers panel ────────────────────────────────────────────────
+  'editor.layers.title': 'Layers',
+  'editor.layers.select': 'Select',
+  'editor.layers.selectTip': 'Active selection layer',
+  'editor.layers.visibleTip': 'Toggle visibility',
+  'editor.layers.lockTip': 'Toggle lock',
+
+  // ── Editor: Multi-select actions ───────────────────────────────────────
+  'editor.multi.duplicateTip': 'Duplicate selection (Ctrl+D)',
+  'editor.multi.deleteTip': 'Delete selection (Del)',
 
   // ── Editor: Import dialog ────────────────────────────────────────────────
   'editor.import.confirm': 'Import "{filename}"?\n\n{summary}',
@@ -241,6 +263,13 @@ export const en = {
   'editor.sidebar.properties': 'Properties',
   'editor.sidebar.yaml': 'YAML',
   'editor.sidebar.preview': 'Preview',
+  'editor.sidebar.elements': 'Elements',
+  'editor.sidebar.layersElements': 'Layers & Elements',
+  'editor.sidebar.rooms': 'Rooms',
+  'editor.sidebar.doors': 'Doors',
+  'editor.sidebar.windows': 'Windows',
+  'editor.sidebar.entities': 'Entities',
+  'editor.sidebar.noElements': 'No elements',
 
   // ── Editor: Preview panel ────────────────────────────────────────────────
   'editor.preview.refresh': 'Refresh',

@@ -34,6 +34,7 @@ export class PropertiesPanel extends LitElement {
     .wall-info-label { color: #666; }
     .sub-panel { background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 12px; margin-bottom: 16px; }
     .sub-title { font-size: 11px; text-transform: uppercase; color: #60a5fa; margin-bottom: 8px; font-weight: 600; }
+
   `;
 
   static properties = {
@@ -77,13 +78,13 @@ export class PropertiesPanel extends LitElement {
   }
 
   render() {
-    if (!this.selection) return this.renderGlobalConfig();
+    if (!this.selection) return html`${this.renderGlobalConfig()}`;
     switch (this.selection.type) {
-      case 'room': return this.renderRoomProperties();
-      case 'door': return this.renderDoorProperties();
-      case 'window': return this.renderWindowProperties();
-      case 'entity': return this.renderEntityProperties();
-      default: return this.renderGlobalConfig();
+      case 'room': return html`${this.renderRoomProperties()}`;
+      case 'door': return html`${this.renderDoorProperties()}`;
+      case 'window': return html`${this.renderWindowProperties()}`;
+      case 'entity': return html`${this.renderEntityProperties()}`;
+      default: return html`${this.renderGlobalConfig()}`;
     }
   }
 

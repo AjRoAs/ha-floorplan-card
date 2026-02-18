@@ -18,10 +18,19 @@ export class DoorLayer {
 
   render() {
     const { doors } = store.getState().config;
-    const { selection } = store.getState().ui;
+    const { selection, multiSelection, layerVisibility } = store.getState().ui;
+
+    const isVisible = layerVisibility?.openings !== false;
+    this.group.visible(isVisible);
+    if (!isVisible) {
+      this._lastHash = null; // force re-render when made visible again
+      this._layer.batchDraw();
+      return;
+    }
 
     // Dirty flag: only re-render if doors data or selection changed
-    const currentHash = `${doors.map((d, i) => `${i}-${d.x}-${d.z}-${d.w}-${d.rot}-${d.swing}`).join('|')}|${selection?.type}-${selection?.index}`;
+    const multiHash = multiSelection?.length ? JSON.stringify(multiSelection) : '';
+    const currentHash = `${doors.map((d, i) => `${i}-${d.x}-${d.z}-${d.w}-${d.rot}-${d.swing}`).join('|')}|${selection?.type}-${selection?.index}|${multiHash}`;
     if (this._lastHash === currentHash) return;
     this._lastHash = currentHash;
 
@@ -29,6 +38,7 @@ export class DoorLayer {
 
     doors.forEach((door, index) => {
       const isSelected = selection?.type === 'door' && selection?.index === index;
+      const isMulti = (multiSelection || []).some(s => s.type === 'door' && s.index === index);
       const w = door.w || 90;
       const h = WALL_THICKNESS_2D;
       const rot = door.rot ?? 0;
@@ -41,8 +51,8 @@ export class DoorLayer {
         width: w,
         height: h,
         fill: '#8B4513',
-        stroke: isSelected ? '#3b82f6' : '#654321',
-        strokeWidth: isSelected ? 3 : 1,
+        stroke: isSelected ? '#3b82f6' : (isMulti ? '#f59e0b' : '#654321'),
+        strokeWidth: isSelected ? 3 : (isMulti ? 2.5 : 1),
         rotation: rot
       });
 

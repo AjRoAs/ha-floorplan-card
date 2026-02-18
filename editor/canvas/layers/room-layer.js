@@ -1,6 +1,6 @@
 import Konva from 'konva';
 import { store } from '../../state/editor-store.js';
-import { smartSnap } from '../../utils/snap.js';
+import { smartSnap, smartSnapToWalls, findNearbySharedVertices } from '../../utils/snap.js';
 
 export class RoomLayer {
   constructor(parentLayer) {
@@ -29,11 +29,22 @@ export class RoomLayer {
 
   render() {
     const { rooms } = store.getState().config;
-    const { selection, editPoints, multiSubSelection } = store.getState().ui;
+    const { selection, editPoints, multiSubSelection, multiSelection, layerVisibility } = store.getState().ui;
+
+    const isVisible = layerVisibility?.structure !== false;
+    this.group.visible(isVisible);
+    if (this.handlesLayer) this.handlesLayer.visible(isVisible);
+    if (!isVisible) {
+      this._lastRoomsHash = null; // force re-render when made visible again
+      this._layer.batchDraw();
+      if (this.handlesLayer) this.handlesLayer.batchDraw();
+      return;
+    }
 
     // Dirty flag: include multiSubSelection in hash
     const multiHash = multiSubSelection?.length ? JSON.stringify(multiSubSelection) : '';
-    const currentHash = `${rooms.map(r => `${r.id}-${JSON.stringify(r.points)}-${r.color}-${r.name}-${JSON.stringify(r.open_walls)}`).join('|')}|${selection?.type}-${selection?.id}|${editPoints}|${multiHash}`;
+    const multiSelHash = multiSelection?.length ? JSON.stringify(multiSelection) : '';
+    const currentHash = `${rooms.map(r => `${r.id}-${JSON.stringify(r.points)}-${r.color}-${r.name}-${JSON.stringify(r.open_walls)}`).join('|')}|${selection?.type}-${selection?.id}|${editPoints}|${multiHash}|${multiSelHash}`;
     if (this._lastRoomsHash === currentHash) return;
     this._lastRoomsHash = currentHash;
 
@@ -42,6 +53,7 @@ export class RoomLayer {
 
     rooms.forEach(room => {
       const isSelected = selection?.type === 'room' && selection?.id === room.id;
+      const isMulti = (multiSelection || []).some(s => s.type === 'room' && s.id === room.id);
 
       // Fill polygon (no stroke — walls drawn individually below)
       const poly = new Konva.Line({
@@ -64,8 +76,8 @@ export class RoomLayer {
         const isOpen = openWalls.includes(wi);
         const wallLine = new Konva.Line({
           points: [wa[0], wa[1], wb[0], wb[1]],
-          stroke: isSelected ? '#3b82f6' : '#4b5563',
-          strokeWidth: isSelected ? 6 : 4,
+          stroke: isSelected ? '#3b82f6' : (isMulti ? '#f59e0b' : '#4b5563'),
+          strokeWidth: isSelected ? 6 : (isMulti ? 5 : 4),
           dash: isOpen ? [8, 8] : [],
           opacity: isOpen ? 0.5 : 1,
           hitStrokeWidth: 12,
@@ -160,11 +172,30 @@ export class RoomLayer {
       handle.on('dragmove', () => {
         const sibs = this._siblings(room, i);
         const s = smartSnap(handle.x(), handle.y(), sibs);
-        handle.x(s.x); handle.y(s.y);
+        
+        // Also try wall snapping to other rooms (rotated walls)
+        const allRooms = store.getState().config.rooms;
+        const wallSnap = smartSnapToWalls(handle.x(), handle.y(), allRooms, room.id, 12);
+        
+        // Prefer wall snap if found, otherwise smart snap
+        let finalSnap = s;
+        if (wallSnap.snappedWall && wallSnap.guides.length > 0) {
+          finalSnap = { x: wallSnap.x, y: wallSnap.y, guides: wallSnap.guides };
+        }
+        
+        // Check for nearby shared vertices
+        const nearby = findNearbySharedVertices(finalSnap.x, finalSnap.y, allRooms, room.id, 8);
+        if (nearby.length > 0) {
+          finalSnap = { x: nearby[0].point[0], y: nearby[0].point[1], guides: finalSnap.guides };
+        }
+        
+        handle.x(finalSnap.x); 
+        handle.y(finalSnap.y);
         const flat = poly.points().slice();
-        flat[i * 2] = s.x; flat[i * 2 + 1] = s.y;
+        flat[i * 2] = finalSnap.x; 
+        flat[i * 2 + 1] = finalSnap.y;
         poly.points(flat);
-        this._drawGuides(s.guides);
+        this._drawGuides(finalSnap.guides);
         this._layer.batchDraw();
         if (this.handlesLayer) this.handlesLayer.batchDraw();
       });
@@ -174,8 +205,24 @@ export class RoomLayer {
         this._clearGuides();
         const sibs = this._siblings(room, i);
         const s = smartSnap(handle.x(), handle.y(), sibs);
+        
+        // Also try wall snapping 
+        const allRooms = store.getState().config.rooms;
+        const wallSnap = smartSnapToWalls(handle.x(), handle.y(), allRooms, room.id, 12);
+        
+        let finalSnap = s;
+        if (wallSnap.snappedWall && wallSnap.guides.length > 0) {
+          finalSnap = { x: wallSnap.x, y: wallSnap.y };
+        }
+        
+        // Check for nearby shared vertices
+        const nearby = findNearbySharedVertices(finalSnap.x, finalSnap.y, allRooms, room.id, 8);
+        if (nearby.length > 0) {
+          finalSnap = { x: nearby[0].point[0], y: nearby[0].point[1] };
+        }
+        
         const newPoints = room.points.map((pt, idx) =>
-          idx === i ? [Math.round(s.x), Math.round(s.y)] : pt
+          idx === i ? [Math.round(finalSnap.x), Math.round(finalSnap.y)] : pt
         );
         const config = store.getState().config;
         store.setConfig({
@@ -247,7 +294,17 @@ export class RoomLayer {
         const dy = handle.y() - my;
         const proj = dx * nx + dy * ny;
         const testA = smartSnap(a[0] + proj * nx, a[1] + proj * ny, []);
-        const snappedProj = (testA.x - a[0]) * nx + (testA.y - a[1]) * ny;
+        
+        // Also try wall snapping for extended walls
+        const allRooms = store.getState().config.rooms;
+        const wallSnap = smartSnapToWalls(a[0] + proj * nx, a[1] + proj * ny, allRooms, room.id, 12);
+        
+        let finalPoint = testA;
+        if (wallSnap.snappedWall && wallSnap.guides.length > 0) {
+          finalPoint = { x: wallSnap.x, y: wallSnap.y };
+        }
+        
+        const snappedProj = (finalPoint.x - a[0]) * nx + (finalPoint.y - a[1]) * ny;
         handle.x(mx + snappedProj * nx);
         handle.y(my + snappedProj * ny);
         const flat = poly.points().slice();
@@ -268,11 +325,22 @@ export class RoomLayer {
         const config = store.getState().config;
         const currentRoom = config.rooms.find(r => r.id === room.id);
         if (!currentRoom) return;
+        
+        // Try wall snapping when finishing drag
+        const allRooms = config.rooms;
+        const testPointA = a[0] + proj * nx;
+        const testPointB = a[1] + proj * ny;
+        const wallSnap = smartSnapToWalls(testPointA, testPointB, allRooms, room.id, 12);
+        
+        let finalA = [testPointA, testPointB];
+        if (wallSnap.snappedWall && wallSnap.guides.length > 0) {
+          const finalProj = (wallSnap.x - a[0]) * nx + (wallSnap.y - a[1]) * ny;
+          finalA = [a[0] + finalProj * nx, a[1] + finalProj * ny];
+        }
+        
         const newPoints = currentRoom.points.map((p, idx) => {
-          if (idx === iA || idx === iB) {
-            const s = smartSnap(p[0] + proj * nx, p[1] + proj * ny, []);
-            return [Math.round(s.x), Math.round(s.y)];
-          }
+          if (idx === iA) return [Math.round(finalA[0]), Math.round(finalA[1])];
+          if (idx === iB) return [Math.round(finalA[0] + (b[0] - a[0])), Math.round(finalA[1] + (b[1] - a[1]))];
           return p;
         });
         store.setConfig({

@@ -45,6 +45,20 @@ export class EditorToolbar extends LitElement {
     .quick-btn:disabled:hover { background: none; color: #999; }
     .top-spacer { flex: 1; }
 
+    /* ── Right-side tab dot (yaml sync status) ── */
+    .tab-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+    .tab-dot.ok { background: #22c55e; }
+    .tab-dot.editing { background: #eab308; }
+    .tab-dot.warnings { background: #eab308; }
+    .tab-dot.error { background: #ef4444; }
+
     /* ── Tab strip ── */
     .tab-strip {
       display: flex;
@@ -286,7 +300,11 @@ export class EditorToolbar extends LitElement {
 
   static properties = {
     activeTab: { state: true },
+    sidebarTab: { state: true },
+    yamlSyncStatus: { state: true },
     activeTool: { state: true },
+    selection: { state: true },
+    multiSelection: { state: true },
     undoCount: { state: true },
     redoCount: { state: true },
     gridVisible: { state: true },
@@ -313,6 +331,8 @@ export class EditorToolbar extends LitElement {
   constructor() {
     super();
     this.activeTab = 'piso';
+    this.sidebarTab = 'properties';
+    this.yamlSyncStatus = null;
     const ui = store.getState().ui;
     this._syncUI(ui);
     this._syncConfig(store.getState().config);
@@ -320,10 +340,19 @@ export class EditorToolbar extends LitElement {
       if (e.detail.type === 'ui') this._syncUI(store.getState().ui);
       if (e.detail.type === 'config') this._syncConfig(store.getState().config);
     });
+    // Track YAML sync status for the tab dot
+    this._onYamlSyncStatus = (e) => { this.yamlSyncStatus = e.detail?.status ?? null; };
+    document.addEventListener('yaml-sync-status', this._onYamlSyncStatus);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    document.removeEventListener('yaml-sync-status', this._onYamlSyncStatus);
   }
 
   _syncUI(ui) {
     this.activeTool = ui.activeTool;
+    this.sidebarTab = ui.sidebarTab || 'properties';
     this.undoCount = ui.undoCount || 0;
     this.redoCount = ui.redoCount || 0;
     this.gridVisible = ui.grid?.visible ?? true;
@@ -331,6 +360,8 @@ export class EditorToolbar extends LitElement {
     this.angleSnap = ui.angleSnap ?? 15;
     this.gridSize = ui.grid?.size ?? 10;
     this.editPoints = ui.editPoints ?? false;
+    this.selection = ui.selection ?? null;
+    this.multiSelection = ui.multiSelection || [];
     this.currentFloorIndex = ui.currentFloorIndex ?? 0;
     const bg = ui.backgroundImage || {};
     this.bgHasImage = !!bg.url;
@@ -363,6 +394,7 @@ export class EditorToolbar extends LitElement {
 
   render() {
     const pending = this.importPending;
+    const hasSelection = !!this.selection || (this.multiSelection?.length ?? 0) > 0;
     return html`
       ${pending ? html`
       <div class="import-overlay" @click="${this._cancelImport}">
@@ -396,6 +428,8 @@ export class EditorToolbar extends LitElement {
         <span class="app-title">${t('editor.title')}</span>
         <button class="quick-btn" ?disabled="${!this.undoCount}" @click="${() => store.undo()}" title="${t('editor.toolbar.undoTip')}">↩</button>
         <button class="quick-btn" ?disabled="${!this.redoCount}" @click="${() => store.redo()}" title="${t('editor.toolbar.redoTip')}">↪</button>
+        <button class="quick-btn" ?disabled="${!hasSelection}" @click="${this._duplicateSelection}" title="${t('editor.multi.duplicateTip')}">⧉</button>
+        <button class="quick-btn" ?disabled="${!hasSelection}" @click="${this._deleteSelection}" title="${t('editor.multi.deleteTip')}">🗑</button>
         <div class="top-spacer"></div>
         <button class="quick-btn" @click="${this._importYaml}" title="${t('editor.toolbar.importTip')}">${t('editor.toolbar.import')}</button>
         <button class="quick-btn" @click="${this._exportYaml}" title="${t('editor.toolbar.exportTip')}">${t('editor.toolbar.export')}</button>
@@ -405,11 +439,21 @@ export class EditorToolbar extends LitElement {
       <!-- Tab strip -->
       <div class="tab-strip">
         ${['piso', 'habitacion', 'entidades'].map(tab => html`
-          <div class="tab ${this.activeTab === tab ? 'active' : ''}"
-               @click="${() => this.activeTab = tab}">
+          <div class="tab ${this.activeTab === tab && this.sidebarTab === 'properties' ? 'active' : ''}"
+               @click="${() => { this.activeTab = tab; store.setUI({ sidebarTab: 'properties' }); }}">
             ${{ piso: t('editor.tab.floor'), habitacion: t('editor.tab.room'), entidades: t('editor.tab.entities') }[tab]}
           </div>
         `)}
+        <div style="flex:1"></div>
+        <div class="tab ${this.sidebarTab === 'yaml' ? 'active' : ''}"
+             @click="${() => store.setUI({ sidebarTab: this.sidebarTab === 'yaml' ? 'properties' : 'yaml' })}">
+          ${this.yamlSyncStatus ? html`<span class="tab-dot ${this.yamlSyncStatus}"></span>` : ''}
+          ${t('editor.sidebar.yaml')}
+        </div>
+        <div class="tab ${this.sidebarTab === 'preview' ? 'active' : ''}"
+             @click="${() => store.setUI({ sidebarTab: this.sidebarTab === 'preview' ? 'properties' : 'preview' })}">
+          ${t('editor.sidebar.preview')}
+        </div>
       </div>
 
       <!-- Ribbon content per tab -->
@@ -741,6 +785,24 @@ export class EditorToolbar extends LitElement {
 
   _exitEditPoints() {
     store.setUI({ editPoints: false, subSelection: null, selection: null });
+  }
+
+  _duplicateSelection() {
+    const multi = store.getState().ui.multiSelection || [];
+    if (multi.length > 0) {
+      store.duplicateMultiSelection();
+    } else {
+      store.duplicateSelection();
+    }
+  }
+
+  _deleteSelection() {
+    const multi = store.getState().ui.multiSelection || [];
+    if (multi.length > 0) {
+      store.deleteMultiSelection();
+    } else {
+      store.deleteSelection();
+    }
   }
 
   _confirmRemoveFloor() {

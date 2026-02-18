@@ -1,12 +1,13 @@
 import Konva from 'konva';
 import { store } from '../state/editor-store.js';
-import { hitAny, hitVerticesInRect, hitWallsInRect } from '../utils/hit-test.js';
+import { hitAny, hitEntitiesInRect, hitDoorsInRect, hitWindowsInRect, hitRoomsInRect, hitVerticesInRect, hitWallsInRect } from '../utils/hit-test.js';
 import { snapToGridIfEnabled } from '../utils/snap.js';
 
 export class SelectTool {
-  constructor(stage, layer) {
+  constructor(stage, layer, marqueeLayer = null) {
     this.stage = stage;
     this.layer = layer;
+    this.marqueeLayer = marqueeLayer || layer;
     this.isActive = false;
     this.isDragging = false;
     this.dragStart = null;
@@ -44,55 +45,87 @@ export class SelectTool {
     if (!this.isActive || e.evt.button !== 0) return;
 
     const pos = this.stage.getPointerPosition();
-    const ui = store.getState().ui;
+    const uiState = store.getState().ui;
+    const additive = e.evt.ctrlKey || e.evt.shiftKey || e.evt.metaKey;
 
     // Calibration mode: capture two points in content space
-    if (ui.calibrationMode) {
+    if (uiState.calibrationMode) {
       const sx = this.stage.scaleX();
       const sy = this.stage.scaleY();
       const contentX = (pos.x - this.stage.x()) / sx;
       const contentY = (pos.y - this.stage.y()) / sy;
-      const points = [...(ui.calibrationPoints || []), { x: contentX, y: contentY }];
+      const points = [...(uiState.calibrationPoints || []), { x: contentX, y: contentY }];
       store.setUI({ calibrationPoints: points.slice(0, 2) });
       return;
     }
 
     const config = store.getState().config;
-    const hit = hitAny(config, pos);
+    let hit = hitAny(config, pos);
+
+    if (hit && !uiState.editPoints) {
+      const layer = uiState.selectionLayer || 'structure';
+      if (!this._hitMatchesLayer(hit, layer, uiState)) hit = null;
+    }
 
     if (hit) {
-      if (hit.type === 'room' && ui.editPoints) {
-        const alreadySelected = ui.selection?.type === 'room' && ui.selection?.id === hit.id;
+      const hitLayer = this._layerKeyForHit(hit);
+      if (hitLayer && !this._isLayerVisible(hitLayer, uiState)) return;
+      if (hitLayer && this._isLayerLocked(hitLayer, uiState)) return;
+    }
+
+    if (hit) {
+      if (hit.type === 'room' && uiState.editPoints) {
+        const alreadySelected = uiState.selection?.type === 'room' && uiState.selection?.id === hit.id;
         if (alreadySelected) {
-          if (ui.subSelection) store.setUI({ subSelection: null });
+          if (uiState.subSelection) store.setUI({ subSelection: null });
           return;
         }
         store.setUI({ selection: hit, subSelection: null });
         store.clearMultiSubSelection();
         return;
       }
+      if (additive) {
+        store.toggleMultiSelection(hit);
+        store.setUI({ selection: hit });
+        store.clearMultiSubSelection();
+        return;
+      }
+
+      const multi = store.getState().ui.multiSelection || [];
+      if (multi.length > 1 && store.isInMultiSelection(hit)) {
+        this.draggedSelection = null;
+        this.isDragging = true;
+        this.dragStart = { ...pos };
+        store.setUI({ selection: hit });
+        return;
+      }
+
       // Normal mode: select + start drag
       this.draggedSelection = hit;
       this.isDragging = true;
       this.dragStart = { ...pos };
       store.setUI({ selection: hit });
       store.clearMultiSubSelection();
+      store.clearMultiSelection();
       return;
     }
 
-    // Empty area click in editPoints mode → start marquee
-    if (ui.editPoints && ui.selection?.type === 'room') {
-      this._marqueeStart = { ...pos };
-      this._isMarquee = true;
+    // Empty area click → start marquee (for elements or room points)
+    // Store in content-space coords so the rect renders correctly at any zoom/pan
+    this._marqueeStart = {
+      x: (pos.x - this.stage.x()) / this.stage.scaleX(),
+      y: (pos.y - this.stage.y()) / this.stage.scaleY()
+    };
+    this._isMarquee = true;
 
-      // If no modifier, clear existing multi-selection
-      if (!e.evt.ctrlKey && !e.evt.shiftKey && !e.evt.metaKey) {
-        store.clearMultiSubSelection();
-      }
-
-      store.setUI({ subSelection: null });
-      return;
+    // If no modifier, clear existing multi-selection
+    if (!additive) {
+      store.clearMultiSubSelection();
+      store.clearMultiSelection();
     }
+
+    store.setUI({ subSelection: null });
+    return;
 
     store.setUI({ selection: null, subSelection: null });
     store.clearMultiSubSelection();
@@ -101,28 +134,36 @@ export class SelectTool {
   handleMouseMove(e) {
     if (!this.isActive) return;
 
-    // Marquee drag
+    // Marquee drag — use content-space coordinates to follow pan/zoom correctly
     if (this._isMarquee && this._marqueeStart) {
       const pos = this.stage.getPointerPosition();
-      const x = Math.min(this._marqueeStart.x, pos.x);
-      const y = Math.min(this._marqueeStart.y, pos.y);
-      const w = Math.abs(pos.x - this._marqueeStart.x);
-      const h = Math.abs(pos.y - this._marqueeStart.y);
+      const cx = (pos.x - this.stage.x()) / this.stage.scaleX();
+      const cy = (pos.y - this.stage.y()) / this.stage.scaleY();
+      const x = Math.min(this._marqueeStart.x, cx);
+      const y = Math.min(this._marqueeStart.y, cy);
+      const w = Math.abs(cx - this._marqueeStart.x);
+      const h = Math.abs(cy - this._marqueeStart.y);
+      // Inverse-scale the stroke so it visually stays ~1.5px at any zoom
+      const invScale = 1 / this.stage.scaleX();
 
       if (!this._marquee) {
         this._marquee = new Konva.Rect({
           x, y, width: w, height: h,
           stroke: '#4A90D9',
-          strokeWidth: 1.5,
-          dash: [6, 4],
-          fill: 'rgba(74, 144, 217, 0.08)',
+          strokeWidth: 1.5 * invScale,
+          dash: [6 * invScale, 4 * invScale],
+          fill: 'rgba(74, 144, 217, 0.12)',
           listening: false,
         });
-        this.layer.add(this._marquee);
+        this.marqueeLayer.add(this._marquee);
       } else {
-        this._marquee.setAttrs({ x, y, width: w, height: h });
+        this._marquee.setAttrs({
+          x, y, width: w, height: h,
+          strokeWidth: 1.5 * invScale,
+          dash: [6 * invScale, 4 * invScale]
+        });
       }
-      this.layer.batchDraw();
+      this.marqueeLayer.batchDraw();
       return;
     }
 
@@ -133,11 +174,20 @@ export class SelectTool {
     const dx = pos.x - this.dragStart.x;
     const dy = pos.y - this.dragStart.y;
     const config = store.getState().config;
+    const ui = store.getState().ui;
 
     // Multi-vertex drag
     const multi = store.getState().ui.multiSubSelection;
     if (multi.length > 0 && this.draggedSelection === null) {
       this._moveMultiSelection(dx, dy, config, multi);
+      this.dragStart = { x: pos.x, y: pos.y };
+      return;
+    }
+
+    // Multi-element drag (rooms/doors/windows/entities)
+    const multiElements = ui.multiSelection || [];
+    if (!ui.editPoints && multiElements.length > 0 && this.draggedSelection === null) {
+      this._moveMultiSelectionElements(dx, dy, config, multiElements, ui);
       this.dragStart = { x: pos.x, y: pos.y };
       return;
     }
@@ -175,32 +225,61 @@ export class SelectTool {
   }
 
   handleMouseUp(e) {
-    // Marquee end → populate multiSubSelection
+    // Marquee end → select elements or room points
     if (this._isMarquee && this._marqueeStart) {
       const pos = this.stage.getPointerPosition();
-      const x = Math.min(this._marqueeStart.x, pos.x);
-      const y = Math.min(this._marqueeStart.y, pos.y);
-      const w = Math.abs(pos.x - this._marqueeStart.x);
-      const h = Math.abs(pos.y - this._marqueeStart.y);
+      const cx = (pos.x - this.stage.x()) / this.stage.scaleX();
+      const cy = (pos.y - this.stage.y()) / this.stage.scaleY();
+      const x = Math.min(this._marqueeStart.x, cx);
+      const y = Math.min(this._marqueeStart.y, cy);
+      const w = Math.abs(cx - this._marqueeStart.x);
+      const h = Math.abs(cy - this._marqueeStart.y);
 
       if (w > 4 && h > 4) {
         const config = store.getState().config;
-        const sel = store.getState().ui.selection;
-        const rooms = sel?.type === 'room'
-          ? config.rooms.filter(r => r.id === sel.id)
-          : config.rooms;
-
+        const ui = store.getState().ui;
         const rect = { x, y, w, h };
-        const vertices = hitVerticesInRect(rooms, rect);
-        const walls = hitWallsInRect(rooms, rect);
-        const items = [...vertices, ...walls];
 
-        const additive = e.evt.ctrlKey || e.evt.shiftKey || e.evt.metaKey;
-        if (additive) {
-          for (const item of items) store.addToMultiSubSelection(item);
+        if (ui.editPoints && ui.selection?.type === 'room') {
+          const rooms = config.rooms.filter(r => r.id === ui.selection.id);
+          const vertices = hitVerticesInRect(rooms, rect);
+          const walls = hitWallsInRect(rooms, rect);
+          const items = [...vertices, ...walls];
+
+          const additive = e.evt.ctrlKey || e.evt.shiftKey || e.evt.metaKey;
+          if (additive) {
+            for (const item of items) store.addToMultiSubSelection(item);
+          } else {
+            store.setMultiSubSelection(items);
+          }
         } else {
-          store.setMultiSubSelection(items);
+          const layer = ui.selectionLayer || 'structure';
+          let items = [];
+          if (!this._isLayerVisible(layer, ui) || this._isLayerLocked(layer, ui)) {
+            items = [];
+          } else if (layer === 'structure') {
+            items = hitRoomsInRect(config.rooms, rect);
+          } else if (layer === 'openings') {
+            items = [...hitDoorsInRect(config.doors, rect), ...hitWindowsInRect(config.windows, rect)];
+          } else if (layer === 'entities') {
+            items = hitEntitiesInRect(config.entities, config.rooms, rect);
+          } else {
+            items = [];
+          }
+
+          const additive = e.evt.ctrlKey || e.evt.shiftKey || e.evt.metaKey;
+          if (additive) {
+            for (const item of items) store.addToMultiSelection(item);
+          } else {
+            store.setMultiSelection(items);
+          }
+          store.setUI({ selection: items[0] || null });
+          store.clearMultiSubSelection();
         }
+      } else {
+        store.setUI({ selection: null, subSelection: null });
+        store.clearMultiSubSelection();
+        store.clearMultiSelection();
       }
 
       this._clearMarquee();
@@ -253,10 +332,71 @@ export class SelectTool {
     store.setConfig({ rooms: newRooms });
   }
 
+  _moveMultiSelectionElements(dx, dy, config, multi, ui) {
+    const locked = ui.layerLocked || {};
+    const roomIds = new Set(multi.filter(m => m.type === 'room').map(m => m.id));
+    const doorIdx = new Set(multi.filter(m => m.type === 'door').map(m => m.index));
+    const windowIdx = new Set(multi.filter(m => m.type === 'window').map(m => m.index));
+    const entityIdx = new Set(multi.filter(m => m.type === 'entity').map(m => m.index));
+
+    if (locked.structure) roomIds.clear();
+    if (locked.openings) { doorIdx.clear(); windowIdx.clear(); }
+    if (locked.entities) entityIdx.clear();
+
+    const rooms = config.rooms.map(r =>
+      roomIds.has(r.id)
+        ? { ...r, points: r.points.map(p => [p[0] + dx, p[1] + dy]) }
+        : r
+    );
+
+    const doors = config.doors.map((d, i) =>
+      doorIdx.has(i) ? { ...d, x: d.x + dx, z: d.z + dy } : d
+    );
+
+    const windows = config.windows.map((w, i) =>
+      windowIdx.has(i) ? { ...w, x: w.x + dx, z: w.z + dy } : w
+    );
+
+    const entities = config.entities.map((e, i) => {
+      if (!entityIdx.has(i)) return e;
+      if (roomIds.has(e.room)) return e;
+      return { ...e, x: e.x + dx, z: e.z + dy };
+    });
+
+    store.setConfig({ rooms, doors, windows, entities });
+  }
+
   startMultiDrag(pos) {
     this.isDragging = true;
     this.dragStart = { ...pos };
     this.draggedSelection = null;
+  }
+
+  _hitMatchesLayer(hit, layer, ui) {
+    if (!this._isLayerVisible(layer, ui)) return false;
+    if (this._isLayerLocked(layer, ui)) return false;
+    if (layer === 'structure') return hit.type === 'room';
+    if (layer === 'openings') return hit.type === 'door' || hit.type === 'window';
+    if (layer === 'entities') return hit.type === 'entity';
+    if (layer === 'aesthetics') return false;
+    return true;
+  }
+
+  _layerKeyForHit(hit) {
+    if (hit.type === 'room') return 'structure';
+    if (hit.type === 'door' || hit.type === 'window') return 'openings';
+    if (hit.type === 'entity') return 'entities';
+    return null;
+  }
+
+  _isLayerVisible(layer, ui) {
+    const visibility = ui.layerVisibility || {};
+    return visibility[layer] !== false;
+  }
+
+  _isLayerLocked(layer, ui) {
+    const locked = ui.layerLocked || {};
+    return locked[layer] === true;
   }
 
   // ─── Snap after drag ──────────────────────────────────────────────────
@@ -309,17 +449,35 @@ export class SelectTool {
     if (this._marquee) {
       this._marquee.destroy();
       this._marquee = null;
-      this.layer.batchDraw();
+      this.marqueeLayer.batchDraw();
     }
     this._marqueeStart = null;
     this._isMarquee = false;
   }
 
   handleKeyDown(e) {
-    if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+    const key = e.key.toLowerCase();
+    const isDelete = e.key === 'Delete' || e.key === 'Backspace';
+    const isDuplicate = (e.ctrlKey || e.metaKey) && key === 'd';
+
+    if (isDuplicate) {
+      e.preventDefault();
+      const multiElements = store.getState().ui.multiSelection || [];
+      if (multiElements.length > 0) {
+        store.duplicateMultiSelection();
+      } else {
+        store.duplicateSelection();
+      }
+      return;
+    }
+
+    if (!isDelete) return;
     const multi = store.getState().ui.multiSubSelection;
+    const multiElements = store.getState().ui.multiSelection || [];
     if (multi.length > 0) {
       store.deleteMultiSubSelection();
+    } else if (multiElements.length > 0) {
+      store.deleteMultiSelection();
     } else {
       store.deleteSelection();
     }

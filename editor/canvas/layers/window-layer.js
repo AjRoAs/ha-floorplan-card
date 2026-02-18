@@ -18,10 +18,19 @@ export class WindowLayer {
 
   render() {
     const { windows } = store.getState().config;
-    const { selection } = store.getState().ui;
+    const { selection, multiSelection, layerVisibility } = store.getState().ui;
+
+    const isVisible = layerVisibility?.openings !== false;
+    this.group.visible(isVisible);
+    if (!isVisible) {
+      this._lastHash = null; // force re-render when made visible again
+      this._layer.batchDraw();
+      return;
+    }
 
     // Dirty flag: only re-render if windows data or selection changed
-    const currentHash = `${windows.map((w, i) => `${i}-${w.x}-${w.z}-${w.w}-${w.rot}`).join('|')}|${selection?.type}-${selection?.index}`;
+    const multiHash = multiSelection?.length ? JSON.stringify(multiSelection) : '';
+    const currentHash = `${windows.map((w, i) => `${i}-${w.x}-${w.z}-${w.w}-${w.rot}`).join('|')}|${selection?.type}-${selection?.index}|${multiHash}`;
     if (this._lastHash === currentHash) return;
     this._lastHash = currentHash;
 
@@ -29,6 +38,7 @@ export class WindowLayer {
 
     windows.forEach((window_, index) => {
       const isSelected = selection?.type === 'window' && selection?.index === index;
+      const isMulti = (multiSelection || []).some(s => s.type === 'window' && s.index === index);
       const w = window_.w || 150;
       const h = WALL_THICKNESS_2D;
       // Centro en (window_.x, window_.z); offset para rotar alrededor del centro (como la card)
@@ -40,8 +50,8 @@ export class WindowLayer {
         width: w,
         height: h,
         fill: 'rgba(135, 206, 235, 0.5)',
-        stroke: isSelected ? '#3b82f6' : '#5f9ea0',
-        strokeWidth: isSelected ? 3 : 1,
+        stroke: isSelected ? '#3b82f6' : (isMulti ? '#f59e0b' : '#5f9ea0'),
+        strokeWidth: isSelected ? 3 : (isMulti ? 2.5 : 1),
         rotation: window_.rot ?? 0
       });
 

@@ -1,4 +1,5 @@
 import { store } from '../state/editor-store.js';
+import { projectPointToLine, areSegmentsColinear } from './geometry.js';
 
 export function snapToGrid(point, gridSize) {
   return {
@@ -65,4 +66,96 @@ export function smartSnap(x, y, siblings = [], threshold = 8) {
   }
 
   return { x: sx, y: sy, guides };
+}
+
+/**
+ * Snap to walls of all rooms (rotated, inter-room aware)
+ * Searches for nearest wall segments and projects point onto them
+ * @param {number} x - current x
+ * @param {number} y - current y
+ * @param {Array} rooms - all rooms in config
+ * @param {string} excludeRoomId - room ID to exclude (current room being edited)
+ * @param {number} threshold - pixel distance to trigger snap (default 12)
+ * @returns {Object} - {x, y, guides, snappedWall} or {x, y, guides: []}
+ */
+export function smartSnapToWalls(x, y, rooms = [], excludeRoomId = null, threshold = 12) {
+  const point = { x, y };
+  let bestDist = threshold + 1;
+  let snappedPoint = null;
+  let snappedWall = null;
+  const guides = [];
+
+  // Search all walls in all rooms (except current)
+  for (const room of rooms) {
+    if (excludeRoomId && room.id === excludeRoomId) continue;
+    
+    const pts = room.points;
+    for (let i = 0; i < pts.length; i++) {
+      const segStart = pts[i];
+      const segEnd = pts[(i + 1) % pts.length];
+      
+      const proj = projectPointToLine(point, segStart, segEnd);
+      if (proj.distance < bestDist) {
+        bestDist = proj.distance;
+        snappedPoint = proj.point;
+        snappedWall = { roomId: room.id, segmentIndex: i };
+      }
+    }
+  }
+
+  if (snappedPoint && bestDist <= threshold) {
+    // Create guide line perpendicular to the wall
+    const dx = snappedPoint.x - x;
+    const dy = snappedPoint.y - y;
+    if (Math.hypot(dx, dy) > 0.5) {
+      // Perpendicular guide
+      guides.push({
+        axis: 'perpendicular',
+        x: x, 
+        y: y,
+        targetX: snappedPoint.x,
+        targetY: snappedPoint.y
+      });
+    }
+    return { 
+      x: Math.round(snappedPoint.x), 
+      y: Math.round(snappedPoint.y), 
+      guides,
+      snappedWall 
+    };
+  }
+
+  return { x: Math.round(x), y: Math.round(y), guides };
+}
+
+/**
+ * Find nearby vertices from other rooms that could share a wall
+ * @param {number} x
+ * @param {number} y
+ * @param {Array} rooms
+ * @param {string} excludeRoomId
+ * @param {number} threshold - pixel distance (default 15)
+ * @returns {Array} - [{roomId, vertexIndex, point}...]
+ */
+export function findNearbySharedVertices(x, y, rooms = [], excludeRoomId = null, threshold = 15) {
+  const point = { x, y };
+  const nearby = [];
+
+  for (const room of rooms) {
+    if (excludeRoomId && room.id === excludeRoomId) continue;
+    
+    room.points.forEach((pt, idx) => {
+      const dist = Math.hypot(pt[0] - x, pt[1] - y);
+      if (dist <= threshold) {
+        nearby.push({
+          roomId: room.id,
+          vertexIndex: idx,
+          point: pt,
+          distance: dist
+        });
+      }
+    });
+  }
+
+  return nearby.sort((a, b) => a.distance - b.distance);
 }

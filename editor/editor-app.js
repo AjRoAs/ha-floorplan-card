@@ -7,6 +7,8 @@ import './components/editor-toolbar.js';
 import './components/editor-canvas.js';
 import './components/editor-sidebar.js';
 import './components/editor-statusbar.js';
+import './components/yaml-panel.js';
+import './components/preview-panel.js';
 
 export class EditorApp extends LitElement {
   static styles = css`
@@ -30,8 +32,23 @@ export class EditorApp extends LitElement {
       width: 100%;
       height: 100%;
     }
+    /* When a full-area panel (yaml/preview) is active */
+    .container.panel-active {
+      grid-template-areas:
+        "toolbar toolbar"
+        "panel   panel"
+        "status  status";
+      grid-template-columns: 1fr;
+    }
     .toolbar { grid-area: toolbar; }
     .canvas { grid-area: canvas; overflow: hidden; }
+    .panel-area {
+      grid-area: panel;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: #1a1a1a;
+    }
     .resize-handle {
       grid-area: resize;
       background: #2a2a2a;
@@ -52,12 +69,14 @@ export class EditorApp extends LitElement {
   `;
 
   static properties = {
-    _sidebarWidth: { state: true }
+    _sidebarWidth: { state: true },
+    _sidebarTab: { state: true }
   };
 
   constructor() {
     super();
     this._sidebarWidth = 350;
+    this._sidebarTab = 'properties';
     this._onResizeMove = this._onResizeMove.bind(this);
     this._onResizeEnd = this._onResizeEnd.bind(this);
   }
@@ -67,6 +86,13 @@ export class EditorApp extends LitElement {
     detectLanguage();
     shortcuts.init();
     autoSave.init();
+
+    store.addEventListener('change', (e) => {
+      if (e.detail?.type === 'ui') {
+        const tab = store.getState().ui.sidebarTab || 'properties';
+        if (tab !== this._sidebarTab) this._sidebarTab = tab;
+      }
+    });
 
     // Check for saved state and restore
     const savedState = autoSave.load();
@@ -105,14 +131,24 @@ export class EditorApp extends LitElement {
   }
 
   render() {
+    const isPanel = this._sidebarTab === 'yaml' || this._sidebarTab === 'preview';
     return html`
-      <div class="container" style="--sidebar-w: ${this._sidebarWidth}px"
+      <div class="container ${isPanel ? 'panel-active' : ''}"
+           style="--sidebar-w: ${this._sidebarWidth}px"
            @load-background-image="${this._onLoadBgImage}"
            @clear-background-image="${this._onClearBgImage}">
         <editor-toolbar class="toolbar"></editor-toolbar>
-        <editor-canvas class="canvas"></editor-canvas>
-        <div class="resize-handle" @mousedown="${this._onResizeStart}"></div>
-        <editor-sidebar class="sidebar"></editor-sidebar>
+        ${isPanel ? html`
+          <div class="panel-area">
+            ${this._sidebarTab === 'yaml'
+              ? html`<yaml-panel></yaml-panel>`
+              : html`<preview-panel></preview-panel>`}
+          </div>
+        ` : html`
+          <editor-canvas class="canvas"></editor-canvas>
+          <div class="resize-handle" @mousedown="${this._onResizeStart}"></div>
+          <editor-sidebar class="sidebar"></editor-sidebar>
+        `}
         <editor-statusbar class="status"></editor-statusbar>
       </div>
     `;

@@ -22,10 +22,19 @@ export class EntityLayer {
 
   render() {
     const { entities, rooms } = store.getState().config;
-    const { selection } = store.getState().ui;
+    const { selection, multiSelection, layerVisibility } = store.getState().ui;
+
+    const isVisible = layerVisibility?.entities !== false;
+    this.group.visible(isVisible);
+    if (!isVisible) {
+      this._lastHash = null; // force re-render when made visible again
+      this._layer.batchDraw();
+      return;
+    }
 
     // Dirty flag: only re-render if entities data or selection changed
-    const currentHash = `${entities.map(e => `${e.entity_id}-${e.room}-${e.x}-${e.z}-${e.type}`).join('|')}|${selection?.type}-${selection?.id}`;
+    const multiHash = multiSelection?.length ? JSON.stringify(multiSelection) : '';
+    const currentHash = `${entities.map(e => `${e.entity_id}-${e.room}-${e.x}-${e.z}-${e.type}`).join('|')}|${selection?.type}-${selection?.id}|${multiHash}`;
     if (this._lastHash === currentHash) return;
     this._lastHash = currentHash;
 
@@ -45,13 +54,14 @@ export class EntityLayer {
       const absY = room._minZ + entity.z;
 
       const isSelected = selection?.type === 'entity' && selection?.id === entity.entity_id;
+      const isMulti = (multiSelection || []).some(s => s.type === 'entity' && s.id === entity.entity_id && s.index !== undefined);
 
       const circle = new Konva.Circle({
         x: absX, y: absY,
-        radius: isSelected ? 10 : 8,
+        radius: isSelected ? 10 : (isMulti ? 9 : 8),
         fill: ENTITY_COLORS[entity.type] || ENTITY_COLORS.other,
-        stroke: isSelected ? '#3b82f6' : 'white',
-        strokeWidth: isSelected ? 3 : 2
+        stroke: isSelected ? '#3b82f6' : (isMulti ? '#f59e0b' : 'white'),
+        strokeWidth: isSelected ? 3 : (isMulti ? 2.5 : 2)
       });
 
       this.group.add(circle);

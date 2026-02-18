@@ -77,3 +77,9 @@ Archivo centralizado de tareas pendientes del proyecto.
 - Arquitectura: modularizacion 3D, logica compartida, lazy-loading
 - Codigo: delete centralizado, WallPlacementTool base, validacion store
 - Tests: cobertura completa de utilidades
+
+---
+
+## Backlog
+
+- [ ] **Capa esteticos**: muebles/overlays/3D models sin logica funcional (schema stub + seleccion por capa)

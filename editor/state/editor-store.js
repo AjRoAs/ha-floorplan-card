@@ -44,10 +44,25 @@ export class EditorStore extends EventTarget {
         scale_factor: 1      // 1 editor unit = scale_factor cm (set via calibration)
       },
       ui: {
-        activeTool: 'select',
+        activeTool: null,
+        sidebarTab: 'properties', // properties | yaml | preview
         selection: null,
         subSelection: null, // { kind: 'vertex'|'wall', roomId, index }
         multiSubSelection: [], // Array of { kind: 'vertex'|'wall', roomId, index }
+        multiSelection: [], // Array of { type: 'room'|'door'|'window'|'entity', id?, index? }
+        selectionLayer: 'structure', // structure|openings|entities|aesthetics
+        layerVisibility: {
+          structure: true,
+          openings: true,
+          entities: true,
+          aesthetics: true
+        },
+        layerLocked: {
+          structure: false,
+          openings: false,
+          entities: false,
+          aesthetics: true
+        },
         currentFloorIndex: 0,
         grid: { size: 10, snap: true, visible: true },
         angleSnap: 15, // 0=off, 15, 45, 90 degrees
@@ -234,7 +249,7 @@ export class EditorStore extends EventTarget {
     if (newFloor?.backgroundImage) {
       this.state.ui.backgroundImage = { ...DEFAULT_BACKGROUND_IMAGE, ...newFloor.backgroundImage };
     }
-    this.setUI({ currentFloorIndex: index, selection: null, subSelection: null, multiSubSelection: [] });
+    this.setUI({ currentFloorIndex: index, selection: null, subSelection: null, multiSubSelection: [], multiSelection: [] });
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
 
@@ -270,7 +285,7 @@ export class EditorStore extends EventTarget {
     config.levels = config.floors.length;
     this._loadFloorToWorkingSet(newId);
     this.state.ui.currentFloorIndex = newId;
-    this.setUI({ currentFloorIndex: newId, selection: null, subSelection: null, multiSubSelection: [] });
+    this.setUI({ currentFloorIndex: newId, selection: null, subSelection: null, multiSubSelection: [], multiSelection: [] });
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
 
@@ -307,7 +322,7 @@ export class EditorStore extends EventTarget {
       this.state.ui.currentFloorIndex = 0;
     }
 
-    this.setUI({ currentFloorIndex: this.state.ui.currentFloorIndex, selection: null, subSelection: null, multiSubSelection: [] });
+    this.setUI({ currentFloorIndex: this.state.ui.currentFloorIndex, selection: null, subSelection: null, multiSubSelection: [], multiSelection: [] });
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
 
@@ -346,7 +361,7 @@ export class EditorStore extends EventTarget {
     config.levels = config.floors.length;
     this._loadFloorToWorkingSet(newId);
     this.state.ui.currentFloorIndex = newId;
-    this.setUI({ currentFloorIndex: newId, selection: null, subSelection: null, multiSubSelection: [] });
+    this.setUI({ currentFloorIndex: newId, selection: null, subSelection: null, multiSubSelection: [], multiSelection: [] });
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
 
@@ -401,6 +416,148 @@ export class EditorStore extends EventTarget {
     if (this.state.ui.multiSubSelection.length === 0) return;
     this.state.ui.multiSubSelection = [];
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'ui' } }));
+  }
+
+  // ── Multi-selection for elements (rooms/doors/windows/entities) ─────────
+
+  setMultiSelection(items) {
+    this.state.ui.multiSelection = items || [];
+    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'ui' } }));
+  }
+
+  addToMultiSelection(item) {
+    if (this.isInMultiSelection(item)) return;
+    this.state.ui.multiSelection = [...this.state.ui.multiSelection, item];
+    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'ui' } }));
+  }
+
+  removeFromMultiSelection(item) {
+    this.state.ui.multiSelection = this.state.ui.multiSelection.filter(
+      s => !(s.type === item.type && s.id === item.id && s.index === item.index)
+    );
+    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'ui' } }));
+  }
+
+  toggleMultiSelection(item) {
+    if (this.isInMultiSelection(item)) {
+      this.removeFromMultiSelection(item);
+    } else {
+      this.addToMultiSelection(item);
+    }
+  }
+
+  clearMultiSelection() {
+    if (this.state.ui.multiSelection.length === 0) return;
+    this.state.ui.multiSelection = [];
+    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'ui' } }));
+  }
+
+  isInMultiSelection(item) {
+    return this.state.ui.multiSelection.some(
+      s => s.type === item.type && s.id === item.id && s.index === item.index
+    );
+  }
+
+  deleteMultiSelection() {
+    const items = this.state.ui.multiSelection;
+    if (!items.length) return;
+    const config = this.state.config;
+    const locked = this.state.ui.layerLocked || {};
+    const roomIds = new Set(items.filter(i => i.type === 'room').map(i => i.id));
+    const doorIdx = new Set(items.filter(i => i.type === 'door').map(i => i.index));
+    const windowIdx = new Set(items.filter(i => i.type === 'window').map(i => i.index));
+    const entityIdx = new Set(items.filter(i => i.type === 'entity').map(i => i.index));
+
+    if (locked.structure) roomIds.clear();
+    if (locked.openings) { doorIdx.clear(); windowIdx.clear(); }
+    if (locked.entities) entityIdx.clear();
+
+    const rooms = config.rooms.filter(r => !roomIds.has(r.id));
+    const doors = config.doors.filter((_, i) => !doorIdx.has(i));
+    const windows = config.windows.filter((_, i) => !windowIdx.has(i));
+    const entities = config.entities.filter((_, i) => !entityIdx.has(i));
+
+    this.setConfig({ rooms, doors, windows, entities });
+    this.setUI({ selection: null, subSelection: null, multiSelection: [] });
+  }
+
+  duplicateSelection() {
+    const { selection } = this.state.ui;
+    if (!selection) return;
+    this.duplicateMultiSelection([selection]);
+  }
+
+  duplicateMultiSelection(items = null) {
+    const selections = items || this.state.ui.multiSelection;
+    if (!selections.length) return;
+
+    const config = this.state.config;
+    const locked = this.state.ui.layerLocked || {};
+    const dx = 20;
+    const dy = 20;
+
+    const rooms = [...config.rooms];
+    const doors = [...config.doors];
+    const windows = [...config.windows];
+    const entities = [...config.entities];
+
+    const roomIds = new Set(rooms.map(r => r.id));
+    const entityIds = new Set(entities.map(e => e.entity_id));
+
+    const newSelections = [];
+
+    for (const sel of selections) {
+      if (sel.type === 'room') {
+        if (locked.structure) continue;
+        const room = rooms.find(r => r.id === sel.id);
+        if (!room) continue;
+        const baseId = `${room.id}_copy`;
+        const newId = this._uniqueId(baseId, roomIds);
+        roomIds.add(newId);
+        const newRoom = {
+          ...room,
+          id: newId,
+          name: room.name ? `${room.name} (${t('common.copy')})` : newId,
+          points: room.points.map(p => [p[0] + dx, p[1] + dy])
+        };
+        rooms.push(newRoom);
+        newSelections.push({ type: 'room', id: newId });
+      } else if (sel.type === 'door') {
+        if (locked.openings) continue;
+        const door = doors[sel.index];
+        if (!door) continue;
+        doors.push({ ...door, x: door.x + dx, z: door.z + dy });
+        newSelections.push({ type: 'door', index: doors.length - 1 });
+      } else if (sel.type === 'window') {
+        if (locked.openings) continue;
+        const win = windows[sel.index];
+        if (!win) continue;
+        windows.push({ ...win, x: win.x + dx, z: win.z + dy });
+        newSelections.push({ type: 'window', index: windows.length - 1 });
+      } else if (sel.type === 'entity') {
+        if (locked.entities) continue;
+        const entity = entities[sel.index];
+        if (!entity) continue;
+        const baseId = `${entity.entity_id}_copy`;
+        const newId = this._uniqueId(baseId, entityIds);
+        entityIds.add(newId);
+        entities.push({ ...entity, entity_id: newId, x: entity.x + dx, z: entity.z + dy });
+        newSelections.push({ type: 'entity', index: entities.length - 1, id: newId });
+      }
+    }
+
+    if (newSelections.length === 0) return;
+    this.setConfig({ rooms, doors, windows, entities });
+    this.setUI({ selection: newSelections[0] || null, multiSelection: newSelections });
+  }
+
+  _uniqueId(base, usedSet) {
+    let id = base;
+    let n = 1;
+    while (usedSet.has(id)) {
+      id = `${base}_${n++}`;
+    }
+    return id;
   }
 
   isInMultiSubSelection(item) {
@@ -469,18 +626,23 @@ export class EditorStore extends EventTarget {
     const { selection, subSelection } = this.state.ui;
     if (!selection) return;
     const config = this.state.config;
+    const locked = this.state.ui.layerLocked || {};
     
     switch (selection.type) {
       case 'room':
+        if (locked.structure) return;
         this.setConfig({ rooms: config.rooms.filter(r => r.id !== selection.id) });
         break;
       case 'door':
+        if (locked.openings) return;
         this.setConfig({ doors: config.doors.filter((_, i) => i !== selection.index) });
         break;
       case 'window':
+        if (locked.openings) return;
         this.setConfig({ windows: config.windows.filter((_, i) => i !== selection.index) });
         break;
       case 'entity': {
+        if (locked.entities) return;
         const idx = selection.index ?? config.entities.findIndex(e => e.entity_id === selection.id);
         if (idx >= 0) {
           this.setConfig({ entities: config.entities.filter((_, i) => i !== idx) });

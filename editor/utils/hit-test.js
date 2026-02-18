@@ -82,6 +82,143 @@ export function hitAny(config, point) {
   return hit;
 }
 
+// ─── Area-based hit tests for element selection (marquee) ─────────────────
+
+function rectIntersectsRect(a, b) {
+  return !(a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y);
+}
+
+function rectCorners(rect) {
+  return [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y + rect.h },
+    { x: rect.x, y: rect.y + rect.h }
+  ];
+}
+
+function rotatedRectAabb(cx, cy, w, h, rotDeg) {
+  const rad = (rotDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const hw = w / 2;
+  const hh = h / 2;
+  const corners = [
+    { x: -hw, y: -hh },
+    { x: hw, y: -hh },
+    { x: hw, y: hh },
+    { x: -hw, y: hh }
+  ].map(p => ({
+    x: cx + p.x * cos - p.y * sin,
+    y: cy + p.x * sin + p.y * cos
+  }));
+  const xs = corners.map(p => p.x);
+  const ys = corners.map(p => p.y);
+  return {
+    x: Math.min(...xs),
+    y: Math.min(...ys),
+    w: Math.max(...xs) - Math.min(...xs),
+    h: Math.max(...ys) - Math.min(...ys)
+  };
+}
+
+function circleIntersectsRect(cx, cy, r, rect) {
+  const rx2 = rect.x + rect.w;
+  const ry2 = rect.y + rect.h;
+  const closestX = Math.max(rect.x, Math.min(cx, rx2));
+  const closestY = Math.max(rect.y, Math.min(cy, ry2));
+  const dx = cx - closestX;
+  const dy = cy - closestY;
+  return (dx * dx + dy * dy) <= r * r;
+}
+
+export function hitEntitiesInRect(entities, rooms, rect) {
+  const results = [];
+  const roomMap = new Map(rooms.map(r => {
+    const xs = r.points.map(p => p[0]);
+    const zs = r.points.map(p => p[1]);
+    return [r.id, { _minX: Math.min(...xs), _minZ: Math.min(...zs) }];
+  }));
+  const hitRadius = 12;
+  for (let i = entities.length - 1; i >= 0; i--) {
+    const entity = entities[i];
+    const room = roomMap.get(entity.room);
+    if (!room) continue;
+    const absX = room._minX + entity.x;
+    const absY = room._minZ + entity.z;
+    if (circleIntersectsRect(absX, absY, hitRadius, rect)) {
+      results.push({ type: 'entity', index: i, id: entity.entity_id });
+    }
+  }
+  return results;
+}
+
+export function hitDoorsInRect(doors, rect) {
+  const results = [];
+  for (let i = doors.length - 1; i >= 0; i--) {
+    const d = doors[i];
+    const w = d.w || 90;
+    const rot = d.rot ?? 0;
+    const aabb = rotatedRectAabb(d.x, d.z, w, WALL_THICKNESS_2D, rot);
+    if (rectIntersectsRect(aabb, rect)) {
+      results.push({ type: 'door', index: i });
+    }
+  }
+  return results;
+}
+
+export function hitWindowsInRect(windows, rect) {
+  const results = [];
+  for (let i = windows.length - 1; i >= 0; i--) {
+    const w = windows[i];
+    const ww = w.w || 150;
+    const rot = w.rot ?? 0;
+    const aabb = rotatedRectAabb(w.x, w.z, ww, WALL_THICKNESS_2D, rot);
+    if (rectIntersectsRect(aabb, rect)) {
+      results.push({ type: 'window', index: i });
+    }
+  }
+  return results;
+}
+
+export function hitRoomsInRect(rooms, rect) {
+  const results = [];
+  const corners = rectCorners(rect);
+  for (let i = rooms.length - 1; i >= 0; i--) {
+    const room = rooms[i];
+    const xs = room.points.map(p => p[0]);
+    const ys = room.points.map(p => p[1]);
+    const roomAabb = {
+      x: Math.min(...xs),
+      y: Math.min(...ys),
+      w: Math.max(...xs) - Math.min(...xs),
+      h: Math.max(...ys) - Math.min(...ys)
+    };
+    if (!rectIntersectsRect(roomAabb, rect)) continue;
+    const anyVertexInside = room.points.some(p =>
+      p[0] >= rect.x && p[0] <= rect.x + rect.w && p[1] >= rect.y && p[1] <= rect.y + rect.h
+    );
+    const anyCornerInside = corners.some(c => pointInPolygon(c, room.points));
+    if (anyVertexInside || anyCornerInside) {
+      results.push({ type: 'room', id: room.id });
+    }
+  }
+  return results;
+}
+
+/** Find any element inside a rectangle (order: entity, door, window, room) */
+export function hitAnyInRect(config, rect) {
+  const entities = hitEntitiesInRect(config.entities, config.rooms, rect);
+  if (entities.length > 0) return entities[0];
+  const doors = hitDoorsInRect(config.doors, rect);
+  if (doors.length > 0) return doors[0];
+  const windows = hitWindowsInRect(config.windows, rect);
+  if (windows.length > 0) return windows[0];
+  const rooms = hitRoomsInRect(config.rooms, rect);
+  if (rooms.length > 0) return rooms[0];
+  return null;
+}
+
 // ─── Area-based hit tests for multi-selection ───────────────────────────────
 
 /**

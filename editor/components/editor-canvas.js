@@ -55,6 +55,11 @@ export class EditorCanvas extends LitElement {
     this.stage.add(this.handlesLayer);
     this.roomLayer.setHandlesLayer(this.handlesLayer);
 
+    // Layer 4: Marquee overlay (selection rectangle)
+    this.marqueeLayer = new Konva.Layer();
+    this.marqueeLayer.listening(false);
+    this.stage.add(this.marqueeLayer);
+
     // Layer 4: Calibration line overlay (when calibrating scale)
     this.calibrationLayer = new Konva.Layer();
     this.calibrationLayer.listening(false);
@@ -62,13 +67,13 @@ export class EditorCanvas extends LitElement {
 
     // Create tools (they add temp shapes to the content layer)
     this.roomTool = new RoomTool(this.stage, this.contentLayer);
-    this.selectTool = new SelectTool(this.stage, this.contentLayer);
+    this.selectTool = new SelectTool(this.stage, this.contentLayer, this.marqueeLayer);
     this.doorTool = new DoorTool(this.stage, this.contentLayer);
     this.windowTool = new WindowTool(this.stage, this.contentLayer);
     this.entityTool = new EntityTool(this.stage, this.contentLayer);
 
-    // Activate default tool
-    this.selectTool.activate();
+    // Activate default tool (select is functional but not visually active)
+    this.switchTool(null);
 
     // Listen for tool changes and calibration overlay
     store.addEventListener('change', (e) => {
