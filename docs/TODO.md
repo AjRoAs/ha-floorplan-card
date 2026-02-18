@@ -2,7 +2,7 @@
 
 Archivo centralizado de tareas pendientes del proyecto.
 
-> Ultima actualizacion: 2026-02-18 (Etapa 4 completada)
+> Ultima actualizacion: 2026-02-18 (Etapa 5 — separación schema + importadores)
 
 ---
 
@@ -15,7 +15,22 @@ Archivo centralizado de tareas pendientes del proyecto.
 | **2** | Edicion avanzada | ✅ Completada (16 tareas) |
 | **3** | Multi-pisos + Preview | ✅ Completada (18 tareas) |
 | **4** | Pulido y extras | ✅ Completada |
-| | **Total** | **72 completados** |
+| **5** | Schema separado + Importadores externos | ✅ Completada |
+| | **Total** | **78 completados** |
+
+---
+
+## Etapa 5 — Schema separado + Importadores (completada)
+
+- [x] **5.1** · Separar plano arquitectónico (`floorplan:`) de entidades HA en el config schema. Sin backward compatibility. ✅
+- [x] **5.2** · Actualizar `configResolver`, `main.js`, `mockData.js` al nuevo schema. ✅
+- [x] **5.3** · `yaml-parser.js`: aceptar card YAML con `floorplan:` y floorplan-only YAML. ✅
+- [x] **5.4** · `yaml-serializer.js`: `configToYaml()` con `floorplan:` key; nueva `configToFloorplanYaml()`. ✅
+- [x] **5.5** · Importador Sweet Home 3D (`.sh3d`) con jszip. ✅
+- [x] **5.6** · Importador DXF (`.dxf`) con dxf-parser, conversión de unidades automática. ✅
+- [x] **5.7** · Importador SVG (`.svg`) nativo sin deps externas. ✅
+- [x] **5.8** · `importer-registry.js`: dispatch por extensión, integrado en toolbar. ✅
+- [x] **5.9** · Tests: 465 passing (36 nuevos). ✅
 
 ---
 

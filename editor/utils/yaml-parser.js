@@ -114,10 +114,18 @@ function validateFloorData(rooms, doors, windows, entities, errors, prefix = '')
 }
 
 /**
- * Parse YAML string to editor config.
- * Supports both flat format (single floor) and floors[] format (multi-floor).
+ * Parse YAML string to editor config (internal flat format).
+ *
+ * Accepts two input formats:
+ *   1. Card YAML   – has `floorplan:` key + `entities:` at root (output of configToYaml)
+ *   2. Floorplan YAML – has `rooms:` at root, no `type:` / `floorplan:` keys
+ *                       (output of importers / configToFloorplanYaml)
+ *
+ * Always returns the internal flat editor format:
+ *   { title, north_offset, rooms, doors, windows, entities, floors? }
+ *
  * @param {string} yamlString - YAML content
- * @returns {Object} - { config, errors }
+ * @returns {{ config: Object|null, errors: string[] }}
  */
 export function yamlToConfig(yamlString) {
   const errors = [];
@@ -140,44 +148,71 @@ export function yamlToConfig(yamlString) {
       entities: []
     };
 
-    // ── Multi-floor format ──
-    if (parsed.floors && Array.isArray(parsed.floors) && parsed.floors.length > 0) {
-      config.levels = parsed.levels ?? parsed.floors.length;
-      config.floors = parsed.floors.map((f, i) => {
+    // ── Determine source of architectural data ──
+    // Card YAML: floorplan: { rooms, doors, windows } or { floors: [] }
+    // Floorplan YAML: rooms / doors / windows at root directly
+    const fp = parsed.floorplan || parsed; // floorplan: block OR root (for floorplan-only YAMLs)
+    const cardEntities = parsed.entities || [];
+
+    // ── Multi-floor ──
+    if (fp.floors && Array.isArray(fp.floors) && fp.floors.length > 0) {
+      // Build allRoomIds for entity validation
+      const allRoomIds = new Set();
+      fp.floors.forEach(f => (f.rooms || []).forEach(r => r.id && allRoomIds.add(r.id)));
+
+      // Build roomId → floorIndex map for distributing card-level entities
+      const roomFloorMap = new Map();
+      fp.floors.forEach((f, i) => (f.rooms || []).forEach(r => roomFloorMap.set(r.id, i)));
+
+      // Parse and validate each floor (no per-floor entities in new schema)
+      config.floors = fp.floors.map((f, i) => {
         const prefix = `Floor ${i} > `;
         const rooms = parseRooms(f.rooms, errors, prefix);
         const doors = parseDoors(f.doors);
         const windows = parseWindows(f.windows);
-        const roomIds = new Set(rooms.map(r => r.id));
-        const entities = parseEntities(f.entities, roomIds);
-        validateFloorData(rooms, doors, windows, entities, errors, prefix);
+        validateFloorData(rooms, doors, windows, [], errors, prefix);
         return {
           id: f.id ?? i,
           name: f.name ?? (i === 0 ? 'Planta Baja' : `Piso ${i}`),
           elevation: f.elevation ?? i * 300,
           height: f.height ?? 300,
-          rooms, doors, windows, entities
+          rooms, doors, windows,
+          entities: [] // filled below after card-level entity distribution
         };
       });
 
-      // Working set = first floor
-      if (config.floors.length > 0) {
-        const f0 = config.floors[0];
-        config.rooms = f0.rooms;
-        config.doors = f0.doors;
-        config.windows = f0.windows;
-        config.entities = f0.entities;
+      // Parse card-level entities, validate against all room IDs
+      const parsedEntities = parseEntities(cardEntities, allRoomIds);
+      for (const ent of parsedEntities) {
+        if (ent.room && !allRoomIds.has(ent.room)) {
+          errors.push(`Entity "${ent.entity_id}": references unknown room "${ent.room}"`);
+        }
       }
+
+      // Distribute entities to their floor
+      parsedEntities.forEach(e => {
+        const fi = (e.room && roomFloorMap.has(e.room)) ? roomFloorMap.get(e.room) : 0;
+        config.floors[fi].entities.push(e);
+      });
+
+      config.levels = config.floors.length;
+
+      // Working set = first floor
+      const f0 = config.floors[0];
+      config.rooms    = f0.rooms;
+      config.doors    = f0.doors;
+      config.windows  = f0.windows;
+      config.entities = f0.entities;
 
       return { config, errors };
     }
 
-    // ── Flat format (single floor, backward compatible) ──
-    config.rooms = parseRooms(parsed.rooms, errors);
-    config.doors = parseDoors(parsed.doors);
-    config.windows = parseWindows(parsed.windows);
+    // ── Single-floor ──
+    config.rooms = parseRooms(fp.rooms, errors);
+    config.doors = parseDoors(fp.doors);
+    config.windows = parseWindows(fp.windows);
     const roomIds = new Set(config.rooms.map(r => r.id));
-    config.entities = parseEntities(parsed.entities, roomIds);
+    config.entities = parseEntities(cardEntities, roomIds);
     validateFloorData(config.rooms, config.doors, config.windows, config.entities, errors);
 
     return { config, errors };

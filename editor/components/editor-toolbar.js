@@ -800,14 +800,13 @@ export class EditorToolbar extends LitElement {
   _importYaml() {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.yaml,.yml,.txt';
+    input.accept = '.yaml,.yml,.txt,.sh3d,.dxf,.svg';
     input.onchange = async (e) => {
       const file = e.target.files[0];
       if (!file) return;
       try {
-        const text = await file.text();
-        const { yamlToConfig } = await import('../utils/yaml-parser.js');
-        const result = yamlToConfig(text);
+        const { importFile } = await import('../importers/importer-registry.js');
+        const result = await importFile(file);
         if (result.config) {
           const c = result.config;
           const summary = [

@@ -70,54 +70,76 @@ function serializeEntities(entities, sf = 1) {
 }
 
 /**
- * Convert editor config to YAML for Home Assistant.
- * Multi-floor configs use floors[]; single-floor uses flat format.
+ * Build the floorplan section (architectural data only: rooms, doors, windows).
+ * Used by both configToYaml and configToFloorplanYaml.
+ * @returns {Object} plain object ready for yaml.dump (no type/title/entities)
+ */
+function buildFloorplanSection(config, sf) {
+  if (config.floors && config.floors.length > 1) {
+    return {
+      floors: config.floors.map(floor => {
+        const f = { id: floor.id, name: floor.name };
+        if (floor.elevation != null && floor.elevation !== 0) f.elevation = scale(floor.elevation, sf);
+        if (floor.height != null && floor.height !== 300) f.height = scale(floor.height, sf);
+        const rooms = serializeRooms(floor.rooms, sf);
+        const doors = serializeDoors(floor.doors, sf);
+        const windows = serializeWindows(floor.windows, sf);
+        if (rooms) f.rooms = rooms;
+        if (doors) f.doors = doors;
+        if (windows) f.windows = windows;
+        return f;
+      })
+    };
+  }
+
+  const out = {};
+  const rooms = serializeRooms(config.rooms, sf);
+  const doors = serializeDoors(config.doors, sf);
+  const windows = serializeWindows(config.windows, sf);
+  if (rooms) out.rooms = rooms;
+  if (doors) out.doors = doors;
+  if (windows) out.windows = windows;
+  return out;
+}
+
+/**
+ * Convert editor config to standalone floorplan YAML (architectural data only).
+ * Output is meant to be saved to /local/floorplan/mi_casa.yaml.
+ * No type, title, or entities — pure geometry.
+ */
+export function configToFloorplanYaml(config) {
+  const sf = config.scale_factor ?? 1;
+  const fp = buildFloorplanSection(config, sf);
+  return yaml.dump(fp, { lineWidth: -1, noRefs: true, sortKeys: false });
+}
+
+/**
+ * Convert editor config to full card YAML for Home Assistant.
+ * Architectural data is nested under `floorplan:` key.
+ * Entities stay at card level.
  */
 export function configToYaml(config) {
+  const sf = config.scale_factor ?? 1;
+
   const output = {
     type: 'custom:floorplan-card',
     title: config.title || '',
     north_offset: config.north_offset || 0,
   };
 
-  const sf = config.scale_factor ?? 1;
+  // ── floorplan: block (rooms, doors, windows) ──
+  const fp = buildFloorplanSection(config, sf);
+  if (Object.keys(fp).length > 0) output.floorplan = fp;
 
-  // ── Multi-floor format ──
+  // ── entities: always at card level ──
+  let allEntities;
   if (config.floors && config.floors.length > 1) {
-    output.levels = config.floors.length;
-    output.floors = config.floors.map(floor => {
-      const f = {
-        id: floor.id,
-        name: floor.name,
-      };
-      if (floor.elevation != null && floor.elevation !== 0) f.elevation = scale(floor.elevation, sf);
-      if (floor.height != null && floor.height !== 300) f.height = scale(floor.height, sf);
-
-      const rooms = serializeRooms(floor.rooms, sf);
-      const doors = serializeDoors(floor.doors, sf);
-      const windows = serializeWindows(floor.windows, sf);
-      const entities = serializeEntities(floor.entities, sf);
-
-      if (rooms) f.rooms = rooms;
-      if (doors) f.doors = doors;
-      if (windows) f.windows = windows;
-      if (entities) f.entities = entities;
-
-      return f;
-    });
-
-    return yaml.dump(output, { lineWidth: -1, noRefs: true, sortKeys: false });
+    // Collect entities from all floors into a flat card-level array
+    allEntities = config.floors.flatMap(f => f.entities || []);
+  } else {
+    allEntities = config.entities || [];
   }
-
-  // ── Flat format (single floor, backward compatible) ──
-  const rooms = serializeRooms(config.rooms, sf);
-  const doors = serializeDoors(config.doors, sf);
-  const windows = serializeWindows(config.windows, sf);
-  const entities = serializeEntities(config.entities, sf);
-
-  if (rooms) output.rooms = rooms;
-  if (doors) output.doors = doors;
-  if (windows) output.windows = windows;
+  const entities = serializeEntities(allEntities, sf);
   if (entities) output.entities = entities;
 
   return yaml.dump(output, { lineWidth: -1, noRefs: true, sortKeys: false });

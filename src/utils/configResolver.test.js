@@ -152,13 +152,15 @@ describe('configResolver', () => {
 
     it('normalizes single-floor config to floors array', () => {
       const config = {
-        rooms: [{ id: 'r1', points: [[0, 0], [100, 0], [100, 50], [0, 50]] }],
-        doors: [{ x: 50, z: 0 }],
-        windows: [{ x: 25, z: 0 }],
-        entities: [{ entity_id: 'light.test', type: 'light' }]
+        floorplan: {
+          rooms: [{ id: 'r1', points: [[0, 0], [100, 0], [100, 50], [0, 50]] }],
+          doors: [{ x: 50, z: 0 }],
+          windows: [{ x: 25, z: 0 }],
+        },
+        entities: [{ entity_id: 'light.test', room: 'r1', type: 'light' }]
       };
       const result = resolveConfig(config);
-      expect(result.levels).toBe(FLOOR_DEFAULTS.levels);
+      expect(result.levels).toBe(1);
       expect(result.floors).toHaveLength(1);
       expect(result.floors[0].id).toBe(0);
       expect(result.floors[0].rooms).toHaveLength(1);
@@ -169,19 +171,21 @@ describe('configResolver', () => {
 
     it('preserves multi-floor config structure', () => {
       const config = {
-        levels: 2,
-        floors: [
-          {
-            id: 0,
-            name: 'Ground Floor',
-            rooms: [{ id: 'r1', points: [[0, 0], [100, 0], [100, 50], [0, 50]] }]
-          },
-          {
-            id: 1,
-            name: 'First Floor',
-            rooms: [{ id: 'r2', points: [[0, 0], [100, 0], [100, 50], [0, 50]] }]
-          }
-        ]
+        floorplan: {
+          floors: [
+            {
+              id: 0,
+              name: 'Ground Floor',
+              rooms: [{ id: 'r1', points: [[0, 0], [100, 0], [100, 50], [0, 50]] }]
+            },
+            {
+              id: 1,
+              name: 'First Floor',
+              rooms: [{ id: 'r2', points: [[0, 0], [100, 0], [100, 50], [0, 50]] }]
+            }
+          ]
+        },
+        entities: []
       };
       const result = resolveConfig(config);
       expect(result.levels).toBe(2);
@@ -192,11 +196,10 @@ describe('configResolver', () => {
 
     it('generates floor IDs if not provided', () => {
       const config = {
-        levels: 2,
-        floors: [
-          { rooms: [] },
-          { rooms: [] }
-        ]
+        floorplan: {
+          floors: [{ rooms: [] }, { rooms: [] }]
+        },
+        entities: []
       };
       const result = resolveConfig(config);
       expect(result.floors[0].id).toBe(0);
@@ -205,13 +208,35 @@ describe('configResolver', () => {
 
     it('resolves rooms in each floor', () => {
       const config = {
-        levels: 1,
-        floors: [{
-          rooms: [{ id: 'test', points: [[0, 0], [100, 0], [100, 50], [0, 50]] }]
-        }]
+        floorplan: {
+          floors: [{
+            rooms: [{ id: 'test', points: [[0, 0], [100, 0], [100, 50], [0, 50]] }]
+          }]
+        },
+        entities: []
       };
       const result = resolveConfig(config);
       expect(result.floors[0].rooms[0].center).toEqual({ x: 50, z: 25 });
+    });
+
+    it('distributes multi-floor entities to the correct floor by room membership', () => {
+      const config = {
+        floorplan: {
+          floors: [
+            { id: 0, rooms: [{ id: 'r1', points: [[0,0],[100,0],[100,50],[0,50]] }] },
+            { id: 1, rooms: [{ id: 'r2', points: [[0,0],[100,0],[100,50],[0,50]] }] }
+          ]
+        },
+        entities: [
+          { entity_id: 'light.floor0', room: 'r1', type: 'light' },
+          { entity_id: 'light.floor1', room: 'r2', type: 'light' }
+        ]
+      };
+      const result = resolveConfig(config);
+      expect(result.floors[0].entities).toHaveLength(1);
+      expect(result.floors[0].entities[0].entity_id).toBe('light.floor0');
+      expect(result.floors[1].entities).toHaveLength(1);
+      expect(result.floors[1].entities[0].entity_id).toBe('light.floor1');
     });
   });
 

@@ -219,9 +219,7 @@ export class FloorplanCard extends LitElement {
     return {
       title: "Floorplan",
       north_offset: 0,
-      rooms: [],
-      windows: [],
-      doors: [],
+      floorplan: { rooms: [], windows: [], doors: [] },
       entities: [],
     };
   }
@@ -231,7 +229,8 @@ export class FloorplanCard extends LitElement {
     if (!config) {
       throw new Error(t('card.error.configRequired'));
     }
-    if (!config.rooms && (!config.floors || !Array.isArray(config.floors) || config.floors.length === 0)) {
+    const fp = config.floorplan || {};
+    if (!fp.rooms && (!fp.floors || !Array.isArray(fp.floors) || fp.floors.length === 0)) {
       throw new Error(t('card.error.roomsRequired'));
     }
     this.config = config;

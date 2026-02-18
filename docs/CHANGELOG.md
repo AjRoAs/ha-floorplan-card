@@ -6,6 +6,28 @@ All notable changes to the project are documented here.
 
 ## [Unreleased] — 2026-02-18
 
+### Config schema — Separación plano / entidades (v1.4)
+
+- **Nuevo schema**: Los datos arquitectónicos se mueven bajo la clave `floorplan:` en el YAML de la tarjeta. Las entidades HA permanecen al nivel raíz. Sin backward compatibility.
+- **`src/utils/configResolver.js`**: Lee `config.floorplan.rooms/doors/windows/floors`. En multi-floor, entidades del card level se distribuyen automáticamente al piso correcto por `room` membership.
+- **`src/main.js`**: `setConfig()` y `getStubConfig()` actualizados al nuevo schema.
+- **`src/mockData.js`**: `MOCK_CONFIG` y `MOCK_CONFIG_MULTI_LEVEL` reestructurados.
+- **`editor/utils/yaml-parser.js`**: Acepta card YAML con `floorplan:` wrapper y floorplan-only YAML (sin wrapper) mediante fallback.
+- **`editor/utils/yaml-serializer.js`**: `configToYaml()` genera `floorplan:` key; nueva función `configToFloorplanYaml()` exporta solo arquitectura.
+- **Tests**: Todos los tests de card y editor actualizados al nuevo schema. Añadidos 5 tests nuevos de yaml-parser cubriendo el formato `floorplan:`.
+
+### Editor — Importadores de planos externos
+
+- **`editor/importers/sh3d-importer.js`**: Importa Sweet Home 3D (`.sh3d`). Extrae rooms desde `<room>` y puertas/ventanas desde `<doorOrWindow>` (heurística por altura). Convierte colores SH3D a `#RRGGBB`. 12 tests.
+- **`editor/importers/dxf-importer.js`**: Importa DXF (`.dxf`). `LWPOLYLINE` cerradas → rooms; `INSERT` con nombre `door`/`window` → aperturas. Auto-detecta `$INSUNITS` y convierte a cm (mm/cm/m/pulgadas/pies). 10 tests.
+- **`editor/importers/svg-importer.js`**: Importa SVG (`.svg`, sin deps externas). `<polygon>` y `<path Z>` → rooms con Y-flip. `<rect id="door...">` / `class="window..."` → aperturas. Soporta `scaleFactor` y `viewBox`. 14 tests.
+- **`editor/importers/importer-registry.js`**: Dispatcher por extensión de archivo que devuelve `{ config, errors }` compatible con el flujo existente de import/merge.
+- **`editor/components/editor-toolbar.js`**: `_importYaml` usa el registry; `input.accept` ampliado a `.yaml,.yml,.txt,.sh3d,.dxf,.svg`.
+- **`docs/CONFIG_FORMAT.md`**: Reescrito para documentar el nuevo schema y tabla de importadores.
+- **Deps**: `jszip@3.10.1`, `dxf-parser@1.1.2` añadidas.
+
+---
+
 ### Editor — Etapa 4 (extras)
 
 #### Import

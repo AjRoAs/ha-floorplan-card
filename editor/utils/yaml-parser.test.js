@@ -394,4 +394,142 @@ rooms:
     expect(config).toBeNull();
     expect(errors).toEqual(['Invalid YAML structure']);
   });
+
+  // ── Card YAML format (new schema with floorplan: wrapper) ──
+
+  it('should parse card YAML with floorplan: wrapper', () => {
+    const yaml = `
+type: 'custom:floorplan-card'
+title: 'My Home'
+north_offset: 45
+floorplan:
+  rooms:
+    - id: living
+      name: Living Room
+      color: '#e2e8f0'
+      points:
+        - [0, 0]
+        - [400, 0]
+        - [400, 300]
+        - [0, 300]
+entities:
+  - entity_id: 'light.living'
+    room: 'living'
+    type: 'light'
+`;
+    const { config, errors } = yamlToConfig(yaml);
+    expect(errors).toEqual([]);
+    expect(config.title).toBe('My Home');
+    expect(config.north_offset).toBe(45);
+    expect(config.rooms).toHaveLength(1);
+    expect(config.rooms[0].id).toBe('living');
+    expect(config.entities).toHaveLength(1);
+    expect(config.entities[0].entity_id).toBe('light.living');
+  });
+
+  it('should parse card YAML with floorplan: doors and windows', () => {
+    const yaml = `
+type: 'custom:floorplan-card'
+floorplan:
+  rooms:
+    - id: hall
+      points: [[0,0],[200,0],[200,200],[0,200]]
+  doors:
+    - x: 100
+      z: 0
+      w: 90
+      rot: 0
+  windows:
+    - x: 0
+      z: 100
+      w: 120
+entities: []
+`;
+    const { config, errors } = yamlToConfig(yaml);
+    expect(errors).toEqual([]);
+    expect(config.rooms).toHaveLength(1);
+    expect(config.doors).toHaveLength(1);
+    expect(config.doors[0].x).toBe(100);
+    expect(config.windows).toHaveLength(1);
+    expect(config.windows[0].x).toBe(0);
+    expect(config.entities).toHaveLength(0);
+  });
+
+  it('should parse floorplan-only YAML (no floorplan: wrapper, no entities)', () => {
+    const yaml = `
+rooms:
+  - id: bedroom
+    points: [[0,0],[300,0],[300,250],[0,250]]
+doors:
+  - x: 150
+    z: 0
+`;
+    const { config, errors } = yamlToConfig(yaml);
+    expect(errors).toEqual([]);
+    expect(config.rooms).toHaveLength(1);
+    expect(config.rooms[0].id).toBe('bedroom');
+    expect(config.doors).toHaveLength(1);
+    expect(config.entities).toHaveLength(0);
+  });
+
+  it('should parse multi-floor card YAML with floorplan: floors', () => {
+    const yaml = `
+type: 'custom:floorplan-card'
+title: 'Two Story'
+floorplan:
+  floors:
+    - id: 0
+      name: 'Ground'
+      elevation: 0
+      height: 300
+      rooms:
+        - id: living
+          points: [[0,0],[400,0],[400,300],[0,300]]
+    - id: 1
+      name: 'First'
+      elevation: 300
+      height: 300
+      rooms:
+        - id: bedroom
+          points: [[0,0],[400,0],[400,300],[0,300]]
+entities:
+  - entity_id: 'light.living'
+    room: 'living'
+    type: 'light'
+  - entity_id: 'light.bedroom'
+    room: 'bedroom'
+    type: 'light'
+`;
+    const { config, errors } = yamlToConfig(yaml);
+    expect(errors).toEqual([]);
+    expect(config.floors).toHaveLength(2);
+    expect(config.floors[0].name).toBe('Ground');
+    expect(config.floors[1].name).toBe('First');
+    // Entities distributed to correct floors
+    expect(config.floors[0].entities).toHaveLength(1);
+    expect(config.floors[0].entities[0].entity_id).toBe('light.living');
+    expect(config.floors[1].entities).toHaveLength(1);
+    expect(config.floors[1].entities[0].entity_id).toBe('light.bedroom');
+  });
+
+  it('should isolate entities in card YAML from architectural data in floorplan:', () => {
+    // entities at root level should NOT be treated as part of floorplan structure
+    const yaml = `
+type: 'custom:floorplan-card'
+floorplan:
+  rooms:
+    - id: r1
+      points: [[0,0],[100,0],[100,100],[0,100]]
+entities:
+  - entity_id: 'sensor.temp'
+    room: 'r1'
+    type: 'sensor'
+    height_offset: 0.5
+`;
+    const { config, errors } = yamlToConfig(yaml);
+    expect(errors).toEqual([]);
+    expect(config.rooms).toHaveLength(1);
+    expect(config.entities).toHaveLength(1);
+    expect(config.entities[0].height_offset).toBe(0.5);
+  });
 });

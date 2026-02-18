@@ -2,6 +2,9 @@
 
 Documentación del formato de configuración, flujo entre Home Assistant y la tarjeta, y esquema de datos.
 
+> **v1.4+**: Los datos arquitectónicos se separaron bajo la clave `floorplan:`. Las entidades van
+> siempre al nivel raíz del card. Ver sección 2 para el nuevo schema.
+
 ---
 
 ## 1. Flujo de configuración (estándar Home Assistant)
@@ -33,20 +36,89 @@ Documentación del formato de configuración, flujo entre Home Assistant y la ta
 
 ---
 
-## 2. Formato interno (objeto JavaScript)
+## 2. Schema del card YAML (v1.4+)
+
+La configuración separa el **plano arquitectónico** (`floorplan:`) de las **entidades HA** (raíz del card):
+
+```yaml
+type: custom:floorplan-card
+title: "Mi Casa"
+north_offset: 90
+
+# ── Datos arquitectónicos ────────────────────────────────
+floorplan:
+  rooms:
+    - id: living
+      name: Sala
+      color: '#e2e8f0'
+      points: [[0,0],[400,0],[400,300],[0,300]]
+  doors:
+    - x: 400
+      z: 150
+      w: 90
+      rot: 90
+      swing: 'in'
+  windows:
+    - x: 200
+      z: 0
+      w: 150
+      y: 90
+
+# ── Entidades HA (siempre al nivel raíz) ─────────────────
+entities:
+  - entity_id: light.living_main
+    room: living
+    type: light
+```
+
+**Multi-piso** — floors bajo `floorplan:`, entidades al nivel card:
+
+```yaml
+floorplan:
+  floors:
+    - id: 0
+      name: "Planta Baja"
+      elevation: 0
+      height: 300
+      rooms: [...]
+    - id: 1
+      name: "Piso 1"
+      elevation: 300
+      rooms: [...]
+entities:
+  - entity_id: light.living
+    room: living   # distribuido automáticamente al piso correcto
+```
+
+**Formato floorplan-only** (exportado por el editor e importadores):
+
+```yaml
+rooms:
+  - id: living
+    points: [[0,0],[400,0],[400,300],[0,300]]
+doors:
+  - x: 400
+    z: 150
+```
+
+---
+
+## 3. Formato interno (objeto JavaScript)
 
 El objeto que recibe `setConfig(config)` tiene esta forma:
 
 ```typescript
-interface FloorplanConfig {
+interface FloorplanCardConfig {
+  type: string;
   title?: string;
   north_offset?: number;
-  levels?: number;           // default: 1
-  rooms?: RoomConfig[];      // cuando levels === 1
-  windows?: WindowConfig[];
-  doors?: DoorConfig[];
+  floorplan: {
+    rooms?: RoomConfig[];
+    doors?: DoorConfig[];
+    windows?: WindowConfig[];
+    floors?: FloorConfig[];
+  };
   entities?: EntityConfig[];
-  floors?: FloorConfig[];    // cuando levels > 1
 }
 
 interface FloorConfig {
@@ -57,7 +129,6 @@ interface FloorConfig {
   rooms: RoomConfig[];
   windows?: WindowConfig[];
   doors?: DoorConfig[];
-  entities: EntityConfig[];
 }
 
 interface RoomConfig {
@@ -111,91 +182,47 @@ interface EntityConfig {
 
 ---
 
-## 3. Resolución interna (configResolver)
+## 4. Resolución interna (configResolver)
 
-Antes de usar la config, la tarjeta la procesa:
+`src/utils/configResolver.js` normaliza el card config antes de usarlo en las vistas:
 
-| Entrada (usuario)     | Resolución interna              |
-|-----------------------|---------------------------------|
-| `config`              | `resolveConfig()` → `floors[]`  |
-| `levels === 1`        | Root → `floors: [{ rooms, windows, doors, entities }]` |
-| `levels > 1`          | `floors` array usado tal cual   |
-| `rooms`               | Se añade `center`, `walls` (de `open_walls`) |
-| `windows` sin `w`/`h` | Se aplican `width_percent`, `height_percent` |
-| `windows`/`doors`     | `entity_id` o `entities` → array `entities`  |
-| `entities` sin posición | Se aplican defaults por tipo  |
-
-La salida es un objeto enriquecido que usan las vistas 2D y 3D.
+| Entrada (usuario)                 | Resolución interna                              |
+|-----------------------------------|-------------------------------------------------|
+| `config.floorplan.rooms`          | Extraído; `rooms[]` en config interno           |
+| `config.floorplan.floors`         | Procesado como multi-floor                      |
+| `config.entities`                 | Distribuidos por `room` membership a cada floor |
+| `rooms`                           | Se añade `center`, `walls` (de `open_walls`)    |
+| `windows` sin `w`/`h`             | Se aplican `width_percent`, `height_percent`    |
+| `windows`/`doors`                 | `entity_id` legacy → array `entities`           |
+| `entities` sin posición           | Se aplican defaults por tipo                    |
 
 ---
 
-## 4. Relación YAML ↔ Objeto
+## 5. Importadores de planos externos
 
-En Lovelace el usuario escribe YAML. Home Assistant lo convierte a objeto:
+El editor soporta importación desde formatos externos vía `editor/importers/`.
+Todos producen **formato floorplan-only** (arquitectura sin entidades).
 
-```yaml
-# Lo que el usuario escribe en Lovelace
-rooms:
-  - id: living
-    name: Living
-    color: "#e2e8f0"
-    points: [[0,0], [400,0], [400,300], [0,300]]
-```
+| Formato              | Extensión       | Librería        | Extrae                                                                  |
+|----------------------|-----------------|-----------------|-------------------------------------------------------------------------|
+| YAML card/floorplan  | `.yaml`, `.yml` | js-yaml         | Rooms, doors, windows, entities (si las hay)                           |
+| Sweet Home 3D        | `.sh3d`         | jszip           | `<room>` → rooms; `<doorOrWindow>` → door/window por altura             |
+| DXF                  | `.dxf`          | dxf-parser      | `LWPOLYLINE` cerradas → rooms; `INSERT` con nombre `door`/`window`      |
+| SVG                  | `.svg`          | DOMParser nativo| `<polygon>`/`<path Z>` → rooms; `<rect id="door...">`/`class="window"` |
 
-```javascript
-// Lo que recibe la tarjeta
-config.rooms = [
-  { id: 'living', name: 'Living', color: '#e2e8f0', points: [[0,0], [400,0], [400,300], [0,300]] }
-];
-```
-
-Estructura equivalente en ambos lados; solo cambia la sintaxis (YAML vs JS).
+**Convenciones de todos los importadores:**
+- Unidades convertidas a **centímetros**
+- Origen: esquina inferior-izquierda (Y-flip aplicado en SVG y SH3D)
+- IDs sanitizados a `slug_format` (`[a-z0-9_]`)
+- Entidades **nunca incluidas** — deben añadirse manualmente en el editor
+- Color preservado si el formato lo provee; fallback a `#e2e8f0`
 
 ---
 
-## 5. Configuración de demo
+## 6. Configuración de demo
 
-Hay una configuración de ejemplo en la raíz del proyecto:
-
-- **`config.example.yaml`** — Config completa para copiar en Lovelace (YAML).
-
-Para desarrollo local, `src/mockData.js` exporta `MOCK_CONFIG` con la misma estructura en JavaScript.
-
----
-
-## 6. Multi-piso (levels > 1)
-
-Cuando `levels > 1` se usa el array `floors`. Cada piso tiene sus propios `rooms`, `windows`, `doors` y `entities`. Aparece un selector de piso en el header. En vista 3D se puede activar el modo apilado.
-
-```yaml
-levels: 2
-floors:
-  - id: 0
-    name: "Planta Baja"
-    elevation: 0        # cm desde el suelo (default: id * 300)
-    height: 300          # cm — altura del piso (default: 300)
-    rooms: [...]
-    windows: [...]
-    doors: [...]
-    entities: [...]
-  - id: 1
-    name: "Piso 1"
-    elevation: 300
-    height: 300
-    rooms: [...]
-    windows: [...]
-    doors: [...]
-    entities: [...]
-```
-
-Con `levels === 1` (por defecto) la estructura plana (`rooms`, `windows`, etc. en la raíz) se normaliza a un único piso.
-
-**Propiedades de floor:**
-- `id`: Identificador (default: índice)
-- `name`: Nombre a mostrar en el selector
-- `elevation`: Altura en cm desde el nivel 0 (default: `id * 300`)
-- `height`: Altura del piso en cm (default: 300)
-- `rooms`, `windows`, `doors`, `entities`: Misma estructura que en formato plano
+- **`config.example.yaml`** — Config completa para copiar en Lovelace.
+- `src/mockData.js` exporta `MOCK_CONFIG` en JavaScript para desarrollo local.
 
 ---
 
@@ -236,9 +263,10 @@ En el dashboard de Lovelace se incluye la tarjeta así:
 type: custom:floorplan-card
 title: "Mi Plano"
 north_offset: 90
-rooms: [...]
-windows: [...]
-doors: [...]
+floorplan:
+  rooms: [...]
+  doors: [...]
+  windows: [...]
 entities: [...]
 ```
 
@@ -249,4 +277,5 @@ type: custom:floorplan-card
 !include config/floorplan.yaml
 ```
 
-El contenido de `floorplan.yaml` debe ser un fragmento válido de config de tarjeta Lovelace (objeto que se fusiona con la tarjeta).
+El contenido de `floorplan.yaml` debe incluir la clave `floorplan:` para los datos
+arquitectónicos y `entities:` para las entidades HA.

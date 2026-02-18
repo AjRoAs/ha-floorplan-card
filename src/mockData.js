@@ -7,6 +7,7 @@
 export const MOCK_CONFIG = {
   title: "Vista Previa Desarrollo",
   north_offset: 90,
+  floorplan: {
   rooms: [
     {
       id: "visitorRestroom",
@@ -199,7 +200,7 @@ export const MOCK_CONFIG = {
     },
   ],
   windows: [
-    { x: 1661, z: 284, w: 410, height_percent: 100, y: 0, rot: 90 },
+    { x: 1661, z: 284, w: 410, height_percent: 100, y: 0, rot: 90 }, // eslint-disable-line
     { x: 1661, z: 810, w: 325, height_percent: 100, y: 0, rot: 90 },
     { x: 1462, z: 972, w: 150, rot: 0 },
     { x: 1661, z: 400, w: 80, rot: 90 },
@@ -246,6 +247,7 @@ export const MOCK_CONFIG = {
       entities: ["binary_sensor.kitchen_door"],
     },
   ],
+  }, // end floorplan
   entities: [
     {
       entity_id: "light.living_main",
@@ -316,95 +318,84 @@ export const MOCK_CONFIG = {
 export const MOCK_CONFIG_MULTI_LEVEL = {
   title: "Casa 2 Pisos",
   north_offset: 90,
-  levels: 2,
-  floors: [
-    {
-      id: 0,
-      name: "Planta Baja",
-      rooms: [
-        {
-          id: "living_pb",
-          name: "Living",
-          color: "#e2e8f0",
-          points: [
-            [0, 0],
-            [400, 0],
-            [400, 300],
-            [0, 300],
-          ],
-        },
-        {
-          id: "kitchen_pb",
-          name: "Cocina",
-          color: "#d0d3cc",
-          points: [
-            [400, 0],
-            [600, 0],
-            [600, 200],
-            [400, 200],
-          ],
-        },
-      ],
-      windows: [{ x: 400, z: 150, w: 120, h: 100, y: 90, rot: 90 }],
-      doors: [
-        {
-          x: 200,
-          z: 300,
-          w: 90,
-          h: 210,
-          rot: 0,
-          swing: "in",
-          entities: ["binary_sensor.door_pb"],
-        },
-      ],
-      entities: [
-        {
-          entity_id: "light.living_pb",
-          room: "living_pb",
-          type: "light",
-          light_type: "bulb",
-        },
-        { entity_id: "sensor.temp_pb", room: "living_pb", type: "sensor" },
-      ],
-    },
-    {
-      id: 1,
-      name: "Piso 1",
-      rooms: [
-        {
-          id: "dorm_p1",
-          name: "Dormitorio",
-          color: "#bebe9e",
-          points: [
-            [0, 0],
-            [400, 0],
-            [400, 300],
-            [0, 300],
-          ],
-        },
-        {
-          id: "bath_p1",
-          name: "Baño",
-          color: "#d0d3cc",
-          points: [
-            [400, 0],
-            [500, 0],
-            [500, 200],
-            [400, 200],
-          ],
-        },
-      ],
-      windows: [{ x: 400, z: 100, w: 120, h: 120, y: 0, rot: 90 }],
-      doors: [],
-      entities: [
-        {
-          entity_id: "light.dorm_p1",
-          room: "dorm_p1",
-          type: "light",
-          light_type: "bulb",
-        },
-      ],
-    },
+  floorplan: {
+    floors: [
+      {
+        id: 0,
+        name: "Planta Baja",
+        rooms: [
+          {
+            id: "living_pb",
+            name: "Living",
+            color: "#e2e8f0",
+            points: [
+              [0, 0],
+              [400, 0],
+              [400, 300],
+              [0, 300],
+            ],
+          },
+          {
+            id: "kitchen_pb",
+            name: "Cocina",
+            color: "#d0d3cc",
+            points: [
+              [400, 0],
+              [600, 0],
+              [600, 200],
+              [400, 200],
+            ],
+          },
+        ],
+        windows: [{ x: 400, z: 150, w: 120, h: 100, y: 90, rot: 90 }],
+        doors: [
+          {
+            x: 200,
+            z: 300,
+            w: 90,
+            h: 210,
+            rot: 0,
+            swing: "in",
+            entities: ["binary_sensor.door_pb"],
+          },
+        ],
+      },
+      {
+        id: 1,
+        name: "Piso 1",
+        rooms: [
+          {
+            id: "dorm_p1",
+            name: "Dormitorio",
+            color: "#bebe9e",
+            points: [
+              [0, 0],
+              [400, 0],
+              [400, 300],
+              [0, 300],
+            ],
+          },
+          {
+            id: "bath_p1",
+            name: "Baño",
+            color: "#d0d3cc",
+            points: [
+              [400, 0],
+              [500, 0],
+              [500, 200],
+              [400, 200],
+            ],
+          },
+        ],
+        windows: [{ x: 400, z: 100, w: 120, h: 120, y: 0, rot: 90 }],
+        doors: [],
+      },
+    ],
+  },
+  entities: [
+    { entity_id: "light.living_pb", room: "living_pb", type: "light", light_type: "bulb" },
+    { entity_id: "sensor.temp_pb", room: "living_pb", type: "sensor" },
+    { entity_id: "light.dorm_p1", room: "dorm_p1", type: "light", light_type: "bulb" },
   ],
 };
 

@@ -5,19 +5,36 @@ import { t } from "../i18n/index.js";
 const roomCenterCache = new WeakMap();
 
 /**
- * Resolve config and normalize to floors array.
- * - levels === 1, no floors: root rooms/windows/doors/entities → single floor
- * - floors array present: use it, resolve each floor
- * @param {Object} config - Raw config
+ * Resolve config with separated floorplan and entities.
+ * Expects: { floorplan: { rooms, doors, windows, floors? }, entities: [], ... }
+ * - Single-floor: floorplan.rooms/doors/windows + card-level entities
+ * - Multi-floor: floorplan.floors[] (rooms/doors/windows per floor) + card-level entities
+ *   → entities auto-distributed to their floor by room membership
+ * @param {Object} config - Card config object from setConfig()
  * @returns {Object} Config with levels and floors[]
  */
 export function resolveConfig(config) {
   if (!config) return null;
-  const levels = config.levels ?? FLOOR_DEFAULTS.levels;
+
+  const fp = config.floorplan || {};
+  const cardEntities = config.entities || [];
 
   let floors;
-  if (config.floors && Array.isArray(config.floors) && config.floors.length > 0) {
-    floors = config.floors.map((f, i) => ({
+
+  if (fp.floors && Array.isArray(fp.floors) && fp.floors.length > 0) {
+    // ── Multi-floor: distribute card-level entities to their floor by room membership ──
+    const roomFloorMap = new Map();
+    fp.floors.forEach((f, i) => {
+      (f.rooms || []).forEach(r => roomFloorMap.set(r.id, i));
+    });
+
+    const buckets = fp.floors.map(() => []);
+    cardEntities.forEach(e => {
+      const fi = (e.room && roomFloorMap.has(e.room)) ? roomFloorMap.get(e.room) : 0;
+      buckets[fi].push(e);
+    });
+
+    floors = fp.floors.map((f, i) => ({
       id: f.id ?? i,
       name: f.name ?? (i === 0 ? t('common.floor.ground') : t('common.floor.name', { index: i })),
       elevation: f.elevation ?? i * FLOOR_DEFAULTS.FLOOR_HEIGHT,
@@ -25,24 +42,25 @@ export function resolveConfig(config) {
       rooms: resolveRooms(f.rooms),
       windows: resolveWindows(f.windows),
       doors: f.doors ?? [],
-      entities: resolveEntities(f.entities),
+      entities: resolveEntities(buckets[i]),
     }));
   } else {
+    // ── Single-floor ──
     floors = [
       {
         id: 0,
         name: t('common.floor.single'),
         elevation: 0,
         height: FLOOR_DEFAULTS.FLOOR_HEIGHT,
-        rooms: resolveRooms(config.rooms),
-        windows: resolveWindows(config.windows),
-        doors: config.doors ?? [],
-        entities: resolveEntities(config.entities),
+        rooms: resolveRooms(fp.rooms),
+        windows: resolveWindows(fp.windows),
+        doors: fp.doors ?? [],
+        entities: resolveEntities(cardEntities),
       },
     ];
   }
 
-  return { ...config, levels, floors };
+  return { ...config, levels: floors.length, floors };
 }
 
 /**
