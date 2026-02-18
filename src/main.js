@@ -202,11 +202,7 @@ export class FloorplanCard extends LitElement {
     this._filtersOpen = false;
     this._view3DReady = false;
     this._view3DLoading = false;
-    // Mock data only in dev mode — HA sets hass/config via setConfig() and hass setter
-    if (import.meta.env.DEV) {
-      this.hass = MOCK_HASS;
-      this.config = MOCK_CONFIG;
-    }
+    this._useMockData = false; // Will be set to true if needed
   }
 
   // HA Lovelace API: card size for masonry layout
@@ -237,6 +233,13 @@ export class FloorplanCard extends LitElement {
   }
 
   willUpdate(changed) {
+    // Use mock data only in standalone dev mode (not in editor preview)
+    if (import.meta.env.DEV && !this.config && !this._useMockData) {
+      this._useMockData = true;
+      this.hass = MOCK_HASS;
+      this.config = MOCK_CONFIG;
+    }
+    
     if (changed.has('hass') && this.hass) {
       detectLanguage(this.hass);
     }

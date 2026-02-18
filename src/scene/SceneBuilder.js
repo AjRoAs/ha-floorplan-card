@@ -407,12 +407,13 @@ function _buildWindows(view, WALL_THICKNESS, floorConfig = null, yOffset = 0) {
     const frameDepth = WALL_THICKNESS + 4;
     const frameThick = 5;
 
-    const isRotated = win.rot === 90;
     const group = new THREE.Group();
 
     const y = resolvedWin.y;
     group.position.set(win.x, yOffset + y + height / 2, win.z);
-    group.rotation.y = isRotated ? Math.PI / 2 : 0;
+    // Convert rotation from degrees to radians and negate for Three.js coordinate system
+    const rotationDegrees = win.rot || 0;
+    group.rotation.y = -(rotationDegrees * Math.PI) / 180;
 
     const pane = new THREE.Mesh(
       new THREE.BoxGeometry(width, height, glassThickness),

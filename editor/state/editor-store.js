@@ -79,13 +79,18 @@ export class EditorStore extends EventTarget {
   
   setConfig(updates) {
     const validKeys = ['title', 'north_offset', 'rooms', 'doors', 'windows', 'entities', 'levels', 'floors', 'scale_factor'];
+    
+    // Filter out invalid keys
+    const filtered = {};
     for (const key in updates) {
-      if (!validKeys.includes(key)) {
-        console.warn('[EditorStore] Unknown config key:', key);
+      if (validKeys.includes(key)) {
+        filtered[key] = updates[key];
+      } else {
+        console.warn('[EditorStore] Ignoring unknown config key:', key);
       }
     }
     
-    this.state.config = { ...this.state.config, ...updates };
+    this.state.config = { ...this.state.config, ...filtered };
 
     // When floors[] is replaced wholesale (e.g. YAML import), reset floor index
     // and ensure each floor has backgroundImage.

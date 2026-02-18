@@ -2,7 +2,7 @@ import { LitElement, html, css, unsafeCSS } from 'lit';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { DIMENSIONS, COLORS, COMPASS } from '../constants';
-import { getItemEntities } from '../utils/configResolver';
+import { getItemEntities, resolveRoomCenter } from '../utils/configResolver';
 import { passesDeviceFilter, isHeatmapRelevant } from '../utils/filterUtils';
 import { getHeatmapColor } from '../utils/luts';
 import { findExteriorSensorValue, calculateHeatmapGradientColors, isDoorOpen } from '../utils/floorplanLogic';
@@ -360,6 +360,15 @@ export class FloorplanView3D extends LitElement {
         this.groundMesh.position.y = -0.1;
         this.groundMesh.receiveShadow = true;
         this.scene.add(this.groundMesh);
+
+        // Initialize entity and room maps before building
+        this._roomMap = new Map((this.config?.rooms || []).map(r => [r.id, r]));
+        this._entityByRoom = new Map();
+        for (const e of (this.config?.entities || [])) {
+            if (!this._entityByRoom.has(e.room)) this._entityByRoom.set(e.room, []);
+            this._entityByRoom.get(e.room).push(e);
+        }
+        this._entityById = new Map((this.config?.entities || []).map(e => [e.entity_id, e]));
 
         this.buildFloorplan();
         this.animate();

@@ -144,7 +144,9 @@ export class PreviewPanel extends LitElement {
   _pushConfigToCard() {
     if (!this._cardEl) return;
     const config = store.getState().config;
-    store.getFloors();
+    
+    // Sync floors before building card config
+    const floors = store.getFloors();
 
     const cardConfig = {
       type: 'custom:floorplan-card',
@@ -152,13 +154,25 @@ export class PreviewPanel extends LitElement {
       north_offset: config.north_offset || 0,
     };
 
-    if (config.floors?.length > 1) {
-      cardConfig.levels = config.floors.length;
-      cardConfig.floors = config.floors;
+    // Build floorplan object with proper structure
+    if (floors?.length > 1) {
+      cardConfig.levels = floors.length;
+      cardConfig.floors = floors;
+    } else if (floors?.length === 1) {
+      // Single floor: use its data (which is synced from working set)
+      cardConfig.floorplan = {
+        rooms: floors[0].rooms || [],
+        doors: floors[0].doors || [],
+        windows: floors[0].windows || []
+      };
+      cardConfig.entities = floors[0].entities || [];
     } else {
-      cardConfig.rooms = config.rooms || [];
-      cardConfig.doors = config.doors || [];
-      cardConfig.windows = config.windows || [];
+      // No floors: use working set directly
+      cardConfig.floorplan = {
+        rooms: config.rooms || [],
+        doors: config.doors || [],
+        windows: config.windows || []
+      };
       cardConfig.entities = config.entities || [];
     }
 

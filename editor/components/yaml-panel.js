@@ -169,19 +169,23 @@ export class YamlPanel extends LitElement {
     this._lineCount = newYaml.split('\n').length;
     this._errors = [];
     this._syncStatus = 'ok';
-    this._dispatchSyncStatus();
     this._updatingFromConfig = false;
+    
+    // Dispatch after update cycle completes
+    setTimeout(() => this._dispatchSyncStatus(), 0);
   }
 
   _onEditorChange(text) {
     this._lineCount = text.split('\n').length;
     this._syncStatus = 'editing';
-    this._dispatchSyncStatus();
 
     if (this._debounceTimer) clearTimeout(this._debounceTimer);
     this._debounceTimer = setTimeout(() => {
       this._applyYamlToConfig(text);
     }, DEBOUNCE_MS);
+    
+    // Dispatch after update cycle completes
+    setTimeout(() => this._dispatchSyncStatus(), 0);
   }
 
   _lintYaml(text) {
@@ -244,7 +248,9 @@ export class YamlPanel extends LitElement {
       this._errors = [err.message];
       this._syncStatus = 'error';
     }
-    this._dispatchSyncStatus();
+    
+    // Dispatch after update cycle completes
+    setTimeout(() => this._dispatchSyncStatus(), 0);
   }
 
   async copyToClipboard() {

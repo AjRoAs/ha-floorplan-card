@@ -78,6 +78,16 @@ export class AutoSaveManager {
         return null;
       }
 
+      // Validate and clean config structure
+      const validConfigKeys = ['title', 'north_offset', 'rooms', 'doors', 'windows', 'entities', 'levels', 'floors', 'scale_factor'];
+      const cleanConfig = {};
+      for (const key in state.config) {
+        if (validConfigKeys.includes(key)) {
+          cleanConfig[key] = state.config[key];
+        }
+      }
+      state.config = cleanConfig;
+
       return state;
     } catch (err) {
       console.error('Failed to load saved state:', err);
