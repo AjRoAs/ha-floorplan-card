@@ -1,5 +1,18 @@
 // Simple reactive store using EventTarget
 import { history } from './history.js';
+import { FLOOR_DEFAULTS } from '../constants.js';
+
+function _emptyFloor(id, name) {
+  return {
+    id,
+    name: name || `Piso ${id}`,
+    elevation: id * FLOOR_DEFAULTS.FLOOR_HEIGHT,
+    height: FLOOR_DEFAULTS.FLOOR_HEIGHT,
+    rooms: [], doors: [], windows: [], entities: []
+  };
+}
+
+const FLOOR_DATA_KEYS = ['rooms', 'doors', 'windows', 'entities'];
 
 export class EditorStore extends EventTarget {
   constructor() {
@@ -8,6 +21,8 @@ export class EditorStore extends EventTarget {
       config: {
         title: '',
         north_offset: 0,
+        levels: 1,
+        floors: [],          // populated in multi-floor mode
         rooms: [],
         doors: [],
         windows: [],
@@ -18,6 +33,7 @@ export class EditorStore extends EventTarget {
         selection: null,
         subSelection: null, // { kind: 'vertex'|'wall', roomId, index }
         multiSubSelection: [], // Array of { kind: 'vertex'|'wall', roomId, index }
+        currentFloorIndex: 0,
         grid: { size: 10, snap: true, visible: true },
         angleSnap: 15, // 0=off, 15, 45, 90 degrees
         editPoints: false, // show vertex+wall handles on selected room
@@ -44,7 +60,6 @@ export class EditorStore extends EventTarget {
   getState() { return this.state; }
   
   setConfig(updates) {
-    // Validate config keys
     const validKeys = ['title', 'north_offset', 'rooms', 'doors', 'windows', 'entities', 'levels', 'floors'];
     for (const key in updates) {
       if (!validKeys.includes(key)) {
@@ -53,6 +68,21 @@ export class EditorStore extends EventTarget {
     }
     
     this.state.config = { ...this.state.config, ...updates };
+
+    // When floors[] is replaced wholesale (e.g. YAML import), reset floor index
+    // and skip working-set sync (the parser already set the working set correctly).
+    if ('floors' in updates) {
+      if (this.state.ui.currentFloorIndex >= (updates.floors?.length || 0)) {
+        this.state.ui.currentFloorIndex = 0;
+      }
+    } else if (this.state.config.floors.length > 0) {
+      // Keep floors[] in sync when working-set data changes
+      const hasWorkingSetUpdate = FLOOR_DATA_KEYS.some(k => k in updates);
+      if (hasWorkingSetUpdate) {
+        this._syncWorkingSetToFloor();
+      }
+    }
+
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
   
@@ -73,6 +103,189 @@ export class EditorStore extends EventTarget {
   
   setActiveTool(tool) {
     this.setUI({ activeTool: tool });
+  }
+
+  // ── Multi-Floor ─────────────────────────────────────────────────────────
+
+  get isMultiFloor() {
+    return this.state.config.floors.length > 1;
+  }
+
+  get currentFloorIndex() {
+    return this.state.ui.currentFloorIndex;
+  }
+
+  /**
+   * Save the working set (rooms/doors/windows/entities) back into
+   * floors[currentFloorIndex]. No-op when in single-floor (flat) mode.
+   */
+  _syncWorkingSetToFloor() {
+    const { config } = this.state;
+    if (config.floors.length === 0) return;
+    const idx = this.state.ui.currentFloorIndex;
+    const floor = config.floors[idx];
+    if (!floor) return;
+    for (const key of FLOOR_DATA_KEYS) {
+      floor[key] = config[key];
+    }
+  }
+
+  /**
+   * Load floor data into the working set.
+   */
+  _loadFloorToWorkingSet(floorIndex) {
+    const floor = this.state.config.floors[floorIndex];
+    if (!floor) return;
+    for (const key of FLOOR_DATA_KEYS) {
+      this.state.config[key] = floor[key] ?? [];
+    }
+  }
+
+  /**
+   * Switch active floor. Saves current floor, loads new one, clears selection.
+   */
+  setCurrentFloor(index) {
+    const { config } = this.state;
+    if (index < 0 || index >= config.floors.length) return;
+    if (index === this.state.ui.currentFloorIndex) return;
+
+    this._syncWorkingSetToFloor();
+    this._loadFloorToWorkingSet(index);
+    this.state.ui.currentFloorIndex = index;
+    this.setUI({ currentFloorIndex: index, selection: null, subSelection: null, multiSubSelection: [] });
+    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
+  }
+
+  /**
+   * Ensure we're in multi-floor mode. On first call migrates flat data → floors[0].
+   */
+  _ensureMultiFloor() {
+    const { config } = this.state;
+    if (config.floors.length > 0) {
+      this._syncWorkingSetToFloor();
+      return;
+    }
+    const floor0 = _emptyFloor(0, 'Planta Baja');
+    for (const key of FLOOR_DATA_KEYS) {
+      floor0[key] = config[key] ?? [];
+    }
+    config.floors = [floor0];
+    config.levels = 1;
+    this.state.ui.currentFloorIndex = 0;
+  }
+
+  /**
+   * Add an empty floor and switch to it.
+   */
+  addFloor() {
+    this.pushHistory();
+    this._ensureMultiFloor();
+    const { config } = this.state;
+    const newId = config.floors.length;
+    const newFloor = _emptyFloor(newId, `Piso ${newId}`);
+    config.floors.push(newFloor);
+    config.levels = config.floors.length;
+    this._loadFloorToWorkingSet(newId);
+    this.state.ui.currentFloorIndex = newId;
+    this.setUI({ currentFloorIndex: newId, selection: null, subSelection: null, multiSubSelection: [] });
+    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
+  }
+
+  /**
+   * Remove a floor by index. Cannot remove the last floor.
+   * If the active floor is removed, switch to the previous (or 0).
+   */
+  removeFloor(index) {
+    const { config } = this.state;
+    if (config.floors.length <= 1) return;
+    if (index < 0 || index >= config.floors.length) return;
+
+    this.pushHistory();
+    this._syncWorkingSetToFloor();
+    config.floors.splice(index, 1);
+    config.levels = config.floors.length;
+
+    // Re-index floor ids
+    config.floors.forEach((f, i) => { f.id = i; });
+
+    let newIndex = this.state.ui.currentFloorIndex;
+    if (newIndex >= config.floors.length) newIndex = config.floors.length - 1;
+    if (newIndex < 0) newIndex = 0;
+    this._loadFloorToWorkingSet(newIndex);
+    this.state.ui.currentFloorIndex = newIndex;
+
+    // If only one floor left, collapse back to single-floor mode
+    if (config.floors.length === 1) {
+      this._loadFloorToWorkingSet(0);
+      config.floors = [];
+      config.levels = 1;
+      this.state.ui.currentFloorIndex = 0;
+    }
+
+    this.setUI({ currentFloorIndex: this.state.ui.currentFloorIndex, selection: null, subSelection: null, multiSubSelection: [] });
+    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
+  }
+
+  /**
+   * Duplicate a floor (deep copy) and switch to the copy.
+   */
+  duplicateFloor(index) {
+    const { config } = this.state;
+    this._ensureMultiFloor();
+    if (index < 0 || index >= config.floors.length) return;
+
+    this.pushHistory();
+    this._syncWorkingSetToFloor();
+    const source = config.floors[index];
+    const newId = config.floors.length;
+    const dup = {
+      ..._emptyFloor(newId, `${source.name} (copia)`),
+      rooms: JSON.parse(JSON.stringify(source.rooms)),
+      doors: JSON.parse(JSON.stringify(source.doors)),
+      windows: JSON.parse(JSON.stringify(source.windows)),
+      entities: JSON.parse(JSON.stringify(source.entities)),
+    };
+
+    // Re-generate room IDs to avoid duplicates
+    const suffix = `_f${newId}`;
+    for (const room of dup.rooms) {
+      room.id = room.id + suffix;
+      room.name = room.name ? room.name + suffix : room.id;
+    }
+    for (const ent of dup.entities) {
+      if (ent.room) ent.room = ent.room + suffix;
+    }
+
+    config.floors.push(dup);
+    config.levels = config.floors.length;
+    this._loadFloorToWorkingSet(newId);
+    this.state.ui.currentFloorIndex = newId;
+    this.setUI({ currentFloorIndex: newId, selection: null, subSelection: null, multiSubSelection: [] });
+    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
+  }
+
+  /**
+   * Update properties of a specific floor (name, elevation, height).
+   */
+  setFloorProperties(index, updates) {
+    const { config } = this.state;
+    if (config.floors.length === 0 || index < 0 || index >= config.floors.length) return;
+    const floor = config.floors[index];
+    if (updates.name !== undefined) floor.name = updates.name;
+    if (updates.elevation !== undefined) floor.elevation = updates.elevation;
+    if (updates.height !== undefined) floor.height = updates.height;
+    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
+  }
+
+  /**
+   * Get the full floors array (syncing current working set first).
+   * Useful for serialization and preview.
+   */
+  getFloors() {
+    const { config } = this.state;
+    if (config.floors.length === 0) return [];
+    this._syncWorkingSetToFloor();
+    return config.floors;
   }
 
   // ── Multi Sub-Selection ────────────────────────────────────────────────

@@ -1,6 +1,8 @@
 // Multi-floor defaults
 export const FLOOR_DEFAULTS = {
   levels: 1,
+  FLOOR_HEIGHT: 300,       // cm — total height per floor (slab to slab)
+  FLOOR_SLAB_THICKNESS: 20, // cm — concrete slab between floors
 };
 
 // Physical Dimensions (in centimeters)

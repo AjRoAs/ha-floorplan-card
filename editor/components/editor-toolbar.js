@@ -253,7 +253,10 @@ export class EditorToolbar extends LitElement {
     bgHasImage: { state: true },
     bgVisible: { state: true },
     bgOpacity: { state: true },
-    bgLocked: { state: true }
+    bgLocked: { state: true },
+    floorCount: { state: true },
+    currentFloorIndex: { state: true },
+    currentFloorName: { state: true }
   };
 
   constructor() {
@@ -277,12 +280,12 @@ export class EditorToolbar extends LitElement {
     this.angleSnap = ui.angleSnap ?? 15;
     this.gridSize = ui.grid?.size ?? 10;
     this.editPoints = ui.editPoints ?? false;
+    this.currentFloorIndex = ui.currentFloorIndex ?? 0;
     const bg = ui.backgroundImage || {};
     this.bgHasImage = !!bg.url;
     this.bgVisible = bg.visible ?? true;
     this.bgOpacity = bg.opacity ?? 0.3;
     this.bgLocked = bg.locked ?? true;
-    // Auto-switch tab based on selection
     const sel = ui.selection;
     if (sel) {
       if (sel.type === 'room' || sel.type === 'door' || sel.type === 'window') {
@@ -298,6 +301,10 @@ export class EditorToolbar extends LitElement {
     this.doorCount = config.doors?.length || 0;
     this.windowCount = config.windows?.length || 0;
     this.entityCount = config.entities?.length || 0;
+    this.floorCount = config.floors?.length || 0;
+    const idx = this.currentFloorIndex ?? 0;
+    const floor = config.floors?.[idx];
+    this.currentFloorName = floor?.name || 'Planta única';
   }
 
   render() {
@@ -348,6 +355,40 @@ export class EditorToolbar extends LitElement {
           </button>
         </div>
         <div class="group-label">Cursor</div>
+      </div>
+
+      <!-- Floor Selector -->
+      <div class="group">
+        <div class="group-content">
+          ${this.floorCount > 1 ? html`
+            <div class="ribbon-select">
+              <select .value="${this.currentFloorIndex}"
+                      @change="${e => store.setCurrentFloor(parseInt(e.target.value))}">
+                ${store.getState().config.floors.map((f, i) => html`
+                  <option value="${i}">${f.name || `Piso ${i}`}</option>
+                `)}
+              </select>
+              <span class="ribbon-label">Piso</span>
+            </div>
+          ` : html`
+            <span class="info-text">${this.currentFloorName}</span>
+          `}
+          <button class="ribbon-btn" @click="${() => store.addFloor()}" title="Add new floor">
+            <span class="ribbon-icon">+</span>
+            <span class="ribbon-label">Piso</span>
+          </button>
+          ${this.floorCount > 1 ? html`
+            <button class="ribbon-btn" @click="${() => store.duplicateFloor(this.currentFloorIndex)}" title="Duplicate current floor">
+              <span class="ribbon-icon">⧉</span>
+              <span class="ribbon-label">Duplicar</span>
+            </button>
+            <button class="ribbon-btn" @click="${this._confirmRemoveFloor}" title="Remove current floor">
+              <span class="ribbon-icon" style="color:#ef4444">✕</span>
+              <span class="ribbon-label">Eliminar</span>
+            </button>
+          ` : ''}
+        </div>
+        <div class="group-label">Pisos${this.floorCount > 1 ? ` (${this.floorCount})` : ''}</div>
       </div>
 
       <!-- Grid & Snap -->
@@ -614,12 +655,19 @@ export class EditorToolbar extends LitElement {
     store.setUI({ editPoints: false, subSelection: null, selection: null });
   }
 
+  _confirmRemoveFloor() {
+    const floors = store.getState().config.floors;
+    const name = floors[this.currentFloorIndex]?.name || `Piso ${this.currentFloorIndex}`;
+    if (!confirm(`¿Eliminar "${name}"? Los rooms y entidades de este piso se perderán.`)) return;
+    store.removeFloor(this.currentFloorIndex);
+  }
+
   /* ── Actions ── */
   _clearState() {
     if (!confirm('Clear the canvas and start a new project?')) return;
     autoSave.clear();
-    store.setConfig({ title: '', north_offset: 0, rooms: [], doors: [], windows: [], entities: [] });
-    store.setUI({ selection: null });
+    store.setConfig({ title: '', north_offset: 0, levels: 1, floors: [], rooms: [], doors: [], windows: [], entities: [] });
+    store.setUI({ selection: null, currentFloorIndex: 0 });
   }
 
   _importBackgroundImage() {
@@ -648,6 +696,7 @@ export class EditorToolbar extends LitElement {
 
   async _exportYaml() {
     const { configToYaml } = await import('../utils/yaml-serializer.js');
+    store.getFloors(); // sync working set → floors[] before serializing
     const text = configToYaml(store.getState().config);
     const blob = new Blob([text], { type: 'text/yaml' });
     const url = URL.createObjectURL(blob);

@@ -52,6 +52,8 @@ interface FloorplanConfig {
 interface FloorConfig {
   id?: number;
   name?: string;
+  elevation?: number;   // cm desde el suelo (default: id * 300)
+  height?: number;      // cm — altura del piso (default: 300)
   rooms: RoomConfig[];
   windows?: WindowConfig[];
   doors?: DoorConfig[];
@@ -163,19 +165,23 @@ Para desarrollo local, `src/mockData.js` exporta `MOCK_CONFIG` con la misma estr
 
 ## 6. Multi-piso (levels > 1)
 
-Cuando `levels > 1` se usa el array `floors`. Cada piso tiene sus propios `rooms`, `windows`, `doors` y `entities`. Aparece un selector de piso en el header.
+Cuando `levels > 1` se usa el array `floors`. Cada piso tiene sus propios `rooms`, `windows`, `doors` y `entities`. Aparece un selector de piso en el header. En vista 3D se puede activar el modo apilado.
 
 ```yaml
 levels: 2
 floors:
   - id: 0
     name: "Planta Baja"
+    elevation: 0        # cm desde el suelo (default: id * 300)
+    height: 300          # cm — altura del piso (default: 300)
     rooms: [...]
     windows: [...]
     doors: [...]
     entities: [...]
   - id: 1
     name: "Piso 1"
+    elevation: 300
+    height: 300
     rooms: [...]
     windows: [...]
     doors: [...]
@@ -183,6 +189,13 @@ floors:
 ```
 
 Con `levels === 1` (por defecto) la estructura plana (`rooms`, `windows`, etc. en la raíz) se normaliza a un único piso.
+
+**Propiedades de floor:**
+- `id`: Identificador (default: índice)
+- `name`: Nombre a mostrar en el selector
+- `elevation`: Altura en cm desde el nivel 0 (default: `id * 300`)
+- `height`: Altura del piso en cm (default: 300)
+- `rooms`, `windows`, `doors`, `entities`: Misma estructura que en formato plano
 
 ---
 

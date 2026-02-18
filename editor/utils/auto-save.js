@@ -35,9 +35,11 @@ export class AutoSaveManager {
   save() {
     const ui = store.getState().ui;
     const bg = ui.backgroundImage || {};
+    store.getFloors(); // sync working set → floors[] before saving
     const state = {
       config: store.getState().config,
       ui: {
+        currentFloorIndex: ui.currentFloorIndex ?? 0,
         grid: ui.grid,
         angleSnap: ui.angleSnap,
         zoom: ui.zoom,

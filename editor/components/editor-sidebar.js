@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
 import './properties-panel.js';
 import './yaml-panel.js';
+import './preview-panel.js';
 
 export class EditorSidebar extends LitElement {
   static styles = css`
@@ -67,11 +68,15 @@ export class EditorSidebar extends LitElement {
              @click="${() => this.activeTab = 'properties'}">Propiedades</div>
         <div class="tab ${this.activeTab === 'yaml' ? 'active' : ''}" 
              @click="${() => this.activeTab = 'yaml'}">YAML</div>
+        <div class="tab ${this.activeTab === 'preview' ? 'active' : ''}" 
+             @click="${() => this.activeTab = 'preview'}">Preview</div>
       </div>
       <div class="content">
         ${this.activeTab === 'properties' 
           ? html`<properties-panel></properties-panel>`
-          : html`<yaml-panel></yaml-panel>`
+          : this.activeTab === 'yaml'
+            ? html`<yaml-panel></yaml-panel>`
+            : html`<preview-panel></preview-panel>`
         }
       </div>
     `;

@@ -43,6 +43,23 @@ Tarjeta personalizada de Home Assistant para visualizar un plano arquitectónico
 - **Climate**: Gradientes de temperatura por habitación
 - Panel lateral con entidades filtradas por habitación seleccionada
 
+### Multi-Piso
+- Soporte para múltiples pisos con `floors[]`
+- Selector de pisos en el header de la tarjeta
+- Vista 3D apilada con elevación por piso
+- Toggle para ver todos los pisos simultáneamente
+- Pisos inactivos con opacidad reducida y ceiling slabs
+
+### Editor Visual
+- Ribbon toolbar con herramientas de dibujo
+- Canvas Konva interactivo con grid y snap
+- Multi-selección con box-select y Ctrl/Shift
+- Editor YAML bidireccional con CodeMirror 6
+- Panel de preview embebido con mock entities
+- Gestión multi-piso: agregar, duplicar, eliminar pisos
+- Auto-save con persistencia en localStorage e IndexedDB
+- Import/export YAML con validación inline
+
 ### Temas
 - Soporte para tema claro y oscuro
 - Sincronización automática con tema de Home Assistant
@@ -287,17 +304,51 @@ entities:
 
 ```
 src/
-├── main.js                      # Componente principal FloorplanCard
-├── constants.js                 # Constantes (dimensiones, escalas, defaults)
-├── mockData.js                  # Datos de ejemplo
+├── main.js                      # FloorplanCard (multi-piso, lazy-load 3D)
+├── constants.js                 # Dimensiones, colores, temas, floor defaults
+├── mockData.js                  # Datos demo para desarrollo local
 ├── components/
 │   ├── floorplan-view-2d.js    # Vista 2D (SVG)
-│   └── floorplan-view-3d.js    # Vista 3D (Three.js)
+│   └── floorplan-view-3d.js    # Vista 3D (Three.js, 744 líneas)
+├── scene/                       # Módulos 3D extraídos
+│   ├── SceneBuilder.js          # Geometrías: rooms, walls, entities, multi-floor stacking
+│   ├── LightingManager.js       # Sun, ambient, entity lights, temas
+│   ├── WallManager.js           # Transparencia de muros por obstrucción
+│   └── CameraManager.js         # Centering, órbita, transiciones suaves
 └── utils/
-    ├── configResolver.js        # Resolución de configuración
-    ├── helpers.js               # Funciones auxiliares
-    ├── icons.js                 # Iconos SVG
-    └── styles.js                # Estilos compartidos
+    ├── configResolver.js        # Resolución de config, normalización floors[]
+    ├── floorplanLogic.js        # Lógica pura compartida 2D/3D (6 funciones)
+    ├── filterUtils.js           # Clasificación y filtrado de entidades
+    ├── luts.js                  # LUTs de color (temperatura, humedad, CO2)
+    ├── cameraDirection.js       # Dirección de cámaras con target_offset/rot
+    ├── helpers.js               # Proyección geométrica para detección de muros
+    └── icons.js                 # Iconos SVG
+
+editor/
+├── editor-app.js                # App principal del editor visual
+├── constants.js                 # Constantes del editor
+├── components/
+│   ├── editor-toolbar.js        # Ribbon toolbar con selector de pisos
+│   ├── editor-canvas.js         # Canvas Konva con layers
+│   ├── editor-sidebar.js        # Sidebar: Properties / YAML / Preview
+│   ├── properties-panel.js      # Panel de propiedades con info de piso
+│   ├── yaml-panel.js            # Editor YAML con CodeMirror 6
+│   ├── preview-panel.js         # Preview embebido de la tarjeta
+│   └── editor-statusbar.js      # Barra de estado
+├── state/
+│   ├── editor-store.js          # Store reactivo con multi-floor management
+│   └── history.js               # Undo/redo stack
+├── canvas/layers/               # Capas Konva (room, door, window, entity, grid, bg)
+├── tools/                       # Herramientas (select, room, door, window, entity)
+└── utils/
+    ├── yaml-parser.js           # YAML→config (flat y multi-floor)
+    ├── yaml-serializer.js       # Config→YAML (flat y multi-floor)
+    ├── mock-hass.js             # Mock HA states para preview
+    ├── auto-save.js             # Persistencia localStorage + IndexedDB
+    ├── snap.js                  # Grid snap + smart snap
+    ├── hit-test.js              # Hit detection con prioridad
+    ├── geometry.js              # pointInPolygon, findContainingRoom
+    └── wall-detector.js         # Detección de muro más cercano
 ```
 
 ### Sistema de Coordenadas
@@ -341,13 +392,13 @@ Extiende en `src/utils/configResolver.js` y componentes de vista.
 El proyecto usa **Vitest** para tests de utilidades puras:
 
 ```bash
-# Ejecutar todos los tests
+# Run all tests
 pnpm test
 
-# UI interactiva con modo watch
+# Interactive UI with watch mode
 pnpm test:ui
 
-# Reporte de cobertura
+# Coverage report
 pnpm test:coverage
 ```
 
@@ -383,6 +434,28 @@ npm run build
 ```
 
 ## 📝 Changelog
+
+### v1.3.0 (2026-02-18)
+
+**Multi-Piso:**
+- Multi-floor support en card y editor con `floors[]`, `elevation`, `height` por piso
+- Vista 3D con stacking vertical y toggle "Show All Floors"
+- Ceiling slabs entre pisos, pisos inactivos con opacidad reducida
+- Migración automática single→multi al agregar segundo piso
+
+**Editor Visual:**
+- Selector de pisos en toolbar: dropdown, agregar, duplicar, eliminar
+- Properties panel: edición de nombre/elevación/altura por piso
+- Mover rooms entre pisos desde el properties panel
+- YAML parser/serializer multi-floor con funciones reutilizables
+- Preview panel embebido con `<floorplan-card>` en tiempo real
+- Mock entity states editables (toggles para luces, inputs para sensores)
+- Auto-save persiste `currentFloorIndex`
+
+**Deuda técnica (Etapa 0):**
+- `floorplan-view-3d.js` modularizado: 4 módulos en `src/scene/` (-56% líneas)
+- Lógica compartida 2D/3D extraída a `floorplanLogic.js`
+- Lazy-load de Three.js via `import()` dinámico
 
 ### v1.2.0 (2026-02-12)
 
@@ -446,37 +519,3 @@ Las contribuciones son bienvenidas. Por favor abre un issue primero para discuti
 ## 👤 Autor
 
 GitHub: [@ajroas](https://github.com/ajroas)
-
-title: Plano Interactivo
-rooms:
-  - id: living
-    name: Living Comedor
-    color: "#e2e8f0"
-    points: [[15,38],[55,38],[55,65],[15,65]]
-    center: { x: 35, z: 51 }
-windows:
-  - x: 35
-    z: 65
-    w: 12
-    rot: 0
-    h: 5
-doors:
-  - x: 55
-    z: 38
-    w: 6
-    h: 7
-    rot: 90
-entities:
-  - entity_id: light.living
-    room: living
-    type: light
-  - entity_id: sensor.temp
-    room: living
-    type: sensor
-```
-
-## Notas
-
-- La vista 3D usa una camara ortografica y luces ambientales + direccionales para que los muros sean visibles incluso con las luces de ambiente apagadas.
-- `windows` y `doors` son opcionales y se renderizan en 2D y 3D.
-- Los puntos de cada ambiente estan en coordenadas 2D (x,z) con unidades arbitrarias consistentes entre si.

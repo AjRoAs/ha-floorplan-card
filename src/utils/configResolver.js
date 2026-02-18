@@ -19,6 +19,8 @@ export function resolveConfig(config) {
     floors = config.floors.map((f, i) => ({
       id: f.id ?? i,
       name: f.name ?? (i === 0 ? STRINGS.FLOOR_GROUND : STRINGS.getFloorName(i)),
+      elevation: f.elevation ?? i * FLOOR_DEFAULTS.FLOOR_HEIGHT,
+      height: f.height ?? FLOOR_DEFAULTS.FLOOR_HEIGHT,
       rooms: resolveRooms(f.rooms),
       windows: resolveWindows(f.windows),
       doors: f.doors ?? [],
@@ -29,6 +31,8 @@ export function resolveConfig(config) {
       {
         id: 0,
         name: STRINGS.FLOOR_SINGLE,
+        elevation: 0,
+        height: FLOOR_DEFAULTS.FLOOR_HEIGHT,
         rooms: resolveRooms(config.rooms),
         windows: resolveWindows(config.windows),
         doors: config.doors ?? [],

@@ -1,12 +1,10 @@
-# Pending Issues & Technical Debt
+# Pending Issues & Technical Debt — ARCHIVED
 
-> Última actualización: 2026-02-18 21:45 (GMT-3)
-> **Progreso**: 20/20 issues completados (100%) ✅
+> **Estado**: 20/20 issues completados (100%) ✅ — Archivo histórico.
+> Última actualización: 2026-02-18.
 >
-> Este documento consolida todos los bugs conocidos, mejoras de rendimiento, y deuda técnica pendiente del proyecto, tanto para la **tarjeta** (card) como para el **editor visual**.
-> 
-> **Estado actual**: 20/20 issues completados (100%) ✅
-> Adicionalmente, Etapas 0-2 del TODO completadas (49 tareas de features/refactors).
+> Todos los issues de rendimiento, código y arquitectura fueron resueltos.
+> Para tareas actuales ver [TODO.md](TODO.md).
 
 ---
 

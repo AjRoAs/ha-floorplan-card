@@ -20,7 +20,10 @@ export class FloorplanView3D extends LitElement {
         deviceFilters: { type: Object },
         heatmapSensorType: { type: String },
         selectedRoomId: { type: String },
-        theme: { type: String }
+        theme: { type: String },
+        allFloors: { type: Array },
+        showAllFloors: { type: Boolean },
+        activeFloorIndex: { type: Number }
     };
 
     shouldUpdate(changedProperties) {
@@ -115,6 +118,9 @@ export class FloorplanView3D extends LitElement {
         this.raycaster = new THREE.Raycaster();
         this.mouse = new THREE.Vector2();
         this.selectedRoomId = null;
+        this.allFloors = [];
+        this.showAllFloors = false;
+        this.activeFloorIndex = 0;
         this.targetZoom = 1;
         this.targetLookAt = null;
         this.targetCameraPosition = null;
@@ -215,9 +221,8 @@ export class FloorplanView3D extends LitElement {
         if (changedProperties.has('theme')) {
             this.updateThemeColors();
         }
-        if (changedProperties.has('config')) {
-            // Full rebuild if config changes (simplified)
-            // ideally we diff, but recreating scene is safer for config changes
+        if (changedProperties.has('config') || changedProperties.has('showAllFloors')
+            || changedProperties.has('allFloors') || changedProperties.has('activeFloorIndex')) {
             this.rebuildScene();
         }
     }

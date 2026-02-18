@@ -41,7 +41,9 @@ export class PropertiesPanel extends LitElement {
     multiSubSelection: { state: true },
     config: { state: true },
     editPoints: { state: true },
-    bgImage: { state: true }
+    bgImage: { state: true },
+    currentFloorIndex: { state: true },
+    floors: { state: true }
   };
 
   constructor() {
@@ -61,13 +63,16 @@ export class PropertiesPanel extends LitElement {
     this.config = state.config;
     this.editPoints = state.ui.editPoints;
     this.bgImage = state.ui.backgroundImage;
+    this.currentFloorIndex = state.ui.currentFloorIndex ?? 0;
+    this.floors = state.config.floors || [];
   }
 
   shouldUpdate(changedProperties) {
     return changedProperties.has('selection') || changedProperties.has('subSelection')
       || changedProperties.has('multiSubSelection')
       || changedProperties.has('config') || changedProperties.has('editPoints')
-      || changedProperties.has('bgImage');
+      || changedProperties.has('bgImage') || changedProperties.has('floors')
+      || changedProperties.has('currentFloorIndex');
   }
 
   render() {
@@ -95,6 +100,29 @@ export class PropertiesPanel extends LitElement {
           <input type="number" .value="${this.config.north_offset || 0}" @change="${e => this.updateConfig({ north_offset: parseInt(e.target.value) })}" />
         </div>
       </div>
+
+      ${this.floors.length > 1 ? html`
+        <div class="section">
+          <div class="section-title">Floor: ${this.floors[this.currentFloorIndex]?.name || `Piso ${this.currentFloorIndex}`}</div>
+          <div class="field">
+            <label>Name</label>
+            <input .value="${this.floors[this.currentFloorIndex]?.name || ''}"
+                   @change="${e => store.setFloorProperties(this.currentFloorIndex, { name: e.target.value })}" />
+          </div>
+          <div class="row-2col">
+            <div class="field">
+              <label>Elevation (cm)</label>
+              <input type="number" .value="${this.floors[this.currentFloorIndex]?.elevation ?? 0}"
+                     @change="${e => store.setFloorProperties(this.currentFloorIndex, { elevation: parseInt(e.target.value) || 0 })}" />
+            </div>
+            <div class="field">
+              <label>Height (cm)</label>
+              <input type="number" .value="${this.floors[this.currentFloorIndex]?.height ?? 300}"
+                     @change="${e => store.setFloorProperties(this.currentFloorIndex, { height: parseInt(e.target.value) || 300 })}" />
+            </div>
+          </div>
+        </div>
+      ` : ''}
 
       ${bg.url ? html`
         <div class="section">
@@ -170,6 +198,18 @@ export class PropertiesPanel extends LitElement {
       <div class="section">
         <div class="section-title">Room</div>
         <div class="field"><label>ID</label><div class="readonly-value">${room.id}</div></div>
+        ${this.floors.length > 1 ? html`
+          <div class="field">
+            <label>Floor</label>
+            <select .value="${this.currentFloorIndex}"
+                    @change="${e => this._moveRoomToFloor(room.id, parseInt(e.target.value))}">
+              ${this.floors.map((f, i) => html`
+                <option value="${i}">${f.name || `Piso ${i}`}</option>
+              `)}
+            </select>
+            <div class="hint">Move this room (with its entities) to another floor.</div>
+          </div>
+        ` : ''}
         <div class="field">
           <label>Name</label>
           <input .value="${room.name}" @change="${e => this.updateRoom(room.id, { name: e.target.value })}" />
@@ -457,6 +497,32 @@ export class PropertiesPanel extends LitElement {
       </div>
       <button class="delete-btn" @click="${() => store.deleteSelection()}">Delete Entity</button>
     `;
+  }
+
+  _moveRoomToFloor(roomId, targetFloorIndex) {
+    if (targetFloorIndex === this.currentFloorIndex) return;
+    const { config } = store.getState();
+    if (!config.floors.length || targetFloorIndex >= config.floors.length) return;
+
+    store.pushHistory();
+
+    const room = config.rooms.find(r => r.id === roomId);
+    if (!room) return;
+
+    const relatedEntities = config.entities.filter(e => e.room === roomId);
+
+    // Remove from current floor (working set)
+    store.setConfig({
+      rooms: config.rooms.filter(r => r.id !== roomId),
+      entities: config.entities.filter(e => e.room !== roomId)
+    });
+
+    // Add to target floor
+    const targetFloor = config.floors[targetFloorIndex];
+    targetFloor.rooms = [...(targetFloor.rooms || []), room];
+    targetFloor.entities = [...(targetFloor.entities || []), ...relatedEntities];
+
+    store.setUI({ selection: null });
   }
 
   updateConfig(u) { store.setConfig({ ...this.config, ...u }); }

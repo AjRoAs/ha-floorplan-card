@@ -14,40 +14,98 @@ import { resolveEntityWorldPosition, isDoorOpen, resolveCameraFOV } from '../uti
 
 /**
  * Build the full 3D floorplan: rooms, walls, entities, windows, and doors.
- * Populates view.meshes[] and view.lightsMap{}.
+ * Supports single-floor (current config) and multi-floor stacked rendering.
  *
  * @param {object} view - FloorplanView3D instance
  */
 export function buildFloorplan(view) {
   if (!view.config || !view.scene) return;
 
-  const WALL_HEIGHT = DIMENSIONS.WALL_HEIGHT;
-  const WALL_THICKNESS = DIMENSIONS.WALL_THICKNESS;
-  const FLOOR_THICKNESS = DIMENSIONS.FLOOR_THICKNESS;
-
-  view.config.rooms.forEach(room => {
-    _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS);
-  });
-
-  _buildEntities(view, WALL_HEIGHT);
-  _buildWindows(view, WALL_THICKNESS);
-  _buildDoors(view, WALL_HEIGHT, WALL_THICKNESS);
+  if (view.showAllFloors && view.allFloors?.length > 1) {
+    _buildMultiFloor(view);
+  } else {
+    _buildSingleFloor(view, view.config, 0, 1.0);
+  }
 
   view.updateLightsState();
   view.updateLayerVisuals();
 }
 
+function _buildSingleFloor(view, floorConfig, yOffset, opacity) {
+  const WALL_HEIGHT = DIMENSIONS.WALL_HEIGHT;
+  const WALL_THICKNESS = DIMENSIONS.WALL_THICKNESS;
+  const FLOOR_THICKNESS = DIMENSIONS.FLOOR_THICKNESS;
+
+  (floorConfig.rooms || []).forEach(room => {
+    _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS, yOffset, floorConfig, opacity);
+  });
+
+  _buildEntities(view, WALL_HEIGHT, floorConfig, yOffset);
+  _buildWindows(view, WALL_THICKNESS, floorConfig, yOffset);
+  _buildDoors(view, WALL_HEIGHT, WALL_THICKNESS, floorConfig, yOffset, opacity);
+}
+
+function _buildMultiFloor(view) {
+  const activeIndex = view.activeFloorIndex ?? 0;
+  const DIM_OPACITY = DIMENSIONS.ENTITIES_3D.WALL_OPACITY_DIM;
+
+  for (let i = 0; i < view.allFloors.length; i++) {
+    const floor = view.allFloors[i];
+    const yOffset = floor.elevation ?? 0;
+    const isActive = i === activeIndex;
+    const opacity = isActive ? 1.0 : 0.3;
+
+    const floorConfig = {
+      rooms: floor.rooms || [],
+      doors: floor.doors || [],
+      windows: floor.windows || [],
+      entities: floor.entities || [],
+    };
+
+    _buildSingleFloor(view, floorConfig, yOffset, opacity);
+
+    // Build a ceiling slab for non-top floors
+    if (i < view.allFloors.length - 1) {
+      _buildCeilingSlab(view, floorConfig.rooms, yOffset + (floor.height || DIMENSIONS.WALL_HEIGHT), isActive ? 0.15 : 0.08);
+    }
+  }
+}
+
+function _buildCeilingSlab(view, rooms, yPos, opacity) {
+  rooms.forEach(room => {
+    if (!room.points?.length) return;
+    const shape = new THREE.Shape();
+    room.points.forEach((p, i) => i === 0 ? shape.moveTo(p[0], p[1]) : shape.lineTo(p[0], p[1]));
+    const geom = new THREE.ExtrudeGeometry(shape, { depth: DIMENSIONS.FLOOR_THICKNESS, bevelEnabled: false });
+    geom.rotateX(Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x888888, roughness: 0.9, metalness: 0.0,
+      transparent: true, opacity, side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.position.y = yPos;
+    mesh.receiveShadow = true;
+    mesh.userData = { type: 'ceiling', id: room.id };
+    view.modelGroup.add(mesh);
+    view.meshes.push(mesh);
+  });
+}
+
 // ─── Room: Floor + Walls + Edges ────────────────────────────────────────────
 
-function _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS) {
+function _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS, yOffset = 0, floorConfig = null, opacity = 1.0) {
+  const cfg = floorConfig || view.config;
   const shape = new THREE.Shape();
   room.points.forEach((p, i) => i === 0 ? shape.moveTo(p[0], p[1]) : shape.lineTo(p[0], p[1]));
 
   const floorGeom = new THREE.ExtrudeGeometry(shape, { depth: FLOOR_THICKNESS, bevelEnabled: false });
   floorGeom.rotateX(Math.PI / 2);
-  const floorMat = new THREE.MeshStandardMaterial({ color: room.color, roughness: 0.8, metalness: 0.1, side: THREE.DoubleSide });
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: room.color, roughness: 0.8, metalness: 0.1, side: THREE.DoubleSide,
+    ...(opacity < 1 ? { transparent: true, opacity } : {})
+  });
   const floorMesh = new THREE.Mesh(floorGeom, floorMat);
-  floorMesh.position.y = 0;
+  floorMesh.position.y = yOffset;
   floorMesh.receiveShadow = true;
   floorMesh.userData = { id: room.id, type: 'floor' };
   view.modelGroup.add(floorMesh);
@@ -58,7 +116,10 @@ function _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS) {
   for (let i = 0; i < room.points.length; i++) {
     if (!room.walls.includes(i)) continue;
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide });
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: wallColor, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide,
+      ...(opacity < 1 ? { transparent: true, opacity } : {})
+    });
     const a = room.points[i];
     const b = room.points[(i + 1) % room.points.length];
     const dx = b[0] - a[0];
@@ -73,8 +134,8 @@ function _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS) {
     wallShape.lineTo(0, WALL_HEIGHT);
     wallShape.lineTo(0, 0);
 
-    if (view.config.windows) {
-      view.config.windows.forEach(win => {
+    if (cfg.windows) {
+      cfg.windows.forEach(win => {
         const d = getProjectedDist(win.x, win.z, a[0], a[1], b[0], b[1]);
         if (d !== null) {
           const resolvedWin = resolveWindowConfig(win, length, WALL_HEIGHT);
@@ -93,8 +154,8 @@ function _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS) {
         }
       });
     }
-    if (view.config.doors) {
-      view.config.doors.forEach(door => {
+    if (cfg.doors) {
+      cfg.doors.forEach(door => {
         const d = getProjectedDist(door.x, door.z, a[0], a[1], b[0], b[1]);
         if (d !== null) {
           const w = door.w || DIMENSIONS.DOOR_WIDTH;
@@ -113,7 +174,7 @@ function _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS) {
     const wallGeom = new THREE.ExtrudeGeometry(wallShape, { depth: WALL_THICKNESS, bevelEnabled: false });
     wallGeom.translate(0, 0, -WALL_THICKNESS / 2);
     const wallMesh = new THREE.Mesh(wallGeom, wallMat);
-    wallMesh.position.set(a[0], 0, a[1]);
+    wallMesh.position.set(a[0], yOffset, a[1]);
     wallMesh.rotation.y = -angle;
     wallMesh.castShadow = true;
     wallMesh.receiveShadow = true;
@@ -125,38 +186,40 @@ function _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS) {
   const edges = new THREE.EdgesGeometry(floorGeom);
   const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
     color: view.getThemeColors().lines,
-    linewidth: DIMENSIONS.LINE_WIDTH_3D
+    linewidth: DIMENSIONS.LINE_WIDTH_3D,
+    ...(opacity < 1 ? { transparent: true, opacity } : {})
   }));
-  line.position.y = 0.02;
+  line.position.y = yOffset + 0.02;
   view.modelGroup.add(line);
   view.meshes.push(line);
 }
 
 // ─── Entities: Lights, Cameras, Sensors ─────────────────────────────────────
 
-function _buildEntities(view, WALL_HEIGHT) {
-  view.config.entities.forEach(ent => {
+function _buildEntities(view, WALL_HEIGHT, floorConfig = null, yOffset = 0) {
+  const entities = (floorConfig || view.config).entities || [];
+  entities.forEach(ent => {
     const pos = resolveEntityWorldPosition(ent, view._roomMap);
     if (!pos.valid) return;
     const { resolvedEnt, x, z } = pos;
 
     if (resolvedEnt.type === 'light') {
-      _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT);
+      _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset);
     } else if (resolvedEnt.type === 'camera') {
-      _buildCamera(view, resolvedEnt, x, z, WALL_HEIGHT);
+      _buildCamera(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset);
     } else if (resolvedEnt.type === 'sensor') {
-      _buildSensor(view, resolvedEnt, x, z, WALL_HEIGHT);
+      _buildSensor(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset);
     }
   });
 }
 
-function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT) {
+function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
   let hRatio = 0.8;
   if (resolvedEnt.light_type === 'spot') hRatio = 0.98;
   if (resolvedEnt.light_type === 'strip') hRatio = 0.95;
   if (typeof resolvedEnt.height_offset === 'number') hRatio = resolvedEnt.height_offset;
 
-  const y = hRatio * WALL_HEIGHT;
+  const y = yOffset + hRatio * WALL_HEIGHT;
   let light, mesh, bulbMesh;
 
   if (resolvedEnt.light_type === 'spot') {
@@ -235,9 +298,9 @@ function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT) {
   view.lightsMap[resolvedEnt.entity_id] = { light, bulbMesh, mesh, type: resolvedEnt.light_type || 'bulb' };
 }
 
-function _buildCamera(view, resolvedEnt, x, z, WALL_HEIGHT) {
+function _buildCamera(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
   let hRatio = typeof resolvedEnt.height_offset === 'number' ? resolvedEnt.height_offset : 0.9;
-  const y = hRatio * WALL_HEIGHT;
+  const y = yOffset + hRatio * WALL_HEIGHT;
 
   const { targetX, targetZ } = getCameraDirection(resolvedEnt, x, z, { invertX: true, invertZ: true });
   const dx = targetX - x;
@@ -307,9 +370,9 @@ function _buildCamera(view, resolvedEnt, x, z, WALL_HEIGHT) {
   view.meshes.push(camGroup);
 }
 
-function _buildSensor(view, resolvedEnt, x, z, WALL_HEIGHT) {
+function _buildSensor(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
   let hRatio = typeof resolvedEnt.height_offset === 'number' ? resolvedEnt.height_offset : 0.5;
-  const y = hRatio * WALL_HEIGHT;
+  const y = yOffset + hRatio * WALL_HEIGHT;
 
   const sGroup = new THREE.Group();
   sGroup.position.set(x, y, z);
@@ -332,10 +395,11 @@ function _buildSensor(view, resolvedEnt, x, z, WALL_HEIGHT) {
 
 // ─── Windows ────────────────────────────────────────────────────────────────
 
-function _buildWindows(view, WALL_THICKNESS) {
-  if (!view.config.windows) return;
+function _buildWindows(view, WALL_THICKNESS, floorConfig = null, yOffset = 0) {
+  const windows = (floorConfig || view.config).windows;
+  if (!windows) return;
 
-  view.config.windows.forEach(win => {
+  windows.forEach(win => {
     const resolvedWin = resolveWindowConfig(win, DIMENSIONS.DEFAULT_WALL_LENGTH, DIMENSIONS.WALL_HEIGHT);
     const width = resolvedWin.w;
     const height = resolvedWin.h;
@@ -347,7 +411,7 @@ function _buildWindows(view, WALL_THICKNESS) {
     const group = new THREE.Group();
 
     const y = resolvedWin.y;
-    group.position.set(win.x, y + height / 2, win.z);
+    group.position.set(win.x, yOffset + y + height / 2, win.z);
     group.rotation.y = isRotated ? Math.PI / 2 : 0;
 
     const pane = new THREE.Mesh(
@@ -392,10 +456,11 @@ function _buildWindows(view, WALL_THICKNESS) {
 
 // ─── Doors ──────────────────────────────────────────────────────────────────
 
-function _buildDoors(view, WALL_HEIGHT, WALL_THICKNESS) {
-  if (!view.config.doors) return;
+function _buildDoors(view, WALL_HEIGHT, WALL_THICKNESS, floorConfig = null, yOffset = 0, opacity = 1.0) {
+  const doors = (floorConfig || view.config).doors;
+  if (!doors) return;
 
-  view.config.doors.forEach((door, doorIndex) => {
+  doors.forEach((door, doorIndex) => {
     const width = door.w || DIMENSIONS.DOOR_WIDTH;
     const height = door.h || DIMENSIONS.DOOR_HEIGHT;
     const depth = DIMENSIONS.DOOR_DEPTH;
@@ -410,7 +475,7 @@ function _buildDoors(view, WALL_HEIGHT, WALL_THICKNESS) {
     const doorEntities = getItemEntities(door);
 
     const grp = new THREE.Group();
-    grp.position.set(door.x + (isRotated ? 0 : offset), 0, door.z + (isRotated ? offset : 0));
+    grp.position.set(door.x + (isRotated ? 0 : offset), yOffset, door.z + (isRotated ? offset : 0));
     grp.rotation.y = isRotated ? Math.PI / 2 : 0;
     grp.userData = { type: 'door', doorIndex, entities: doorEntities, swing: door.swing };
 

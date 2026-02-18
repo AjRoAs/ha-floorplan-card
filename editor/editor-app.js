@@ -71,6 +71,7 @@ export class EditorApp extends LitElement {
     if (savedState) {
       store.setConfig(savedState.config);
       const uiUpdates = {
+        currentFloorIndex: savedState.ui.currentFloorIndex ?? 0,
         grid: savedState.ui.grid,
         angleSnap: savedState.ui.angleSnap ?? 15,
         zoom: savedState.ui.zoom,

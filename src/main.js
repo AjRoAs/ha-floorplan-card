@@ -23,6 +23,7 @@ export class FloorplanCard extends LitElement {
     _heatmapSensorType: { state: true },
     _selectedRoom: { state: true },
     _currentFloorIndex: { state: true },
+    _showAllFloors: { state: true },
     _filtersOpen: { state: true },
     _view3DReady: { state: true },
   };
@@ -194,6 +195,7 @@ export class FloorplanCard extends LitElement {
     this._heatmapSensorType = "temperature";
     this._selectedRoom = null;
     this._currentFloorIndex = 0;
+    this._showAllFloors = false;
     this._filtersOpen = false;
     this._view3DReady = false;
     this._view3DLoading = false;
@@ -279,6 +281,16 @@ export class FloorplanCard extends LitElement {
                       `
         )}
                   </div>
+                  ${this._viewMode === '3D' ? html`
+                    <button
+                      class="${this._showAllFloors ? 'active' : ''}"
+                      @click="${() => this._showAllFloors = !this._showAllFloors}"
+                      title="${this._showAllFloors ? 'Show active floor only' : 'Show all floors stacked'}"
+                      style="font-size:0.75rem"
+                    >
+                      ${this._showAllFloors ? '⊞' : '⊟'} All
+                    </button>
+                  ` : ''}
                 `
         : ""}
             <div class="btn-group">
@@ -359,6 +371,9 @@ export class FloorplanCard extends LitElement {
                 .deviceFilters="${this._deviceFilters}"
                 .heatmapSensorType="${this._heatmapSensorType}"
                 .selectedRoomId="${this._selectedRoom?.id}"
+                .allFloors="${cfg.floors || []}"
+                .showAllFloors="${this._showAllFloors}"
+                .activeFloorIndex="${this._currentFloorIndex}"
                 @room-select="${this._handleRoomSelect}"
               ></floorplan-view-3d>`
           : html`<div style="display:flex;align-items:center;justify-content:center;height:100%;opacity:0.5">Loading 3D view…</div>`)
