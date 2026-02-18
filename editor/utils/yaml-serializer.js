@@ -17,7 +17,10 @@ export function configToYaml(config) {
       name: room.name,
       color: room.color,
       points: room.points,
-      ...(room.open_walls?.length > 0 ? { open_walls: room.open_walls } : {})
+      ...(room.open_walls?.length > 0 ? { open_walls: room.open_walls } : {}),
+      ...(Array.isArray(room.walls) ? { walls: room.walls } : {}),
+      ...(room.center ? { center: room.center } : {}),
+      ...(typeof room.height === 'number' ? { height: room.height } : {})
     }));
   }
 
@@ -68,6 +71,12 @@ export function configToYaml(config) {
       if (entity.target_offset) {
         result.target_offset = entity.target_offset;
       }
+      if (entity.fov_range) result.fov_range = entity.fov_range;
+      if (entity.icon) result.icon = entity.icon;
+      if (entity.name_override) result.name_override = entity.name_override;
+      if (entity.rot != null) result.rot = entity.rot;
+      if (entity.length != null) result.length = entity.length;
+      if (entity.angle != null) result.angle = entity.angle;
 
       return result;
     });

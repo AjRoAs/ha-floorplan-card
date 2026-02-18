@@ -214,6 +214,26 @@ export class EditorToolbar extends LitElement {
       display: flex;
       align-items: center;
     }
+
+    /* ── Opacity slider ── */
+    .ribbon-slider {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .ribbon-slider input[type="range"] {
+      width: 80px;
+      height: 4px;
+      accent-color: #4A90D9;
+      cursor: pointer;
+    }
+    .ribbon-slider .slider-value {
+      font-size: 10px;
+      color: #888;
+      font-variant-numeric: tabular-nums;
+    }
+    .ribbon-slider .ribbon-label { color: #666; font-size: 10px; }
   `;
 
   static properties = {
@@ -229,7 +249,11 @@ export class EditorToolbar extends LitElement {
     roomCount: { state: true },
     doorCount: { state: true },
     windowCount: { state: true },
-    entityCount: { state: true }
+    entityCount: { state: true },
+    bgHasImage: { state: true },
+    bgVisible: { state: true },
+    bgOpacity: { state: true },
+    bgLocked: { state: true }
   };
 
   constructor() {
@@ -253,6 +277,11 @@ export class EditorToolbar extends LitElement {
     this.angleSnap = ui.angleSnap ?? 15;
     this.gridSize = ui.grid?.size ?? 10;
     this.editPoints = ui.editPoints ?? false;
+    const bg = ui.backgroundImage || {};
+    this.bgHasImage = !!bg.url;
+    this.bgVisible = bg.visible ?? true;
+    this.bgOpacity = bg.opacity ?? 0.3;
+    this.bgLocked = bg.locked ?? true;
     // Auto-switch tab based on selection
     const sel = ui.selection;
     if (sel) {
@@ -280,6 +309,7 @@ export class EditorToolbar extends LitElement {
         <button class="quick-btn" ?disabled="${!this.redoCount}" @click="${() => store.redo()}" title="Redo (Ctrl+Shift+Z)">↪</button>
         <div class="top-spacer"></div>
         <button class="quick-btn" @click="${this._importYaml}" title="Import YAML">Import</button>
+        <button class="quick-btn" @click="${this._exportYaml}" title="Export YAML">Export</button>
         <button class="quick-btn" @click="${this._clearState}" title="New project">New</button>
       </div>
 
@@ -382,6 +412,43 @@ export class EditorToolbar extends LitElement {
           <button class="file-btn" @click="${this._clearState}" title="Clear canvas">New Project</button>
         </div>
         <div class="group-label">File</div>
+      </div>
+
+      <!-- Background Image -->
+      <div class="group">
+        <div class="group-content">
+          <button class="ribbon-btn" @click="${this._importBackgroundImage}" title="Import reference image">
+            <span class="ribbon-icon">🖼</span>
+            <span class="ribbon-label">Image</span>
+          </button>
+          ${this.bgHasImage ? html`
+            <button class="ribbon-btn ${this.bgVisible ? 'on' : ''}"
+                    @click="${() => store.setBackgroundImage({ visible: !this.bgVisible })}"
+                    title="Toggle background visibility">
+              <span class="ribbon-icon">${this.bgVisible ? '👁' : '⊘'}</span>
+              <span class="ribbon-label">${this.bgVisible ? 'Visible' : 'Hidden'}</span>
+            </button>
+            <button class="ribbon-btn ${!this.bgLocked ? 'on' : ''}"
+                    @click="${() => store.setBackgroundImage({ locked: !this.bgLocked })}"
+                    title="${this.bgLocked ? 'Unlock to move/resize' : 'Lock position'}">
+              <span class="ribbon-icon">${this.bgLocked ? '🔒' : '🔓'}</span>
+              <span class="ribbon-label">${this.bgLocked ? 'Locked' : 'Unlocked'}</span>
+            </button>
+            <div class="ribbon-slider">
+              <input type="range" min="0" max="100" step="5"
+                     .value="${Math.round(this.bgOpacity * 100)}"
+                     @input="${e => store.setBackgroundImage({ opacity: parseInt(e.target.value) / 100 })}"
+                     title="Background opacity" />
+              <span class="slider-value">${Math.round(this.bgOpacity * 100)}%</span>
+              <span class="ribbon-label">Opacity</span>
+            </div>
+            <button class="ribbon-btn" @click="${this._clearBackgroundImage}" title="Remove background image">
+              <span class="ribbon-icon" style="color:#ef4444">✕</span>
+              <span class="ribbon-label">Clear</span>
+            </button>
+          ` : ''}
+        </div>
+        <div class="group-label">Background</div>
       </div>
 
       <!-- Stats -->
@@ -555,6 +622,44 @@ export class EditorToolbar extends LitElement {
     store.setUI({ selection: null });
   }
 
+  _importBackgroundImage() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/png,image/jpeg,image/svg+xml,image/webp';
+    input.onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      this.dispatchEvent(new CustomEvent('load-background-image', {
+        detail: { url },
+        bubbles: true,
+        composed: true
+      }));
+    };
+    input.click();
+  }
+
+  _clearBackgroundImage() {
+    this.dispatchEvent(new CustomEvent('clear-background-image', {
+      bubbles: true,
+      composed: true
+    }));
+  }
+
+  async _exportYaml() {
+    const { configToYaml } = await import('../utils/yaml-serializer.js');
+    const text = configToYaml(store.getState().config);
+    const blob = new Blob([text], { type: 'text/yaml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'floorplan-config.yaml';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
   _importYaml() {
     const input = document.createElement('input');
     input.type = 'file';
@@ -567,13 +672,22 @@ export class EditorToolbar extends LitElement {
         const { yamlToConfig } = await import('../utils/yaml-parser.js');
         const result = yamlToConfig(text);
         if (result.config) {
-          store.setConfig(result.config);
-          store.setUI({ selection: null });
-          if (result.errors && result.errors.length) {
-            console.warn('YAML import warnings:', result.errors);
+          const c = result.config;
+          const summary = [
+            `${c.rooms?.length || 0} rooms`,
+            `${c.doors?.length || 0} doors`,
+            `${c.windows?.length || 0} windows`,
+            `${c.entities?.length || 0} entities`
+          ].join(', ');
+          const warnings = result.errors?.length
+            ? `\n\nWarnings (${result.errors.length}):\n• ${result.errors.join('\n• ')}`
+            : '';
+          if (confirm(`Import "${file.name}"?\n\n${summary}${warnings}`)) {
+            store.setConfig(c);
+            store.setUI({ selection: null });
           }
         } else {
-          alert('Could not parse YAML. Check the file format.');
+          alert('Could not parse YAML:\n' + (result.errors?.join('\n') || 'Unknown error'));
         }
       } catch (err) {
         console.error('Import error:', err);

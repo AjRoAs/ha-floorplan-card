@@ -29,10 +29,11 @@ export class RoomLayer {
 
   render() {
     const { rooms } = store.getState().config;
-    const { selection, editPoints } = store.getState().ui;
+    const { selection, editPoints, multiSubSelection } = store.getState().ui;
 
-    // Dirty flag: only re-render if rooms data or selection/editPoints changed
-    const currentHash = `${rooms.map(r => `${r.id}-${JSON.stringify(r.points)}-${r.color}-${r.name}-${JSON.stringify(r.open_walls)}`).join('|')}|${selection?.type}-${selection?.id}|${editPoints}`;
+    // Dirty flag: include multiSubSelection in hash
+    const multiHash = multiSubSelection?.length ? JSON.stringify(multiSubSelection) : '';
+    const currentHash = `${rooms.map(r => `${r.id}-${JSON.stringify(r.points)}-${r.color}-${r.name}-${JSON.stringify(r.open_walls)}`).join('|')}|${selection?.type}-${selection?.id}|${editPoints}|${multiHash}`;
     if (this._lastRoomsHash === currentHash) return;
     this._lastRoomsHash = currentHash;
 
@@ -90,8 +91,9 @@ export class RoomLayer {
 
       if (isSelected && editPoints) {
         const subSel = store.getState().ui.subSelection;
-        this._renderVertexHandles(room, poly, tgt, subSel);
-        this._renderWallHandles(room, poly, tgt, subSel);
+        const multiSub = store.getState().ui.multiSubSelection || [];
+        this._renderVertexHandles(room, poly, tgt, subSel, multiSub);
+        this._renderWallHandles(room, poly, tgt, subSel, multiSub);
       }
     });
 
@@ -125,12 +127,19 @@ export class RoomLayer {
     this._guides = [];
   }
 
-  _renderVertexHandles(room, poly, targetLayer, subSel) {
+  _renderVertexHandles(room, poly, targetLayer, subSel, multiSub) {
     room.points.forEach((p, i) => {
       const isSub = subSel?.kind === 'vertex' && subSel?.index === i;
+      const isMulti = multiSub.some(s => s.kind === 'vertex' && s.roomId === room.id && s.index === i);
+
+      let fill = '#3b82f6';
+      let radius = 8;
+      if (isSub) { fill = '#ef4444'; radius = 10; }
+      else if (isMulti) { fill = '#f59e0b'; radius = 9; }
+
       const handle = new Konva.Circle({
-        x: p[0], y: p[1], radius: isSub ? 10 : 8,
-        fill: isSub ? '#ef4444' : '#3b82f6',
+        x: p[0], y: p[1], radius,
+        fill,
         stroke: 'white', strokeWidth: 2,
         draggable: true
       });
@@ -189,7 +198,7 @@ export class RoomLayer {
     });
   }
 
-  _renderWallHandles(room, poly, targetLayer, subSel) {
+  _renderWallHandles(room, poly, targetLayer, subSel, multiSub) {
     const pts = room.points;
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i];
@@ -198,9 +207,16 @@ export class RoomLayer {
       const my = (a[1] + b[1]) / 2;
 
       const isSub = subSel?.kind === 'wall' && subSel?.index === i;
+      const isMulti = multiSub.some(s => s.kind === 'wall' && s.roomId === room.id && s.index === i);
+
+      let fill = '#3b82f6';
+      let handleRadius = 6;
+      if (isSub) { fill = '#ef4444'; handleRadius = 8; }
+      else if (isMulti) { fill = '#06b6d4'; handleRadius = 7; }
+
       const handle = new Konva.RegularPolygon({
-        x: mx, y: my, sides: 4, radius: isSub ? 8 : 6,
-        fill: isSub ? '#ef4444' : '#f59e0b',
+        x: mx, y: my, sides: 4, radius: handleRadius,
+        fill,
         stroke: 'white', strokeWidth: 1.5,
         draggable: true, rotation: 45
       });

@@ -1,11 +1,12 @@
 # Pending Issues & Technical Debt
 
-> Última actualización: 2026-02-16 20:47 (GMT-3)
-> **Progreso**: 17/20 issues completados (85%)
+> Última actualización: 2026-02-18 21:45 (GMT-3)
+> **Progreso**: 20/20 issues completados (100%) ✅
 >
 > Este documento consolida todos los bugs conocidos, mejoras de rendimiento, y deuda técnica pendiente del proyecto, tanto para la **tarjeta** (card) como para el **editor visual**.
 > 
-> **Estado actual**: 17/20 issues completados (85%), 3 pendientes (15%)
+> **Estado actual**: 20/20 issues completados (100%) ✅
+> Adicionalmente, Etapas 0-2 del TODO completadas (49 tareas de features/refactors).
 
 ---
 
@@ -69,35 +70,34 @@
 
 ### Código y Mantenibilidad
 
-#### C-5 · `floorplan-view-3d.js` demasiado grande (1655 líneas)
+#### ~~C-5 · `floorplan-view-3d.js` demasiado grande (1655 líneas)~~ ✅ RESUELTO
 
 - **Impacto**: 🔴 Alto · **Esfuerzo**: 🔨 Alto
 - **Archivo**: `src/components/floorplan-view-3d.js`
+- **Estado**: ✅ **Completado** (2026-02-17)
 
-Concentra scene setup, building, lighting, interactions, animations y state management. Propuesta de extracción:
-
-| Módulo nuevo | Responsabilidad | Líneas aprox. |
-|---|---|---|
-| `scene/SceneBuilder.js` | `buildFloorplan()`, geometrías | ~400 |
-| `scene/LightingManager.js` | Sun, ambient, luces de entidades | ~200 |
-| `scene/WallManager.js` | `updateWallObstructions()`, visibilidad | ~100 |
-| `scene/CameraManager.js` | `centerCamera()`, transiciones suaves | ~200 |
+**Solución implementada**: Extraídos 4 módulos a `src/scene/`:
+- `SceneBuilder.js` (~320L) — geometrías de rooms, walls, entities, windows, doors
+- `LightingManager.js` (~180L) — Sun, ambient, entity lights, theme colors
+- `WallManager.js` (~90L) — wall obstruction transparency
+- `CameraManager.js` (~160L) — centering, orbit constraint, smooth transitions
+- **Resultado**: `floorplan-view-3d.js` reducido de 1675 → 744 líneas (-56%)
 
 ---
 
-#### C-6 · Duplicación de lógica entre 2D y 3D
+#### ~~C-6 · Duplicación de lógica entre 2D y 3D~~ ✅ RESUELTO
 
 - **Impacto**: 🟡 Medio · **Esfuerzo**: 🔨 Medio
 - **Archivos**: `src/components/floorplan-view-2d.js`, `src/components/floorplan-view-3d.js`
+- **Estado**: ✅ **Completado** (2026-02-17)
 
-Lógica repetida:
-- Resolución de posición de entidad (min bounds + offset)
-- Detección de sensor exterior
-- Cálculo de color heatmap
-- Estado de puertas (open/closed)
-- FOV de cámaras
-
-**Solución**: Extraer a un módulo `floorplanLogic.js` compartido.
+**Solución implementada**: Creado `src/utils/floorplanLogic.js` con 6 funciones puras compartidas:
+- `resolveEntityWorldPosition()` — posición de entidades en coordenadas mundiales
+- `findExteriorSensorValue()` — detección de sensor exterior
+- `calculateHeatmapGradientColors()` — cálculo de colores para gradiente heatmap
+- `isDoorOpen()` — estado de puertas (open/closed)
+- `resolveCameraFOV()` — parámetros de FOV de cámaras
+- `getRoomMinBounds()` — bounds mínimos de una habitación
 
 ---
 
@@ -133,12 +133,13 @@ Lógica repetida:
 
 ---
 
-#### C-10 · Lazy-loading de Three.js
+#### ~~C-10 · Lazy-loading de Three.js~~ ✅ RESUELTO
 
 - **Impacto**: 🟡 Medio · **Esfuerzo**: 🔨 Medio
-- **Archivo**: `src/components/floorplan-view-3d.js`
+- **Archivo**: `src/main.js`
+- **Estado**: ✅ **Completado** (2026-02-17)
 
-Three.js es ~600KB minificado. Para usuarios que solo usan la vista 2D, es peso muerto. Usar `import()` dinámico.
+**Solución implementada**: Reemplazado `import "./components/floorplan-view-3d"` estático en `main.js` por `import()` dinámico que carga Three.js (~600KB) solo cuando el usuario activa la vista 3D. Loading state visible durante la carga. Vite code-splitea automáticamente el chunk.
 
 ---
 
@@ -302,28 +303,15 @@ Three.js es ~600KB minificado. Para usuarios que solo usan la vista 2D, es peso 
 
 ### Estado General del Proyecto
 
-**Completados**: 17/20 issues (85%)
-**Pendientes**: 3/20 issues (15%)
+**Completados**: 20/20 issues (100%) ✅
 
-### Próximos Pasos Recomendados
-
-Los 3 issues pendientes son **refactors arquitectónicos** que requieren:
-- Análisis cuidadoso de dependencias
-- Testing exhaustivo post-refactor (422 tests existentes deben seguir pasando)
-- Commits incrementales por cada módulo extraído
-
-**Orden recomendado**:
-1. **C-6** (Extraer shared logic) — Menor riesgo, más fácil de verificar
-2. **C-5** (Modularizar 3D view) — 4 extracciones incrementales con verificación entre cada una
-3. **C-10** (Lazy-load Three.js) — Depende de C-5, requiere testing de dynamic imports
-
-### Prioridades recomendadas
+### Prioridades (todas completadas)
 
 | Prioridad | Items | Estado |
 |---|---|---|
-| 🔴 **Inmediata** | E-1 | ✅ **Completado** — mousePos optimizado con evento separado |
+| 🔴 **Inmediata** | E-1 | ✅ **Completado** |
 | 🟡 **Corto plazo** | C-1, C-2, C-3, E-2, E-3, E-4 | ✅ **Todos completados** |
-| 🟢 **Medio plazo** | C-5, C-6, C-9, C-10, E-5, E-7 | ✅ C-9, E-5, E-7 completados, ⏳ **C-5, C-6, C-10 pendientes** |
+| 🟢 **Medio plazo** | C-5, C-6, C-9, C-10, E-5, E-7 | ✅ **Todos completados** |
 | 🔵 **Largo plazo** | C-11, C-12, C-13, E-8 | ✅ **Todos completados** |
 | ⚪ **Nice-to-have** | C-4, C-7, C-8, E-6 | ✅ **Todos completados** |
 

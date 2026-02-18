@@ -38,24 +38,36 @@ export class PropertiesPanel extends LitElement {
   static properties = {
     selection: { state: true },
     subSelection: { state: true },
+    multiSubSelection: { state: true },
     config: { state: true },
-    editPoints: { state: true }
+    editPoints: { state: true },
+    bgImage: { state: true }
   };
 
   constructor() {
     super();
     this._sync();
     store.addEventListener('change', (e) => {
-      // Skip updates on mousepos changes (60fps optimization)
       if (e.detail?.type === 'ui' && e.detail.mousePos !== undefined) return;
       this._sync();
     });
   }
 
+  _sync() {
+    const state = store.getState();
+    this.selection = state.ui.selection;
+    this.subSelection = state.ui.subSelection;
+    this.multiSubSelection = state.ui.multiSubSelection || [];
+    this.config = state.config;
+    this.editPoints = state.ui.editPoints;
+    this.bgImage = state.ui.backgroundImage;
+  }
+
   shouldUpdate(changedProperties) {
-    // Skip updates if only mousepos changed (which fires at 60fps)
-    // Only update on relevant property changes
-    return changedProperties.has('selection') || changedProperties.has('subSelection') || changedProperties.has('config') || changedProperties.has('editPoints');
+    return changedProperties.has('selection') || changedProperties.has('subSelection')
+      || changedProperties.has('multiSubSelection')
+      || changedProperties.has('config') || changedProperties.has('editPoints')
+      || changedProperties.has('bgImage');
   }
 
   render() {
@@ -70,6 +82,7 @@ export class PropertiesPanel extends LitElement {
   }
 
   renderGlobalConfig() {
+    const bg = this.bgImage || {};
     return html`
       <div class="section">
         <div class="section-title">Global Configuration</div>
@@ -82,6 +95,62 @@ export class PropertiesPanel extends LitElement {
           <input type="number" .value="${this.config.north_offset || 0}" @change="${e => this.updateConfig({ north_offset: parseInt(e.target.value) })}" />
         </div>
       </div>
+
+      ${bg.url ? html`
+        <div class="section">
+          <div class="section-title">Background Image</div>
+          <div class="field">
+            <label>Opacity</label>
+            <input type="range" min="0" max="100" step="5"
+                   style="width:100%;accent-color:#4A90D9"
+                   .value="${Math.round((bg.opacity ?? 0.3) * 100)}"
+                   @input="${e => store.setBackgroundImage({ opacity: parseInt(e.target.value) / 100 })}" />
+            <div class="hint">${Math.round((bg.opacity ?? 0.3) * 100)}%</div>
+          </div>
+          <div class="field">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" .checked="${bg.visible !== false}"
+                     @change="${() => store.setBackgroundImage({ visible: !bg.visible })}"
+                     style="width:auto" />
+              <span>Visible</span>
+            </label>
+          </div>
+          <div class="field">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" .checked="${bg.locked !== false}"
+                     @change="${() => store.setBackgroundImage({ locked: !bg.locked })}"
+                     style="width:auto" />
+              <span>Locked</span>
+            </label>
+            <div class="hint">${bg.locked ? 'Image is fixed. Uncheck to move/resize.' : 'Drag image to reposition. Drag corners to resize.'}</div>
+          </div>
+          <div class="row-2col">
+            <div class="field">
+              <label>X (cm)</label>
+              <input type="number" .value="${bg.x ?? 0}"
+                     @change="${e => store.setBackgroundImage({ x: parseInt(e.target.value) })}" />
+            </div>
+            <div class="field">
+              <label>Y (cm)</label>
+              <input type="number" .value="${bg.y ?? 0}"
+                     @change="${e => store.setBackgroundImage({ y: parseInt(e.target.value) })}" />
+            </div>
+          </div>
+          <div class="row-2col">
+            <div class="field">
+              <label>Scale</label>
+              <input type="number" step="0.01" min="0.01"
+                     .value="${(bg.scaleX ?? 1).toFixed(2)}"
+                     @change="${e => { const s = parseFloat(e.target.value) || 1; store.setBackgroundImage({ scaleX: s, scaleY: s }); }}" />
+            </div>
+            <div class="field">
+              <label>Rotation (°)</label>
+              <input type="number" step="1" .value="${bg.rotation ?? 0}"
+                     @change="${e => store.setBackgroundImage({ rotation: parseInt(e.target.value) || 0 })}" />
+            </div>
+          </div>
+        </div>
+      ` : ''}
     `;
   }
 
@@ -95,6 +164,7 @@ export class PropertiesPanel extends LitElement {
     const depthCm = Math.max(...zs) - Math.min(...zs);
 
     return html`
+      ${this.multiSubSelection.length > 0 ? this._renderMultiSubPanel() : ''}
       ${this.editPoints && this.subSelection ? this._renderSubPanel(room) : ''}
 
       <div class="section">
@@ -228,6 +298,31 @@ export class PropertiesPanel extends LitElement {
       rooms: config.rooms.map(r => r.id === roomId ? { ...r, points: newPoints } : r)
     });
     store.setUI({ subSelection: { kind: 'vertex', roomId, index: insertAt } });
+  }
+
+  _renderMultiSubPanel() {
+    const items = this.multiSubSelection;
+    const vertices = items.filter(s => s.kind === 'vertex');
+    const walls = items.filter(s => s.kind === 'wall');
+    return html`
+      <div class="sub-panel" style="border-color:#f59e0b">
+        <div class="sub-title" style="color:#f59e0b">Multi-Selection</div>
+        <div style="font-size:12px;color:#ccc;margin-bottom:8px">
+          ${vertices.length} vertices, ${walls.length} walls selected
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="delete-btn" style="margin:0;padding:6px 12px;font-size:12px;background:#dc2626;flex:1"
+                  @click="${() => store.deleteMultiSubSelection()}">
+            Delete Selected
+          </button>
+          <button class="delete-btn" style="margin:0;padding:6px 12px;font-size:12px;background:#444;flex:1"
+                  @click="${() => store.clearMultiSubSelection()}">
+            Clear Selection
+          </button>
+        </div>
+        <p class="hint" style="margin-top:6px">Drag a selected handle to move all. Press Delete to remove.</p>
+      </div>
+    `;
   }
 
   _renderPointsEditor(room) {

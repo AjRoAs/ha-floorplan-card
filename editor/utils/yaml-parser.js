@@ -39,13 +39,19 @@ export function yamlToConfig(yamlString) {
             return;
           }
 
-          config.rooms.push({
+          const roomObj = {
             id: room.id,
             name: room.name || room.id,
             color: room.color || '#e2e8f0',
             points: room.points,
             open_walls: room.open_walls || []
-          });
+          };
+          if (Array.isArray(room.walls)) roomObj.walls = room.walls;
+          if (room.center && typeof room.center === 'object') {
+            roomObj.center = { x: room.center.x || 0, z: room.center.z || 0 };
+          }
+          if (typeof room.height === 'number') roomObj.height = room.height;
+          config.rooms.push(roomObj);
         });
       }
     }
@@ -96,9 +102,40 @@ export function yamlToConfig(yamlString) {
           height_offset: entity.height_offset ?? 0.8,
           ...(entity.light_type ? { light_type: entity.light_type } : {}),
           ...(entity.fov ? { fov: entity.fov } : {}),
-          ...(entity.target_offset ? { target_offset: entity.target_offset } : {})
+          ...(entity.fov_range ? { fov_range: entity.fov_range } : {}),
+          ...(entity.target_offset ? { target_offset: entity.target_offset } : {}),
+          ...(entity.icon ? { icon: entity.icon } : {}),
+          ...(entity.name_override ? { name_override: entity.name_override } : {}),
+          ...(entity.rot != null ? { rot: entity.rot } : {}),
+          ...(entity.length != null ? { length: entity.length } : {}),
+          ...(entity.angle != null ? { angle: entity.angle } : {})
         };
       });
+    }
+
+    // ── Strict validation ──
+    const roomIds = new Set();
+    for (const room of config.rooms) {
+      if (roomIds.has(room.id)) errors.push(`Duplicate room ID: "${room.id}"`);
+      roomIds.add(room.id);
+      if (room.points.length < 3) errors.push(`Room "${room.id}": needs at least 3 vertices (has ${room.points.length})`);
+    }
+    for (const door of config.doors) {
+      if (door.rot != null && (door.rot < 0 || door.rot > 360)) errors.push(`Door at (${door.x},${door.z}): rot should be 0-360`);
+      if (door.w != null && door.w <= 0) errors.push(`Door at (${door.x},${door.z}): width must be > 0`);
+      if (door.h != null && door.h <= 0) errors.push(`Door at (${door.x},${door.z}): height must be > 0`);
+    }
+    for (const win of config.windows) {
+      if (win.rot != null && (win.rot < 0 || win.rot > 360)) errors.push(`Window at (${win.x},${win.z}): rot should be 0-360`);
+      if (win.w != null && win.w <= 0) errors.push(`Window at (${win.x},${win.z}): width must be > 0`);
+    }
+    for (const ent of config.entities) {
+      if (ent.entity_id && !ent.entity_id.includes('.')) {
+        errors.push(`Entity "${ent.entity_id}": ID should be "domain.name" format`);
+      }
+      if (ent.room && !roomIds.has(ent.room)) {
+        errors.push(`Entity "${ent.entity_id}": references unknown room "${ent.room}"`);
+      }
     }
 
     return { config, errors };

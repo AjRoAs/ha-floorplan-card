@@ -2,10 +2,17 @@ import { LitElement, html, svg, css } from 'lit';
 import { getProjectedDist } from '../utils/helpers';
 import { getIcon } from '../utils/icons';
 import { DIMENSIONS, COLORS } from '../constants';
-import { resolveEntityPosition, resolveWindowConfig, getItemEntities } from '../utils/configResolver';
+import { resolveWindowConfig } from '../utils/configResolver';
 import { passesDeviceFilter, isHeatmapRelevant } from '../utils/filterUtils';
 import { getHeatmapColor } from '../utils/luts';
 import { getCameraDirection } from '../utils/cameraDirection';
+import {
+  resolveEntityWorldPosition,
+  findExteriorSensorValue,
+  calculateHeatmapGradientColors,
+  isDoorOpen,
+  resolveCameraFOV,
+} from '../utils/floorplanLogic';
 
 export class FloorplanView2D extends LitElement {
   static properties = {
@@ -173,13 +180,13 @@ export class FloorplanView2D extends LitElement {
     const roomMap = new Map(this.config.rooms.map(r => [r.id, r]));
 
     // Exterior sensor for heatmap edge color
+    const isHeatmap = this.viewSubMode === 'heatmap';
     let extVal = null;
     let extColor = COLORS.CLIMATE_EXTERIOR_DEFAULT;
-    const isHeatmap = this.viewSubMode === 'heatmap';
     if (isHeatmap) {
-      const extSensor = this.config.entities.find(e => e.type === 'sensor' && (e.entity_id.includes('exterior') || e.entity_id.includes('outdoor')));
-      if (extSensor && this.entities?.[extSensor.entity_id]) {
-        extVal = parseFloat(this.entities[extSensor.entity_id].state);
+      const ext = findExteriorSensorValue(this.config.entities, this.entities);
+      if (ext.sensor) {
+        extVal = ext.value;
         extColor = getHeatmapColor(this.heatmapSensorType || 'temperature', extVal, undefined, undefined);
       }
     }
@@ -203,9 +210,7 @@ export class FloorplanView2D extends LitElement {
 
       if (sensor && this.entities?.[sensor.entity_id]) {
         const val = parseFloat(this.entities[sensor.entity_id].state);
-        const centerColor = getHeatmapColor(this.heatmapSensorType || 'temperature', val, undefined, undefined);
-        const mixVal = extVal != null ? (val * 0.7) + (extVal * 0.3) : val;
-        const edgeColor = getHeatmapColor(this.heatmapSensorType || 'temperature', mixVal, undefined, undefined);
+        const { centerColor, edgeColor } = calculateHeatmapGradientColors(val, extVal, this.heatmapSensorType);
 
         return svg`
                     <radialGradient id="grad-${this._uid}-${room.id}" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
@@ -371,15 +376,7 @@ export class FloorplanView2D extends LitElement {
       const h = DIMENSIONS.WALL_THICKNESS;
       const swingOut = door.swing === 'out';
 
-      // Check door state from entities (any open = door open)
-      let isOpen = false;
-      const doorEntities = getItemEntities(door);
-      if (this.entities && doorEntities.length) {
-        isOpen = doorEntities.some(eid => {
-          const s = this.entities[eid]?.state;
-          return s === 'on' || s === 'open';
-        });
-      }
+      const isOpen = isDoorOpen(door, this.entities);
 
       return svg`
                   <g transform="translate(${door.x}, ${door.z}) rotate(${door.rot || 0})">
@@ -417,26 +414,9 @@ export class FloorplanView2D extends LitElement {
         <!-- Entities Icons Overlay -->
         <g>
            ${this.config.entities.map(ent => {
-      const resolvedEnt = resolveEntityPosition(ent);
-
-      if (!resolvedEnt.room) return '';
-      const room = roomMap.get(resolvedEnt.room);
-      if (!room) return '';
-
-      let rMinX = Infinity, rMinZ = Infinity;
-      room.points.forEach(p => {
-        rMinX = Math.min(rMinX, p[0]);
-        rMinZ = Math.min(rMinZ, p[1]);
-      });
-
-      const fallback = DIMENSIONS.ROOM_CENTER_FALLBACK_OFFSET;
-      let cx = room.center ? room.center.x : (rMinX + fallback);
-      let cz = room.center ? room.center.z : (rMinZ + fallback);
-
-      if (typeof resolvedEnt.x === 'number' && typeof resolvedEnt.z === 'number') {
-        cx = rMinX + resolvedEnt.x;
-        cz = rMinZ + resolvedEnt.z;
-      }
+      const pos = resolveEntityWorldPosition(ent, roomMap);
+      if (!pos.valid) return '';
+      const { resolvedEnt, x: cx, z: cz } = pos;
 
       const isHeatmapMode = this.viewSubMode === 'heatmap';
       const visible = !isHeatmapMode && passesDeviceFilter(resolvedEnt, this.deviceFilters);
@@ -459,16 +439,15 @@ export class FloorplanView2D extends LitElement {
       }
 
       const showFov = resolvedEnt.type === 'camera' && this.deviceFilters?.camera !== false;
-      const fov = resolvedEnt.fov ?? DIMENSIONS.ENTITIES_3D?.CAMERA_FOV_DEFAULT ?? 90;
-      const range = (resolvedEnt.fov_range ?? DIMENSIONS.ENTITIES_3D?.CAMERA_FOV_RANGE ?? 300) * DIMENSIONS.ENTITIES_3D.CAMERA_FOV_RANGE_2D_SCALE;
+      const camFov = resolveCameraFOV(resolvedEnt);
+      const fovRange2D = camFov.range * DIMENSIONS.ENTITIES_3D.CAMERA_FOV_RANGE_2D_SCALE;
       const { angleRad } = getCameraDirection(resolvedEnt, cx, cz, { invertZ: true });
-      const halfFov = (fov / 2) * Math.PI / 180;
-      const leftA = angleRad - halfFov;
-      const rightA = angleRad + halfFov;
-      const x1 = cx + range * Math.cos(leftA);
-      const z1 = cz - range * Math.sin(leftA);
-      const x2 = cx + range * Math.cos(rightA);
-      const z2 = cz - range * Math.sin(rightA);
+      const leftA = angleRad - camFov.fovRad;
+      const rightA = angleRad + camFov.fovRad;
+      const x1 = cx + fovRange2D * Math.cos(leftA);
+      const z1 = cz - fovRange2D * Math.sin(leftA);
+      const x2 = cx + fovRange2D * Math.cos(rightA);
+      const z2 = cz - fovRange2D * Math.sin(rightA);
       const fovPath = `M ${cx} ${cz} L ${x1} ${z1} L ${x2} ${z2} Z`;
       const baseCx = (x1 + x2) / 2;
       const baseCz = (z1 + z2) / 2;

@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit';
 import Konva from 'konva';
 import { store } from '../state/editor-store.js';
 import { GridLayer } from '../canvas/layers/grid-layer.js';
+import { BackgroundImageLayer } from '../canvas/layers/background-image-layer.js';
 import { RoomLayer } from '../canvas/layers/room-layer.js';
 import { DoorLayer } from '../canvas/layers/door-layer.js';
 import { WindowLayer } from '../canvas/layers/window-layer.js';
@@ -38,7 +39,10 @@ export class EditorCanvas extends LitElement {
     // Layer 1: Grid (non-interactive, listening: false for performance)
     this.gridLayer = new GridLayer(this.stage);
 
-    // Layer 2: Content (rooms, doors, windows, entities share one layer via Groups)
+    // Layer 2: Background image (between grid and content, non-interactive when locked)
+    this.backgroundImageLayer = new BackgroundImageLayer(this.stage);
+
+    // Layer 3: Content (rooms, doors, windows, entities share one layer via Groups)
     this.contentLayer = new Konva.Layer();
     this.stage.add(this.contentLayer);
     this.roomLayer = new RoomLayer(this.contentLayer);
@@ -164,6 +168,52 @@ export class EditorCanvas extends LitElement {
       this.stage.batchDraw();
     });
     this._resizeObserver.observe(container);
+
+    // Drag & drop YAML import
+    this._dropOverlay = null;
+    container.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      if (!this._dropOverlay) {
+        this._dropOverlay = document.createElement('div');
+        Object.assign(this._dropOverlay.style, {
+          position: 'absolute', inset: '0', background: 'rgba(59,130,246,0.15)',
+          border: '3px dashed #3b82f6', borderRadius: '8px',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          color: '#3b82f6', fontSize: '18px', fontWeight: '600',
+          pointerEvents: 'none', zIndex: '100'
+        });
+        this._dropOverlay.textContent = 'Drop YAML file here';
+        container.style.position = 'relative';
+        container.appendChild(this._dropOverlay);
+      }
+    });
+    container.addEventListener('dragleave', () => {
+      if (this._dropOverlay) { this._dropOverlay.remove(); this._dropOverlay = null; }
+    });
+    container.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      if (this._dropOverlay) { this._dropOverlay.remove(); this._dropOverlay = null; }
+      const file = e.dataTransfer.files[0];
+      if (!file || (!file.name.endsWith('.yaml') && !file.name.endsWith('.yml'))) return;
+      try {
+        const text = await file.text();
+        const { yamlToConfig } = await import('../utils/yaml-parser.js');
+        const result = yamlToConfig(text);
+        if (result.config) {
+          const summary = `${result.config.rooms?.length || 0} rooms, ${result.config.doors?.length || 0} doors, ${result.config.windows?.length || 0} windows, ${result.config.entities?.length || 0} entities`;
+          const warnings = result.errors?.length ? `\n\nWarnings:\n${result.errors.join('\n')}` : '';
+          if (confirm(`Import "${file.name}"?\n\n${summary}${warnings}`)) {
+            store.setConfig(result.config);
+            store.setUI({ selection: null });
+          }
+        } else {
+          alert('Could not parse YAML: ' + (result.errors?.[0] || 'Unknown error'));
+        }
+      } catch (err) {
+        alert('Error importing: ' + err.message);
+      }
+    });
   }
 
   disconnectedCallback() {

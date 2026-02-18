@@ -1,6 +1,5 @@
 import { LitElement, css, html } from "lit";
 import "./components/floorplan-view-2d";
-import "./components/floorplan-view-3d";
 import { MOCK_CONFIG, MOCK_HASS } from "./mockData";
 import { getIcon, icons } from "./utils/icons";
 import { resolveConfig, getFloorConfig } from "./utils/configResolver";
@@ -25,6 +24,7 @@ export class FloorplanCard extends LitElement {
     _selectedRoom: { state: true },
     _currentFloorIndex: { state: true },
     _filtersOpen: { state: true },
+    _view3DReady: { state: true },
   };
 
   static styles = css`
@@ -195,6 +195,8 @@ export class FloorplanCard extends LitElement {
     this._selectedRoom = null;
     this._currentFloorIndex = 0;
     this._filtersOpen = false;
+    this._view3DReady = false;
+    this._view3DLoading = false;
     // Mock data only in dev mode — HA sets hass/config via setConfig() and hass setter
     if (import.meta.env.DEV) {
       this.hass = MOCK_HASS;
@@ -239,6 +241,16 @@ export class FloorplanCard extends LitElement {
         ? getFloorConfig(this._resolvedConfig, this._currentFloorIndex)
         : null;
     }
+    if (this._viewMode === '3D' && !this._view3DReady && !this._view3DLoading) {
+      this._loadView3D();
+    }
+  }
+
+  async _loadView3D() {
+    this._view3DLoading = true;
+    await import('./components/floorplan-view-3d');
+    this._view3DReady = true;
+    this._view3DLoading = false;
   }
 
   render() {
@@ -338,7 +350,8 @@ export class FloorplanCard extends LitElement {
 
         <div class="content">
           ${this._viewMode === "3D"
-        ? html`<floorplan-view-3d
+        ? (this._view3DReady
+          ? html`<floorplan-view-3d
                 .config="${floorConfig}"
                 .hass="${this.hass}"
                 .entities="${startObj}"
@@ -348,6 +361,7 @@ export class FloorplanCard extends LitElement {
                 .selectedRoomId="${this._selectedRoom?.id}"
                 @room-select="${this._handleRoomSelect}"
               ></floorplan-view-3d>`
+          : html`<div style="display:flex;align-items:center;justify-content:center;height:100%;opacity:0.5">Loading 3D view…</div>`)
         : html`<floorplan-view-2d
                 .config="${floorConfig}"
                 .entities="${startObj}"

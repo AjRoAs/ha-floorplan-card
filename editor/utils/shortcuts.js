@@ -38,6 +38,33 @@ export class ShortcutManager {
       return;
     }
 
+    // Ctrl+A: select all vertices in active room
+    if (ctrl && key === 'a') {
+      e.preventDefault();
+      const ui = store.getState().ui;
+      if (ui.editPoints && ui.selection?.type === 'room') {
+        const room = store.getState().config.rooms.find(r => r.id === ui.selection.id);
+        if (room) {
+          const items = [];
+          for (let i = 0; i < room.points.length; i++) {
+            items.push({ kind: 'vertex', roomId: room.id, index: i });
+          }
+          for (let i = 0; i < room.points.length; i++) {
+            items.push({ kind: 'wall', roomId: room.id, index: i });
+          }
+          store.setMultiSubSelection(items);
+        }
+      }
+      return;
+    }
+
+    // Ctrl+D: deselect multi-selection
+    if (ctrl && key === 'd') {
+      e.preventDefault();
+      store.clearMultiSubSelection();
+      return;
+    }
+
     // Delete: Delete or Backspace
     if (key === 'delete' || key === 'backspace') {
       e.preventDefault();
@@ -45,11 +72,13 @@ export class ShortcutManager {
       return;
     }
 
-    // Escape: exit edit mode first, then deselect
+    // Escape: clear multi-selection first, then exit edit mode, then deselect
     if (key === 'escape') {
       e.preventDefault();
       const ui = store.getState().ui;
-      if (ui.editPoints) {
+      if (ui.multiSubSelection?.length > 0) {
+        store.clearMultiSubSelection();
+      } else if (ui.editPoints) {
         store.setUI({ editPoints: false, subSelection: null, selection: null });
       } else if (ui.selection) {
         store.setUI({ selection: null, subSelection: null });
@@ -104,7 +133,12 @@ export class ShortcutManager {
   }
 
   handleDelete() {
-    store.deleteSelection();
+    const multi = store.getState().ui.multiSubSelection;
+    if (multi?.length > 0) {
+      store.deleteMultiSubSelection();
+    } else {
+      store.deleteSelection();
+    }
   }
 }
 

@@ -3,7 +3,7 @@
 Archivo centralizado de tareas, features, deuda tecnica y mejoras del proyecto.
 Organizado en etapas secuenciales por prioridad y dependencias.
 
-> Ultima actualizacion: 2026-02-16 20:47
+> Ultima actualizacion: 2026-02-18 21:45
 
 ---
 
@@ -11,172 +11,97 @@ Organizado en etapas secuenciales por prioridad y dependencias.
 
 | Etapa | Foco | Tareas | Objetivo |
 |-------|------|--------|----------|
-| **0** | Deuda tecnica y estabilidad | **3 pendientes** (ver PENDING_ISSUES.md) | Base solida antes de agregar features |
-| **1** | Imagen de fondo + YAML core | 16 | Habilitar el workflow real de trazado |
-| **2** | Edicion avanzada | 16 | Herramientas de edicion eficientes |
-| **3** | Multi-pisos + Preview | 18 | Features estructurales grandes |
-| **4** | Pulido, tests y extras | **0 pendientes** (~~12 completados~~) | ✅ **Etapa completada** |
-| | **Total** | **53 pendientes** (~~14 completados~~) | |
+| **0** | Deuda tecnica y estabilidad | ✅ **Completada** | Base solida antes de agregar features |
+| **1** | Imagen de fondo + YAML core | ✅ **Completada** | Habilitar el workflow real de trazado |
+| **2** | Edicion avanzada | ✅ **Completada** | Herramientas de edicion eficientes |
+| **3** | Multi-pisos + Preview | 18 pendientes | Features estructurales grandes |
+| **4** | Pulido, tests y extras | 5 extras pendientes | ✅ **Core completado** |
+|| | **Total** | **23 pendientes** (~~49 completados~~) | |
 
 ---
 
-## ✅ Progreso Reciente (2026-02-16)
+## ✅ Progreso Reciente (2026-02-18)
 
-**Completado Issue E-8**: Tests completos del Editor (7 módulos, 216 tests)
-- ✅ `editor/utils/geometry.test.js` — 24 tests
-- ✅ `editor/utils/snap.test.js` — 32 tests  
-- ✅ `editor/utils/wall-detector.test.js` — 23 tests
-- ✅ `editor/utils/hit-test.test.js` — 46 tests
-- ✅ `editor/utils/yaml-parser.test.js` — 27 tests
-- ✅ `editor/utils/yaml-serializer.test.js` — 20 tests
-- ✅ `editor/state/history.test.js` — 44 tests
+**Completadas Etapas 0, 1 y 2** en una sesión:
 
-**Completado Issue C-13**: Tests completos del Card (5 módulos, 206 tests)
-- ✅ `src/utils/configResolver.test.js` — 48 tests
-- ✅ `src/utils/filterUtils.test.js` — 46 tests
-- ✅ `src/utils/luts.test.js` — 57 tests
-- ✅ `src/utils/helpers.test.js` — 26 tests
-- ✅ `src/utils/cameraDirection.test.js` — 28 tests
-- ✅ `src/tests/smoke.test.js` — 1 test
+### Etapa 0 — Deuda Técnica (3 refactors)
+- ✅ **C-6** · Extraer lógica compartida 2D/3D → `src/utils/floorplanLogic.js` (6 funciones puras)
+- ✅ **C-5** · Modularizar `floorplan-view-3d.js` → 4 módulos `src/scene/` (1675→744 líneas, -56%)
+- ✅ **C-10** · Lazy-load Three.js via `import()` dinámico
 
-**Total**: 422 tests ✅ all passing
+### Etapa 1 — Imagen de Fondo + YAML Core (16 tareas)
+- ✅ **1.1-1.9** · Background image: store, layer Konva, import, opacity slider, properties panel, lock/drag/resize, IndexedDB persistence
+- ✅ **1.10-1.13** · CodeMirror 6 YAML editor: syntax highlighting, bidirectional editing (Config↔YAML), debounce sync
+- ✅ **1.14-1.16** · Parser/serializer: `walls`, `center`, `height`, `icon`, `name_override`, `rot`, `length`, `fov_range` + Export button
 
-**Commits**:
-- `959f2f6` - test: complete E-8 editor tests
-- `ca878da` - docs: update C-13 completion status and test count
+### Etapa 2 — Edición Avanzada (16 tareas)
+- ✅ **2.1-2.2** · Multi-selección infraestructura: store `multiSubSelection[]` + `hitVerticesInRect()`/`hitWallsInRect()`
+- ✅ **2.3-2.5** · Box-select marquee + Ctrl/Shift modifiers + visual feedback (dorado/cyan)
+- ✅ **2.6-2.11** · Mover múltiples, eliminar atómico, properties panel, shortcuts (Ctrl+A/D), undo atómico
+- ✅ **2.12-2.16** · `@codemirror/lint` inline errors, import con preview, drag&drop YAML, validación estricta
 
-**Estado del proyecto**: 
-- **17/20 issues completados (85%)** en `docs/PENDING_ISSUES.md`
-- **Etapa 4 (Pulido, tests y extras): 100% completada** ✅
-- **3 refactors arquitectónicos pendientes**: C-5, C-6, C-10 (Etapa 0)
+**422 tests ✅ all passing** (sin cambios en tests, solo features y refactors)
+
+**Próximo paso**: Etapa 3 (Multi-Pisos + Preview de Tarjeta)
 
 ---
 
-## Etapa 0 — Deuda Tecnica y Estabilidad
+## ✅ Etapa 0 — Deuda Tecnica y Estabilidad
 
-> Corregir problemas de rendimiento y calidad que afectan el desarrollo de todo lo demas.
-
-### ✅ Completados (ver PENDING_ISSUES.md)
+> Completada 2026-02-17. Todos los issues de rendimiento y refactors arquitectónicos resueltos.
 
 - ✅ **0.1** (E-2) · Properties panel `shouldUpdate()` — Ya verificado como implementado
 - ✅ **0.2** (E-3) · Layer dirty flags — Sistema de hash JSON implementado
 - ✅ **0.3** (C-3) · Wall obstructions optimization — `_lastOpacity` tracking implementado
-
-### Pendientes (Refactors Arquitectónicos)
-
-> **NOTA**: Los 3 items restantes son refactors arquitectónicos complejos que requieren:
-> - Análisis cuidadoso de dependencias entre módulos
-> - Testing exhaustivo (422 tests deben seguir pasando)
-> - Commits incrementales con verificación entre cada paso
-> - Orden recomendado: C-6 → C-5 → C-10
-
-- [ ] **0.4** (C-6) · **Extraer lógica compartida 2D/3D** — Duplicación entre `floorplan-view-2d.js` y `floorplan-view-3d.js`. Crear módulo `src/utils/floorplanLogic.js` con: resolución de posición de entidades, detección de sensor exterior, cálculo de color heatmap, estado de puertas, FOV de cámaras. **Impacto**: 🟡 Medio · **Esfuerzo**: 🔨 Medio
-
-- [ ] **0.5** (C-5) · **Modularizar floorplan-view-3d.js** (1722 líneas) — Extraer 4 módulos:
-  - `src/scene/SceneBuilder.js` (~400L) - `buildFloorplan()`, geometrías
-  - `src/scene/LightingManager.js` (~200L) - Sun, ambient, entity lights  
-  - `src/scene/WallManager.js` (~100L) - `updateWallObstructions()`, visibilidad
-  - `src/scene/CameraManager.js` (~200L) - `centerCamera()`, transiciones suaves
-  - **Impacto**: 🔴 Alto · **Esfuerzo**: 🔨 Alto · **Requiere**: Commits incrementales por cada módulo
-
-- [ ] **0.6** (C-10) · **Lazy-load Three.js** — ~600KB minificado, peso muerto para usuarios que solo usan 2D. Usar `import()` dinámico en `floorplan-view-3d.js`. **Impacto**: 🟡 Medio · **Esfuerzo**: 🔨 Medio · **Depende de**: 0.5 completado
+- ✅ **0.4** (C-6) · **Extraer lógica compartida 2D/3D** → `src/utils/floorplanLogic.js`
+- ✅ **0.5** (C-5) · **Modularizar floorplan-view-3d.js** → `src/scene/{SceneBuilder,LightingManager,WallManager,CameraManager}.js`
+- ✅ **0.6** (C-10) · **Lazy-load Three.js** — Dynamic `import()` en `main.js`
 
 ---
 
-## Etapa 1 — Imagen de Fondo + YAML Core
+## ✅ Etapa 1 — Imagen de Fondo + YAML Core
 
-> Dos pilares del workflow real: trazar sobre un plano de referencia y tener un YAML robusto.
-> La imagen de fondo es la feature mas impactante para empezar a disenar un floorplan.
-> El YAML mejorado es prerequisito para multi-pisos y preview.
+> Completada 2026-02-18. Background image + CodeMirror YAML editor + parser/serializer mejorado.
 
-### Imagen de Fondo: infraestructura
-
-- [ ] **1.1** · Store: estado de imagen de fondo — Agregar `ui.backgroundImage: { url, visible, opacity, x, y, scaleX, scaleY, rotation, locked }` con defaults sensibles (opacity 0.3, locked true). Metodo `setBackgroundImage(updates)`. (`editor/state/editor-store.js`)
-
-- [ ] **1.2** · BackgroundImageLayer — Crear `editor/canvas/layers/background-image-layer.js`. Capa Konva entre Grid y Content con `Konva.Image`, `listening: false`. Metodos: `setImage(url)`, `setOpacity(n)`, `setTransform(...)`, `clear()`, `show()`, `hide()`.
-
-- [ ] **1.3** · Integrar layer en canvas — Insertar `BackgroundImageLayer` en `editor-canvas.js` despues de GridLayer y antes de ContentLayer. (`editor/components/editor-canvas.js`)
-
-### Imagen de Fondo: import y controles
-
-- [ ] **1.4** · Boton de importar imagen — Boton en toolbar que abre `<input type="file" accept="image/*">` (PNG, JPG, SVG, WebP). Usar `URL.createObjectURL(file)`. (`editor/components/editor-toolbar.js`)
-
-- [ ] **1.5** · Cargar imagen en layer — Al importar: crear `Image()`, calcular dimensiones iniciales, actualizar store, llamar `backgroundLayer.setImage()`. Manejar errores de carga.
-
-- [ ] **1.6** · Slider de opacidad rapido — Control de opacidad en toolbar (slider inline o dropdown). Rango 0-100%, default 30%. (`editor/components/editor-toolbar.js`)
-
-- [ ] **1.7** · Panel de controles de imagen — Seccion en Properties panel (cuando no hay seleccion) con: opacidad, visible toggle, locked toggle, escala, posicion x/y, rotacion. (`editor/components/properties-panel.js`)
-
-- [ ] **1.8** · Lock/unlock + drag/resize — Locked: `listening: false`. Unlocked: arrastrar para posicionar, handles en esquinas para escalar (mantener aspect ratio por defecto).
-
-### Imagen de Fondo: persistencia
-
-- [ ] **1.9** · Guardar imagen en IndexedDB — Persistir la imagen en IndexedDB (no en localStorage por tamano). Metadata (posicion, opacidad, etc.) en el auto-save de localStorage. Restaurar al recargar. (`editor/utils/auto-save.js`)
-
-### YAML: editor de texto
-
-- [ ] **1.10** · Integrar CodeMirror 6 — Agregar `@codemirror/view`, `@codemirror/state`, `@codemirror/lang-yaml`, tema oscuro. Reemplazar el `<pre>` del panel YAML. (`package.json`, `editor/components/yaml-panel.js`)
-
-- [ ] **1.11** · Syntax highlighting + UX — Configurar language support YAML, line numbers, line wrapping, bracket matching. Font monospace consistente.
-
-- [ ] **1.12** · Edicion bidireccional Config → YAML — Cambios desde canvas/tools regeneran YAML sin perder cursor/scroll (usar `EditorView.dispatch` con transacciones). (`editor/components/yaml-panel.js`)
-
-- [ ] **1.13** · Edicion bidireccional YAML → Config — Editar YAML en CodeMirror parsea con debounce ~500ms y actualiza store. Flag `_updatingFromYaml` para evitar ciclos. (`editor/components/yaml-panel.js`)
-
-### YAML: parser y serializer
-
-- [ ] **1.14** · Parser: campos faltantes — Soportar `walls` (array de indices), `center` ({x,z}), `room.height`, entity `icon`, entity `name_override`. Documentar campos. (`editor/utils/yaml-parser.js`)
-
-- [ ] **1.15** · Serializer: campos faltantes — Serializar `walls`, `center`, `room.height`, y todos los campos de entity que el parser reconoce. (`editor/utils/yaml-serializer.js`)
-
-- [ ] **1.16** · Export desde toolbar — Boton "Export YAML" directo en toolbar + opcion copiar al clipboard. (`editor/components/editor-toolbar.js`)
+- ✅ **1.1** · Store: `ui.backgroundImage` con `setBackgroundImage(updates)`
+- ✅ **1.2** · `BackgroundImageLayer` — capa Konva con `setImage()`, `clear()`, handles de resize
+- ✅ **1.3** · Integrado en `editor-canvas.js` entre Grid y Content
+- ✅ **1.4** · Botón import imagen en toolbar (PNG, JPG, SVG, WebP)
+- ✅ **1.5** · Carga con cálculo de dimensiones iniciales y centro de viewport
+- ✅ **1.6** · Slider opacidad en toolbar (0-100%)
+- ✅ **1.7** · Panel de controles en Properties (opacity, visible, locked, x/y, scale, rotation)
+- ✅ **1.8** · Lock/unlock con drag + handles esquinas (aspect ratio)
+- ✅ **1.9** · IndexedDB para blob de imagen + localStorage para metadata
+- ✅ **1.10** · CodeMirror 6 (`@codemirror/view`, `@codemirror/state`, `@codemirror/lang-yaml`)
+- ✅ **1.11** · Syntax highlighting, line numbers, line wrapping, bracket matching, dark theme
+- ✅ **1.12** · Config→YAML bidireccional con `EditorView.dispatch`
+- ✅ **1.13** · YAML→Config bidireccional con debounce 500ms + `_updatingFromYaml` flag
+- ✅ **1.14** · Parser: `walls`, `center`, `height`, `icon`, `name_override`, `rot`, `length`, `fov_range`, `angle`
+- ✅ **1.15** · Serializer: mismos campos
+- ✅ **1.16** · Export YAML button en top bar
 
 ---
 
-## Etapa 2 — Edicion Avanzada
+## ✅ Etapa 2 — Edicion Avanzada
 
-> Herramientas que hacen la edicion eficiente: multi-seleccion, import/export robusto, validacion.
-> Depende de la Etapa 1 (YAML core funcional, store estable).
+> Completada 2026-02-18. Multi-selección completa + YAML avanzado con validación.
 
-### Multi-Seleccion: infraestructura
-
-- [ ] **2.1** · Store multi-seleccion — Agregar `ui.multiSubSelection: []` con metodos `addToMultiSubSelection`, `removeFromMultiSubSelection`, `toggleMultiSubSelection`, `clearMultiSubSelection`, `isInMultiSubSelection`. Cada elemento: `{ kind: 'vertex'|'wall', roomId, index }`. (`editor/state/editor-store.js`)
-
-- [ ] **2.2** · Hit-test por area — Nuevas funciones `hitVerticesInRect(rooms, rect)` y `hitWallsInRect(rooms, rect)` que retornen arrays de elementos dentro de un rectangulo. (`editor/utils/hit-test.js`)
-
-### Multi-Seleccion: interaccion
-
-- [ ] **2.3** · Box-select (marquee) — Click+drag en area vacia con `editPoints` activo dibuja `Konva.Rect` punteado. Al soltar, detectar vertices/muros y poblar `multiSubSelection`. (`editor/tools/select-tool.js`)
-
-- [ ] **2.4** · Modifier keys — Ctrl+Click toggle individual, Shift+Click agregar, click sin modificador reemplaza. Aplica en modo `editPoints`. (`editor/tools/select-tool.js`)
-
-- [ ] **2.5** · Feedback visual — Vertices seleccionados en dorado, muros en cyan grueso. Marquee: borde punteado `#4A90D9`, fill semi-transparente. (`editor/canvas/layers/room-layer.js`)
-
-### Multi-Seleccion: operaciones
-
-- [ ] **2.6** · Mover multiples vertices — Arrastrar un vertex en multi-seleccion mueve todos con el mismo delta. Agrupar por roomId. Respetar grid-snap. (`editor/tools/select-tool.js`)
-
-- [ ] **2.7** · Mover multiples muros — Arrastrar muro mueve ambos endpoints de todos los seleccionados. Deduplicar vertices compartidos con Set. (`editor/tools/select-tool.js`)
-
-- [ ] **2.8** · Eliminar multi-seleccion — `deleteMultiSubSelection()`: vertices eliminados (min 3 por room), muros marcados como `open_walls`. Recalcular indices. (`editor/state/editor-store.js`)
-
-- [ ] **2.9** · Properties panel multi-seleccion — Conteo de elementos, botones mover/eliminar, ocultar campos individuales. (`editor/components/properties-panel.js`)
-
-- [ ] **2.10** · Shortcuts multi-seleccion — Ctrl+A todo en room activo, Escape limpiar, Delete eliminar, Ctrl+D deseleccionar. (`editor/utils/shortcuts.js`)
-
-- [ ] **2.11** · Undo/redo atomico — `pushHistory()` una vez antes de operaciones multi-element para que Ctrl+Z deshaga toda la operacion.
-
-### YAML: import/export avanzado
-
-- [ ] **2.12** · Errores inline en CodeMirror — Lineas con error en rojo, gutter icons, tooltips. Usar `@codemirror/lint`. (`editor/components/yaml-panel.js`)
-
-- [ ] **2.13** · Import con preview — Dialog antes de aplicar: resumen (N rooms, M doors...), lista de warnings/errors, opcion cancelar. (`editor/components/editor-toolbar.js`)
-
-- [ ] **2.14** · Import drag & drop — Arrastrar .yaml al canvas para importar. Overlay visual de drop zone. (`editor/components/editor-canvas.js`)
-
-- [ ] **2.15** · Parser: validacion estricta — Validar rangos/tipos: `rot` 0-360, `w`/`h` > 0, min 3 vertices, `entity_id` formato `domain.name`, `room.id` unico, `entity.room` existente. Warnings vs errors. (`editor/utils/yaml-parser.js`)
-
-- [ ] **2.16** · Validacion en tiempo real — Validar config continuamente: rooms sin puntos, entities huerfanas, rooms < 3 vertices. Mostrar en panel de errores y como badges en canvas.
+- ✅ **2.1** · Store `multiSubSelection[]` con 7 métodos
+- ✅ **2.2** · `hitVerticesInRect()` y `hitWallsInRect()` en `hit-test.js`
+- ✅ **2.3** · Box-select marquee (Konva.Rect punteado azul)
+- ✅ **2.4** · Ctrl+Click toggle, Shift+Click agregar, click normal reemplaza
+- ✅ **2.5** · Vertices dorado (#f59e0b), muros cyan (#06b6d4)
+- ✅ **2.6** · Mover múltiples vertices con delta compartido
+- ✅ **2.7** · Mover múltiples muros (ambos endpoints, dedup con Set)
+- ✅ **2.8** · `deleteMultiSubSelection()` con `pushHistory()` atómico
+- ✅ **2.9** · Properties panel multi-selección (conteo + Delete/Clear)
+- ✅ **2.10** · Shortcuts: Ctrl+A (select all), Ctrl+D (deselect), Escape, Delete
+- ✅ **2.11** · Undo atómico via `pushHistory()` antes de operaciones batch
+- ✅ **2.12** · `@codemirror/lint` con validación inline
+- ✅ **2.13** · Import con preview (confirm dialog con summary + warnings)
+- ✅ **2.14** · Drag & drop YAML al canvas (overlay + preview)
+- ✅ **2.15** · Validación estricta: room.id único, min 3 vertices, entity_id format, room reference
+- ✅ **2.16** · Validación tiempo real integrada en linter (delay 600ms)
 
 ---
 
@@ -233,55 +158,21 @@ Organizado en etapas secuenciales por prioridad y dependencias.
 
 ---
 
-## Etapa 4 — Pulido, Tests y Extras ✅ COMPLETADA
+## Etapa 4 — Pulido, Tests y Extras (Core ✅, 5 extras pendientes)
 
 > Calidad, refactoring estructural, cobertura de tests, y nice-to-haves.
 
-### ✅ Refactoring (Movido a Etapa 0)
+### ✅ Completados
 
-- ✅ **4.1** · Movido a **0.5** (C-5) - Refactorizar `floorplan-view-3d.js`
-- ✅ **4.2** · Movido a **0.4** (C-6) - Extraer lógica duplicada 2D/3D
+- ✅ **4.1-4.7** · Refactoring (movido a E0), Tests (422 pasando), YAML extras
 
-### ✅ Tests - 100% COMPLETADOS
+### Extras pendientes
 
-- ✅ **4.3** (C-13) · **Tests Card completados** — 5 módulos, 206 tests
-  - `configResolver.test.js` (48 tests)
-  - `filterUtils.test.js` (46 tests)
-  - `luts.test.js` (57 tests)
-  - `helpers.test.js` (26 tests)
-  - `cameraDirection.test.js` (28 tests)
-  - `smoke.test.js` (1 test)
-  - **Commit**: `ca878da`
-
-- ✅ **4.4** (E-8) · **Tests Editor completados** — 7 módulos, 216 tests
-  - `geometry.test.js` (24 tests)
-  - `snap.test.js` (32 tests)
-  - `wall-detector.test.js` (23 tests)
-  - `hit-test.test.js` (46 tests)
-  - `yaml-parser.test.js` (27 tests)
-  - `yaml-serializer.test.js` (20 tests)
-  - `history.test.js` (44 tests)
-  - **Commit**: `959f2f6`
-
-**Total cobertura**: 422 tests ✅ all passing (206 Card + 216 Editor)
-
-### ✅ YAML: extras - 100% COMPLETADOS
-
-- ✅ **4.5** (C-7) · **Parser: min/max interpolation** — Implementado en todas las funciones LUT
-- ✅ **4.6** · **Serializer: formato legible** — Ya implementado con orden consistente
-- ✅ **4.7** · **Serializer: error handling** — Incluido en implementación actual
-- [ ] **4.8** · Import parcial (merge) — Agregar rooms/entities del YAML importado a los existentes en lugar de reemplazar. (`editor/components/editor-toolbar.js`)
-- [ ] **4.9** · Indicador de estado sync YAML — Icono verde (sincronizado), amarillo/rojo (errores o cambios no aplicados) en tab YAML.
-
-### ✅ Imagen de Fondo: extras
-
-- [ ] **4.10** · Calibracion de escala — El usuario traza una linea sobre una medida conocida en la imagen e ingresa la medida real. El sistema calcula el factor de escala. (`editor/tools/calibrate-tool.js`)
-
-- [ ] **4.11** · Multiples imagenes por piso — Cada piso puede tener su propia imagen de fondo. Lista de imagenes en panel de controles.
-
-### ✅ Preview: extras
-
-- [ ] **4.12** · Click-to-select bidireccional — Click en preview selecciona en editor y viceversa. Comunicacion de eventos preview↔store.
+- [ ] **4.8** · Import parcial (merge) — Agregar rooms/entities del YAML importado a los existentes en lugar de reemplazar.
+- [ ] **4.9** · Indicador de estado sync YAML — Icono verde/amarillo/rojo en tab YAML.
+- [ ] **4.10** · Calibracion de escala — Trazar linea sobre medida conocida para calcular factor de escala.
+- [ ] **4.11** · Multiples imagenes por piso — Cada piso con su propia imagen de fondo.
+- [ ] **4.12** · Click-to-select bidireccional — Click en preview selecciona en editor y viceversa.
 
 ---
 
@@ -291,18 +182,15 @@ Organizado en etapas secuenciales por prioridad y dependencias.
 - ~~C-1~~ `resolveRoomCenter()` llamado multiples veces — memoizado, pre-build Map
 - ~~C-2~~ Busquedas O(n²) con `.find()` — pre-build `roomMap` y `entitiesByRoom`
 - ~~C-4~~ SVG gradient IDs colisionaban entre instancias — prefijo unico `_uid`
+- ~~C-5~~ `floorplan-view-3d.js` 1675 líneas — modularizado en 4 módulos `src/scene/`
+- ~~C-6~~ Duplicación lógica 2D/3D — extraído a `src/utils/floorplanLogic.js`
 - ~~C-7~~ Parametros `min`/`max` no usados en LUTs — interpolacion real implementada
 - ~~C-8~~ Strings hardcodeados en español — movidos a constante `STRINGS` en `constants.js`
 - ~~C-9~~ `shouldUpdate()` selectivo en 3D — implementado, entities manejadas en `updated()`
+- ~~C-10~~ Three.js ~600KB siempre cargado — lazy-load con `import()` dinámico
 - ~~C-11~~ Disposal incompleto en `rebuildScene()` — CanvasTextures, camera groups y EdgesGeometry dispuestos
 - ~~C-12~~ No hay error boundaries — try/catch en `initScene()` con fallback a 2D
-- ~~Memory leak~~ Canvas textures en heatmap
-- ~~Config~~ resolviendose en cada `render()` — movido a `willUpdate()`
-- ~~`animate.bind(this)`~~ creando funcion nueva cada frame
-- ~~Sensor exterior~~ buscado 3 veces — cacheado
-- ~~`window`~~ parameter shadowing global — renombrado a `win`
-- ~~Variable `dc`~~ no usada — eliminada
-- ~~`VIEW_SIZE` vs `FRUSTUM_SIZE`~~ mismatch — unificado
+- ~~C-13~~ Tests ausentes — 206 tests en 5 módulos
 
 **Editor:**
 - ~~E-1~~ `mousePos` a 60fps re-renderizaba todo — separado en evento `mousepos`
@@ -310,14 +198,4 @@ Organizado en etapas secuenciales por prioridad y dependencias.
 - ~~E-5~~ door-tool y window-tool 90% identicos — extraido `WallPlacementTool`
 - ~~E-6~~ Entity picker fuera del shadow DOM — viewport coords con bounds checking
 - ~~E-7~~ Store sin validacion — `validKeys` check en `setConfig()`
-- ~~Double history push~~ corrompia undo
-- ~~`yamlToConfig`~~ return mismatch corrompia imports
-- ~~`shortcuts.handleDelete`~~ accedia `state.selection` (undefined)
-- ~~Import no usado~~ `yamlToConfig` en editor-app
-- ~~Grid~~ se re-dibujaba en todo cambio UI — filtrado
-- ~~`Math.min(...spread)`~~ repetitivo — pre-calculo
-- ~~`WALL_THICKNESS_2D`~~ duplicada 3 veces — unificada en `editor/constants.js`
-- ~~Dead code~~ `x=x, z=z` en yaml-parser
-- ~~`beforeunload`~~ listener leak
-- ~~yaml-serializer~~ no exportaba `fov`/`target_offset` de camaras
-- ~~Canvas event listeners~~ no se limpiaban en `disconnectedCallback`
+- ~~E-8~~ Tests ausentes — 216 tests en 7 módulos

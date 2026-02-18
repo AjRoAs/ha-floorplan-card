@@ -1,6 +1,39 @@
 import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
 import { configToYaml } from '../utils/yaml-serializer.js';
+import { yamlToConfig } from '../utils/yaml-parser.js';
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter } from '@codemirror/view';
+import { EditorState } from '@codemirror/state';
+import { yaml } from '@codemirror/lang-yaml';
+import { defaultKeymap, history as cmHistory, historyKeymap } from '@codemirror/commands';
+import { syntaxHighlighting, defaultHighlightStyle, bracketMatching } from '@codemirror/language';
+import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
+import { linter } from '@codemirror/lint';
+
+const DEBOUNCE_MS = 500;
+
+const darkTheme = EditorView.theme({
+  '&': {
+    backgroundColor: '#1a1a1a',
+    color: '#e5e5e5',
+    fontSize: '12px',
+    fontFamily: "'Monaco', 'Menlo', 'Ubuntu Mono', monospace",
+    height: '100%',
+  },
+  '.cm-content': { caretColor: '#528bff' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: '#528bff' },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
+    backgroundColor: '#264f78',
+  },
+  '.cm-activeLine': { backgroundColor: '#222' },
+  '.cm-activeLineGutter': { backgroundColor: '#222' },
+  '.cm-gutters': {
+    backgroundColor: '#1a1a1a',
+    color: '#555',
+    border: 'none',
+  },
+  '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 4px' },
+}, { dark: true });
 
 export class YamlPanel extends LitElement {
   static styles = css`
@@ -12,77 +45,204 @@ export class YamlPanel extends LitElement {
     .toolbar {
       display: flex;
       gap: 8px;
-      padding: 12px;
+      padding: 8px 12px;
       border-bottom: 1px solid #333;
+      align-items: center;
     }
     button {
-      padding: 8px 16px;
+      padding: 6px 14px;
       background: #3b82f6;
       border: none;
       border-radius: 4px;
       color: white;
       cursor: pointer;
-      font-size: 14px;
-    }
-    button:hover {
-      background: #2563eb;
-    }
-    button.secondary {
-      background: #444;
-    }
-    button.secondary:hover {
-      background: #555;
-    }
-    .content {
-      flex: 1;
-      overflow: auto;
-      padding: 12px;
-    }
-    pre {
-      margin: 0;
-      font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
       font-size: 12px;
-      line-height: 1.5;
-      color: #e5e5e5;
-      white-space: pre-wrap;
-      word-break: break-all;
+    }
+    button:hover { background: #2563eb; }
+    button.secondary { background: #444; }
+    button.secondary:hover { background: #555; }
+    .spacer { flex: 1; }
+    .editor-wrap {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
     }
     .status {
-      padding: 8px 12px;
-      font-size: 12px;
+      display: flex;
+      gap: 12px;
+      padding: 6px 12px;
+      font-size: 11px;
       color: #888;
       border-top: 1px solid #333;
     }
+    .status .error { color: #ef4444; }
+    .status .ok { color: #22c55e; }
   `;
 
   static properties = {
-    yaml: { state: true },
-    copied: { state: true }
+    copied: { state: true },
+    _lineCount: { state: true },
+    _errors: { state: true },
+    _syncStatus: { state: true }
   };
 
   constructor() {
     super();
-    this.yaml = '';
     this.copied = false;
+    this._lineCount = 0;
+    this._errors = [];
+    this._syncStatus = 'ok';
+    this._editorView = null;
+    this._updatingFromConfig = false;
+    this._updatingFromYaml = false;
+    this._debounceTimer = null;
 
     store.addEventListener('change', (e) => {
-      if (e.detail.type === 'config') {
-        this.generateYaml();
+      if (e.detail.type === 'config' && !this._updatingFromYaml) {
+        this._updateEditorFromConfig();
+      }
+    });
+  }
+
+  firstUpdated() {
+    const wrap = this.shadowRoot.querySelector('.editor-wrap');
+    if (!wrap) return;
+
+    const startYaml = configToYaml(store.getState().config);
+    this._lineCount = startYaml.split('\n').length;
+
+    const updateListener = EditorView.updateListener.of((update) => {
+      if (update.docChanged && !this._updatingFromConfig) {
+        this._onEditorChange(update.state.doc.toString());
       }
     });
 
-    this.generateYaml();
+    const yamlLinter = linter((view) => {
+      const text = view.state.doc.toString();
+      return this._lintYaml(text);
+    }, { delay: 600 });
+
+    const state = EditorState.create({
+      doc: startYaml,
+      extensions: [
+        lineNumbers(),
+        highlightActiveLine(),
+        highlightActiveLineGutter(),
+        cmHistory(),
+        bracketMatching(),
+        highlightSelectionMatches(),
+        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        yaml(),
+        darkTheme,
+        keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+        EditorView.lineWrapping,
+        yamlLinter,
+        updateListener,
+      ],
+    });
+
+    this._editorView = new EditorView({ state, parent: wrap });
   }
 
-  generateYaml() {
-    const config = store.getState().config;
-    this.yaml = configToYaml(config);
-    this.copied = false;
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this._debounceTimer) clearTimeout(this._debounceTimer);
+    if (this._editorView) this._editorView.destroy();
+  }
+
+  _updateEditorFromConfig() {
+    if (!this._editorView) return;
+    const newYaml = configToYaml(store.getState().config);
+    const currentYaml = this._editorView.state.doc.toString();
+    if (newYaml === currentYaml) return;
+
+    this._updatingFromConfig = true;
+    const view = this._editorView;
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: newYaml },
+    });
+    this._lineCount = newYaml.split('\n').length;
+    this._errors = [];
+    this._syncStatus = 'ok';
+    this._updatingFromConfig = false;
+  }
+
+  _onEditorChange(text) {
+    this._lineCount = text.split('\n').length;
+    this._syncStatus = 'editing';
+
+    if (this._debounceTimer) clearTimeout(this._debounceTimer);
+    this._debounceTimer = setTimeout(() => {
+      this._applyYamlToConfig(text);
+    }, DEBOUNCE_MS);
+  }
+
+  _lintYaml(text) {
+    const diagnostics = [];
+    try {
+      const result = yamlToConfig(text);
+      if (result.errors?.length) {
+        for (const err of result.errors) {
+          diagnostics.push({
+            from: 0, to: Math.min(text.length, 1),
+            severity: result.config ? 'warning' : 'error',
+            message: err
+          });
+        }
+      }
+      // Config-level validation
+      if (result.config) {
+        const c = result.config;
+        for (const room of (c.rooms || [])) {
+          if (room.points?.length < 3) {
+            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: `Room "${room.id}": less than 3 vertices` });
+          }
+        }
+        const roomIds = new Set();
+        for (const room of (c.rooms || [])) {
+          if (roomIds.has(room.id)) {
+            diagnostics.push({ from: 0, to: 1, severity: 'error', message: `Duplicate room ID: "${room.id}"` });
+          }
+          roomIds.add(room.id);
+        }
+        for (const ent of (c.entities || [])) {
+          if (ent.room && !roomIds.has(ent.room)) {
+            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: `Entity "${ent.entity_id}" references unknown room "${ent.room}"` });
+          }
+          if (ent.entity_id && !ent.entity_id.includes('.')) {
+            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: `Entity ID "${ent.entity_id}" should be in "domain.name" format` });
+          }
+        }
+      }
+    } catch (err) {
+      diagnostics.push({ from: 0, to: Math.min(text.length, 1), severity: 'error', message: err.message });
+    }
+    return diagnostics;
+  }
+
+  _applyYamlToConfig(text) {
+    try {
+      const result = yamlToConfig(text);
+      if (result.config) {
+        this._updatingFromYaml = true;
+        store.setConfig(result.config);
+        this._updatingFromYaml = false;
+        this._errors = result.errors || [];
+        this._syncStatus = this._errors.length ? 'warnings' : 'ok';
+      } else {
+        this._errors = result.errors || ['Invalid YAML'];
+        this._syncStatus = 'error';
+      }
+    } catch (err) {
+      this._errors = [err.message];
+      this._syncStatus = 'error';
+    }
   }
 
   async copyToClipboard() {
     try {
-      await navigator.clipboard.writeText(this.yaml);
+      const text = this._editorView?.state.doc.toString() || '';
+      await navigator.clipboard.writeText(text);
       this.copied = true;
       setTimeout(() => this.copied = false, 2000);
     } catch (err) {
@@ -91,7 +251,8 @@ export class YamlPanel extends LitElement {
   }
 
   downloadYaml() {
-    const blob = new Blob([this.yaml], { type: 'text/yaml' });
+    const text = this._editorView?.state.doc.toString() || '';
+    const blob = new Blob([text], { type: 'text/yaml' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -103,20 +264,25 @@ export class YamlPanel extends LitElement {
   }
 
   render() {
+    const statusIcon = this._syncStatus === 'ok' ? '●'
+      : this._syncStatus === 'editing' ? '○'
+      : this._syncStatus === 'warnings' ? '▲'
+      : '✕';
+    const statusClass = this._syncStatus === 'ok' ? 'ok'
+      : this._syncStatus === 'error' ? 'error'
+      : '';
+
     return html`
       <div class="toolbar">
-        <button @click="${this.copyToClipboard}">
-          ${this.copied ? 'Copied!' : 'Copy'}
-        </button>
-        <button class="secondary" @click="${this.downloadYaml}">
-          Download
-        </button>
+        <button @click="${this.copyToClipboard}">${this.copied ? 'Copied!' : 'Copy'}</button>
+        <button class="secondary" @click="${this.downloadYaml}">Download</button>
+        <span class="spacer"></span>
       </div>
-      <div class="content">
-        <pre>${this.yaml}</pre>
-      </div>
+      <div class="editor-wrap"></div>
       <div class="status">
-        ${this.yaml.split('\n').length} lines
+        <span class="${statusClass}">${statusIcon} ${this._syncStatus === 'ok' ? 'Synced' : this._syncStatus === 'editing' ? 'Typing...' : this._syncStatus === 'warnings' ? `${this._errors.length} warnings` : 'Parse error'}</span>
+        <span>${this._lineCount} lines</span>
+        ${this._errors.length ? html`<span class="error" title="${this._errors.join('\n')}">${this._errors[0]}</span>` : ''}
       </div>
     `;
   }

@@ -70,14 +70,27 @@ export class EditorApp extends LitElement {
     const savedState = autoSave.load();
     if (savedState) {
       store.setConfig(savedState.config);
-      store.setUI({
+      const uiUpdates = {
         grid: savedState.ui.grid,
         angleSnap: savedState.ui.angleSnap ?? 15,
         zoom: savedState.ui.zoom,
         pan: savedState.ui.pan
-      });
+      };
+      if (savedState.ui.backgroundImage) {
+        uiUpdates.backgroundImage = {
+          ...store.getState().ui.backgroundImage,
+          ...savedState.ui.backgroundImage,
+          url: null
+        };
+      }
+      store.setUI(uiUpdates);
       if (savedState.ui.sidebarWidth) {
         this._sidebarWidth = savedState.ui.sidebarWidth;
+      }
+
+      // Restore background image from IndexedDB (async, after DOM is ready)
+      if (savedState.ui.backgroundImage?.hasImage) {
+        this._restoreBackgroundImage();
       }
       console.log('Restored from auto-save');
     }
@@ -91,7 +104,9 @@ export class EditorApp extends LitElement {
 
   render() {
     return html`
-      <div class="container" style="--sidebar-w: ${this._sidebarWidth}px">
+      <div class="container" style="--sidebar-w: ${this._sidebarWidth}px"
+           @load-background-image="${this._onLoadBgImage}"
+           @clear-background-image="${this._onClearBgImage}">
         <editor-toolbar class="toolbar"></editor-toolbar>
         <editor-canvas class="canvas"></editor-canvas>
         <div class="resize-handle" @mousedown="${this._onResizeStart}"></div>
@@ -99,6 +114,48 @@ export class EditorApp extends LitElement {
         <editor-statusbar class="status"></editor-statusbar>
       </div>
     `;
+  }
+
+  async _restoreBackgroundImage() {
+    await this.updateComplete;
+    const blob = await autoSave.loadImageFromIDB();
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const canvas = this.shadowRoot.querySelector('editor-canvas');
+    const bgLayer = canvas?.backgroundImageLayer;
+    if (bgLayer) {
+      // Load image but keep the saved transform (don't recalculate initial position)
+      const img = new Image();
+      img.onload = () => {
+        bgLayer._nativeImage = img;
+        store.setBackgroundImage({ url });
+        bgLayer._buildImageNode();
+      };
+      img.src = url;
+    }
+  }
+
+  async _onLoadBgImage(e) {
+    const canvas = this.shadowRoot.querySelector('editor-canvas');
+    const bgLayer = canvas?.backgroundImageLayer;
+    if (!bgLayer) return;
+
+    bgLayer.setImage(e.detail.url);
+
+    // Persist the blob to IndexedDB
+    try {
+      const response = await fetch(e.detail.url);
+      const blob = await response.blob();
+      await autoSave.saveImageToIDB(blob);
+    } catch (err) {
+      console.warn('Failed to persist background image:', err);
+    }
+  }
+
+  _onClearBgImage() {
+    const canvas = this.shadowRoot.querySelector('editor-canvas');
+    canvas?.backgroundImageLayer?.clear();
+    autoSave._deleteImageFromIDB();
   }
 
   _onResizeStart(e) {
