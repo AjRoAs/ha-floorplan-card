@@ -78,10 +78,13 @@ export class LayersElementsPanel extends LitElement {
     .item:hover { background: #222; }
     .item.selected { background: #1e3a5f; color: #fff; }
     .item.selected:hover { background: #1e4270; }
+    .item.multi-selected { background: #3a2e0a; color: #f59e0b; }
+    .item.multi-selected:hover { background: #4a3a0e; }
     .item-icon { font-size: 11px; opacity: 0.55; flex-shrink: 0; }
     .item-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
     .item-sub { font-size: 10px; color: #555; flex-shrink: 0; }
     .item.selected .item-sub { color: #7ba4d4; }
+    .item.multi-selected .item-sub { color: #d97706; }
     .empty { padding: 5px 26px; color: #444; font-style: italic; font-size: 11px; }
   `;
 
@@ -91,6 +94,7 @@ export class LayersElementsPanel extends LitElement {
     layerLocked:     { state: true },
     config:          { state: true },
     selection:       { state: true },
+    multiSelection:  { state: true },
     _open:           { state: true },
   };
 
@@ -109,8 +113,9 @@ export class LayersElementsPanel extends LitElement {
     this.selectionLayer  = ui.selectionLayer  || 'structure';
     this.layerVisibility = ui.layerVisibility || { structure: true, openings: true, entities: true, aesthetics: true };
     this.layerLocked     = ui.layerLocked     || { structure: false, openings: false, entities: false, aesthetics: true };
-    this.config    = config;
-    this.selection = ui.selection;
+    this.config         = config;
+    this.selection      = ui.selection;
+    this.multiSelection = ui.multiSelection || [];
   }
 
   _toggleLayer(key) { this._open = { ...this._open, [key]: !this._open[key] }; }
@@ -125,10 +130,16 @@ export class LayersElementsPanel extends LitElement {
     const l = store.getState().ui.layerLocked || {};
     store.setUI({ layerLocked: { ...l, [key]: !l[key] } });
   }
-  _select(item) {
-    store.setUI({ selection: item, subSelection: null, editPoints: false });
-    store.clearMultiSelection?.();
-    store.clearMultiSubSelection?.();
+  _select(e, item) {
+    const additive = e.ctrlKey || e.shiftKey || e.metaKey;
+    if (additive) {
+      store.toggleMultiSelection?.(item);
+      store.setUI({ selection: item });
+    } else {
+      store.setUI({ selection: item, subSelection: null, editPoints: false });
+      store.clearMultiSelection?.();
+      store.clearMultiSubSelection?.();
+    }
   }
   _isSelected(item) {
     const s = this.selection;
@@ -137,6 +148,14 @@ export class LayersElementsPanel extends LitElement {
     if (item.type === 'door')   return s.type === 'door'   && s.index === item.index;
     if (item.type === 'window') return s.type === 'window' && s.index === item.index;
     if (item.type === 'entity') return s.type === 'entity' && s.id    === item.id;
+    return false;
+  }
+  _isInMultiSelection(item) {
+    const multi = this.multiSelection || [];
+    if (item.type === 'room')   return multi.some(s => s.type === 'room'   && s.id    === item.id);
+    if (item.type === 'door')   return multi.some(s => s.type === 'door'   && s.index === item.index);
+    if (item.type === 'window') return multi.some(s => s.type === 'window' && s.index === item.index);
+    if (item.type === 'entity') return multi.some(s => s.type === 'entity' && s.id    === item.id);
     return false;
   }
 
@@ -193,14 +212,18 @@ export class LayersElementsPanel extends LitElement {
       ${this._renderLayerRow('structure', t('editor.selection.structure'), '#e07b54', rooms)}
       ${this._open.structure ? html`
         <div class="items">
-          ${rooms.length === 0 ? html`<div class="empty">${t('editor.sidebar.noElements')}</div>` : rooms.map(r => html`
-            <div class="item ${this._isSelected({type:'room', id:r.id}) ? 'selected' : ''}"
-                 @click="${() => this._select({type:'room', id:r.id})}">
+          ${rooms.length === 0 ? html`<div class="empty">${t('editor.sidebar.noElements')}</div>` : rooms.map(r => {
+            const itemRef = {type:'room', id:r.id};
+            const isSel   = this._isSelected(itemRef);
+            const isMulti = !isSel && this._isInMultiSelection(itemRef);
+            return html`
+            <div class="item ${isSel ? 'selected' : isMulti ? 'multi-selected' : ''}"
+                 @click="${(e) => this._select(e, itemRef)}">
               <span class="item-icon">⬡</span>
               <span class="item-label">${r.name || r.id}</span>
               <span class="item-sub">${r.points?.length ?? 0}pts</span>
-            </div>
-          `)}
+            </div>`;
+          })}
         </div>
       ` : ''}
 
@@ -208,14 +231,17 @@ export class LayersElementsPanel extends LitElement {
       ${this._renderLayerRow('openings', t('editor.selection.openings'), '#60a5fa', openingsItems)}
       ${this._open.openings ? html`
         <div class="items">
-          ${openingsItems.length === 0 ? html`<div class="empty">${t('editor.sidebar.noElements')}</div>` : openingsItems.map(item => html`
-            <div class="item ${this._isSelected(item) ? 'selected' : ''}"
-                 @click="${() => this._select(item)}">
+          ${openingsItems.length === 0 ? html`<div class="empty">${t('editor.sidebar.noElements')}</div>` : openingsItems.map(item => {
+            const isSel   = this._isSelected(item);
+            const isMulti = !isSel && this._isInMultiSelection(item);
+            return html`
+            <div class="item ${isSel ? 'selected' : isMulti ? 'multi-selected' : ''}"
+                 @click="${(e) => this._select(e, item)}">
               <span class="item-icon">${item.icon}</span>
               <span class="item-label">${item.label}</span>
               <span class="item-sub">${item.sub}</span>
-            </div>
-          `)}
+            </div>`;
+          })}
         </div>
       ` : ''}
 
@@ -223,14 +249,18 @@ export class LayersElementsPanel extends LitElement {
       ${this._renderLayerRow('entities', t('editor.selection.entities'), '#4ade80', entities)}
       ${this._open.entities ? html`
         <div class="items">
-          ${entities.length === 0 ? html`<div class="empty">${t('editor.sidebar.noElements')}</div>` : entities.map((e, i) => html`
-            <div class="item ${this._isSelected({type:'entity', id:e.entity_id}) ? 'selected' : ''}"
-                 @click="${() => this._select({type:'entity', id:e.entity_id, index:i})}">
+          ${entities.length === 0 ? html`<div class="empty">${t('editor.sidebar.noElements')}</div>` : entities.map((e, i) => {
+            const itemRef = {type:'entity', id:e.entity_id, index:i};
+            const isSel   = this._isSelected(itemRef);
+            const isMulti = !isSel && this._isInMultiSelection(itemRef);
+            return html`
+            <div class="item ${isSel ? 'selected' : isMulti ? 'multi-selected' : ''}"
+                 @click="${(ev) => this._select(ev, itemRef)}">
               <span class="item-icon">${entityTypeIcon[e.type] || '⬤'}</span>
               <span class="item-label">${e.entity_id}</span>
               <span class="item-sub">${e.type}</span>
-            </div>
-          `)}
+            </div>`;
+          })}
         </div>
       ` : ''}
 

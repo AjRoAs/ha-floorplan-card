@@ -76,9 +76,17 @@ export class EditorCanvas extends LitElement {
     this.switchTool(null);
 
     // Listen for tool changes and calibration overlay
+    // IMPORTANT: only call switchTool when activeTool actually changes — calling it on
+    // every UI update (e.g. store.setUI({ subSelection: null })) would deactivate the
+    // current tool mid-gesture, destroying marquee state in the same synchronous tick.
+    let _currentToolName = store.getState().ui.activeTool;
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'ui') {
-        this.switchTool(store.getState().ui.activeTool);
+        const newTool = store.getState().ui.activeTool;
+        if (newTool !== _currentToolName) {
+          _currentToolName = newTool;
+          this.switchTool(newTool);
+        }
         this._updateCalibrationLine();
       }
     });

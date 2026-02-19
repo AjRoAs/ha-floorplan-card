@@ -45,32 +45,29 @@ export class SelectTool {
     if (!this.isActive || e.evt.button !== 0) return;
 
     const pos = this.stage.getPointerPosition();
+    // Convert screen coords → content/cm space (accounts for zoom and pan)
+    const contentPos = {
+      x: (pos.x - this.stage.x()) / this.stage.scaleX(),
+      y: (pos.y - this.stage.y()) / this.stage.scaleY()
+    };
     const uiState = store.getState().ui;
     const additive = e.evt.ctrlKey || e.evt.shiftKey || e.evt.metaKey;
 
     // Calibration mode: capture two points in content space
     if (uiState.calibrationMode) {
-      const sx = this.stage.scaleX();
-      const sy = this.stage.scaleY();
-      const contentX = (pos.x - this.stage.x()) / sx;
-      const contentY = (pos.y - this.stage.y()) / sy;
-      const points = [...(uiState.calibrationPoints || []), { x: contentX, y: contentY }];
+      const points = [...(uiState.calibrationPoints || []), { x: contentPos.x, y: contentPos.y }];
       store.setUI({ calibrationPoints: points.slice(0, 2) });
       return;
     }
 
     const config = store.getState().config;
-    let hit = hitAny(config, pos);
+    let hit = hitAny(config, contentPos);
 
-    if (hit && !uiState.editPoints) {
-      const layer = uiState.selectionLayer || 'structure';
-      if (!this._hitMatchesLayer(hit, layer, uiState)) hit = null;
-    }
-
+    // Filter by visibility/lock of the hit element's own layer only
     if (hit) {
       const hitLayer = this._layerKeyForHit(hit);
-      if (hitLayer && !this._isLayerVisible(hitLayer, uiState)) return;
-      if (hitLayer && this._isLayerLocked(hitLayer, uiState)) return;
+      if (hitLayer && !this._isLayerVisible(hitLayer, uiState)) hit = null;
+      if (hit && hitLayer && this._isLayerLocked(hitLayer, uiState)) hit = null;
     }
 
     if (hit) {
@@ -126,9 +123,6 @@ export class SelectTool {
 
     store.setUI({ subSelection: null });
     return;
-
-    store.setUI({ selection: null, subSelection: null });
-    store.clearMultiSubSelection();
   }
 
   handleMouseMove(e) {
@@ -253,18 +247,16 @@ export class SelectTool {
             store.setMultiSubSelection(items);
           }
         } else {
-          const layer = ui.selectionLayer || 'structure';
+          // Collect from every visible, unlocked layer
           let items = [];
-          if (!this._isLayerVisible(layer, ui) || this._isLayerLocked(layer, ui)) {
-            items = [];
-          } else if (layer === 'structure') {
-            items = hitRoomsInRect(config.rooms, rect);
-          } else if (layer === 'openings') {
-            items = [...hitDoorsInRect(config.doors, rect), ...hitWindowsInRect(config.windows, rect)];
-          } else if (layer === 'entities') {
-            items = hitEntitiesInRect(config.entities, config.rooms, rect);
-          } else {
-            items = [];
+          if (this._isLayerVisible('structure', ui) && !this._isLayerLocked('structure', ui)) {
+            items.push(...hitRoomsInRect(config.rooms, rect));
+          }
+          if (this._isLayerVisible('openings', ui) && !this._isLayerLocked('openings', ui)) {
+            items.push(...hitDoorsInRect(config.doors, rect), ...hitWindowsInRect(config.windows, rect));
+          }
+          if (this._isLayerVisible('entities', ui) && !this._isLayerLocked('entities', ui)) {
+            items.push(...hitEntitiesInRect(config.entities, config.rooms, rect));
           }
 
           const additive = e.evt.ctrlKey || e.evt.shiftKey || e.evt.metaKey;

@@ -122,6 +122,35 @@ function rotatedRectAabb(cx, cy, w, h, rotDeg) {
   };
 }
 
+/** Check if two line segments (ax,ay)-(bx,by) and (cx,cy)-(dx,dy) intersect */
+function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+  const det = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
+  if (Math.abs(det) < 1e-10) return false; // parallel / collinear
+  const t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / det;
+  const u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / det;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+}
+
+/** Check if any edge of a polygon intersects any edge of an axis-aligned rect */
+function polygonEdgesIntersectRect(points, rect) {
+  const { x, y, w, h } = rect;
+  const rectEdges = [
+    [x,     y,     x + w, y    ],  // top
+    [x + w, y,     x + w, y + h],  // right
+    [x + w, y + h, x,     y + h],  // bottom
+    [x,     y + h, x,     y    ],  // left
+  ];
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % n];
+    for (const [cx, cy, dx, dy] of rectEdges) {
+      if (segmentsIntersect(a[0], a[1], b[0], b[1], cx, cy, dx, dy)) return true;
+    }
+  }
+  return false;
+}
+
 function circleIntersectsRect(cx, cy, r, rect) {
   const rx2 = rect.x + rect.w;
   const ry2 = rect.y + rect.h;
@@ -199,7 +228,10 @@ export function hitRoomsInRect(rooms, rect) {
       p[0] >= rect.x && p[0] <= rect.x + rect.w && p[1] >= rect.y && p[1] <= rect.y + rect.h
     );
     const anyCornerInside = corners.some(c => pointInPolygon(c, room.points));
-    if (anyVertexInside || anyCornerInside) {
+    // Also catch the case where a room wall crosses the rect boundary but neither
+    // a room vertex nor a rect corner is inside the other shape.
+    const anyEdgeCrosses = !anyVertexInside && !anyCornerInside && polygonEdgesIntersectRect(room.points, rect);
+    if (anyVertexInside || anyCornerInside || anyEdgeCrosses) {
       results.push({ type: 'room', id: room.id });
     }
   }
