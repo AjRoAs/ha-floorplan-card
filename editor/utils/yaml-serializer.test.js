@@ -239,21 +239,71 @@ describe('configToYaml', () => {
     expect(result).not.toContain('*');
   });
 
-  it('configToFloorplanYaml: should produce floorplan-only YAML without type/title/entities', () => {
-    const config = {
-      title: 'My Home', north_offset: 0,
-      rooms: [{ id: 'living', name: 'Living', color: '#e2e8f0', points: [[0,0],[400,0],[400,300],[0,300]], open_walls: [] }],
-      doors: [{ x: 200, z: 0, w: 90, h: 210, rot: 0, swing: 'in', entities: [] }],
-      windows: [], entities: [{ entity_id: 'light.living', room: 'living', type: 'light', x: 100, z: 150, height_offset: 0.8 }]
-    };
-    const result = configToFloorplanYaml(config);
-    const parsed = yaml.load(result);
+   it('configToFloorplanYaml: should produce floorplan-only YAML without type/title/entities', () => {
+     const config = {
+       title: 'My Home', north_offset: 0,
+       rooms: [{ id: 'living', name: 'Living', color: '#e2e8f0', points: [[0,0],[400,0],[400,300],[0,300]], open_walls: [] }],
+       doors: [{ x: 200, z: 0, w: 90, h: 210, rot: 0, swing: 'in', entities: [] }],
+       windows: [], entities: [{ entity_id: 'light.living', room: 'living', type: 'light', x: 100, z: 150, height_offset: 0.8 }]
+     };
+     const result = configToFloorplanYaml(config);
+     const parsed = yaml.load(result);
 
-    expect(parsed.type).toBeUndefined();
-    expect(parsed.title).toBeUndefined();
-    expect(parsed.entities).toBeUndefined();
-    expect(parsed.rooms).toHaveLength(1);
-    expect(parsed.rooms[0].id).toBe('living');
-    expect(parsed.doors).toHaveLength(1);
-  });
-});
+     expect(parsed.type).toBeUndefined();
+     expect(parsed.title).toBeUndefined();
+     expect(parsed.entities).toBeUndefined();
+     expect(parsed.rooms).toHaveLength(1);
+     expect(parsed.rooms[0].id).toBe('living');
+     expect(parsed.doors).toHaveLength(1);
+   });
+
+   it('should omit door_type from YAML when it is single (default)', () => {
+     const config = {
+       title: 'Test', north_offset: 0,
+       rooms: [], doors: [{ x: 100, z: 200, w: 90, h: 210, rot: 0, swing: 'in', door_type: 'single', entities: [] }],
+       windows: [], entities: []
+     };
+     const result = configToYaml(config);
+     const parsed = yaml.load(result);
+
+     expect(parsed.floorplan.doors[0].door_type).toBeUndefined();
+   });
+
+   it('should include door_type in YAML when it is double', () => {
+     const config = {
+       title: 'Test', north_offset: 0,
+       rooms: [], doors: [{ x: 100, z: 200, w: 90, h: 210, rot: 0, swing: 'in', door_type: 'double', entities: [] }],
+       windows: [], entities: []
+     };
+     const result = configToYaml(config);
+     const parsed = yaml.load(result);
+
+     expect(parsed.floorplan.doors[0].door_type).toBe('double');
+   });
+
+   it('should omit window_type from YAML when it is standard (default)', () => {
+     const config = {
+       title: 'Test', north_offset: 0,
+       rooms: [], doors: [],
+       windows: [{ x: 100, z: 100, w: 150, h: 120, y: 90, rot: 0, window_type: 'standard', entities: [] }],
+       entities: []
+     };
+     const result = configToYaml(config);
+     const parsed = yaml.load(result);
+
+     expect(parsed.floorplan.windows[0].window_type).toBeUndefined();
+   });
+
+   it('should include window_type in YAML when it is sliding', () => {
+     const config = {
+       title: 'Test', north_offset: 0,
+       rooms: [], doors: [],
+       windows: [{ x: 100, z: 100, w: 150, h: 120, y: 90, rot: 0, window_type: 'sliding', entities: [] }],
+       entities: []
+     };
+     const result = configToYaml(config);
+     const parsed = yaml.load(result);
+
+     expect(parsed.floorplan.windows[0].window_type).toBe('sliding');
+   });
+ });

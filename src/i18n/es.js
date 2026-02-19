@@ -84,8 +84,8 @@ export const es = {
   // ── Editor: Tools ────────────────────────────────────────────────────────
   'editor.tool.select': 'Seleccionar',
   'editor.tool.selectTip': 'Seleccionar (1)',
-  'editor.tool.room': 'Habitación',
-  'editor.tool.roomTip': 'Dibujar Habitación (2)',
+  'editor.tool.room': 'Dibujar',
+  'editor.tool.roomTip': 'Dibujar nueva habitación (2)',
   'editor.tool.door': 'Puerta',
   'editor.tool.doorTip': 'Colocar Puerta (3)',
   'editor.tool.window': 'Ventana',
@@ -293,11 +293,34 @@ export const es = {
   'editor.lint.unknownRoom': 'Entidad "{entityId}" referencia habitación desconocida "{room}"',
   'editor.lint.badEntityId': 'ID de entidad "{entityId}" debería ser formato "dominio.nombre"',
 
-  // ── Editor: Statusbar ────────────────────────────────────────────────────
-  'editor.status.zoomOut': 'Alejar',
-  'editor.status.zoomIn': 'Acercar',
-  'editor.status.fit': 'Ajustar',
-  'editor.status.fitTip': 'Ajustar todo el contenido a la vista',
-  'editor.status.recenter': 'Recentrar 0,0',
-  'editor.status.recenterTip': 'Mover todos los puntos para que el bounding box comience en 0,0',
+   // ── Editor: Statusbar ────────────────────────────────────────────────────
+   'editor.status.zoomOut': 'Alejar',
+   'editor.status.zoomIn': 'Acercar',
+   'editor.status.fit': 'Ajustar',
+   'editor.status.fitTip': 'Ajustar todo el contenido a la vista',
+   'editor.status.recenter': 'Recentrar 0,0',
+   'editor.status.recenterTip': 'Mover todos los puntos para que el bounding box comience en 0,0',
+
+   // ── Door types ───────────────────────────────────────────────────────────
+   'door.type.single': 'Estándar',
+   'door.type.double': 'Doble',
+   'door.type.swing-both': 'Vaivén',
+   'door.type.folding': 'Plegable',
+   'door.type.sliding': 'Corredera',
+   'door.type.custom': 'Personalizada',
+
+   // ── Window types ─────────────────────────────────────────────────────────
+   'window.type.standard': 'Estándar',
+   'window.type.sliding': 'Corredera',
+   'window.type.picture': 'Ventanal',
+   'window.type.picture-double': 'Ventanal Doble',
+   'window.type.picture-triple': 'Ventanal Triple',
+   'window.type.french': 'Puertaventana',
+   'window.type.full-wall': 'Muro Completo',
+   'window.type.casement': 'Abatible',
+   'window.type.custom': 'Personalizada',
+
+   // ── Property labels ──────────────────────────────────────────────────────
+   'editor.props.doorType': 'Tipo',
+   'editor.props.windowType': 'Tipo',
 };

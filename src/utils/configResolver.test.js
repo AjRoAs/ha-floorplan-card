@@ -9,7 +9,8 @@ import {
   resolveWindowConfig,
   resolveEntityPosition,
   resolveEntities,
-  resolveWindows
+  resolveWindows,
+  resolveDoors
 } from './configResolver.js';
 import { DIMENSIONS, FLOOR_DEFAULTS, STRINGS } from '../constants.js';
 
@@ -437,24 +438,89 @@ describe('configResolver', () => {
     });
   });
 
-  describe('resolveEntities', () => {
-    it('resolves array of entities', () => {
-      const entities = [
-        { entity_id: 'light.1', type: 'light' },
-        { entity_id: 'sensor.1', type: 'sensor', x: 200 }
-      ];
-      const result = resolveEntities(entities);
-      expect(result).toHaveLength(2);
-      expect(result[0].x).toBe(DIMENSIONS.ENTITY_POSITION_DEFAULTS.light.x);
-      expect(result[1].x).toBe(200);
-    });
+   describe('resolveEntities', () => {
+     it('resolves array of entities', () => {
+       const entities = [
+         { entity_id: 'light.1', type: 'light' },
+         { entity_id: 'sensor.1', type: 'sensor', x: 200 }
+       ];
+       const result = resolveEntities(entities);
+       expect(result).toHaveLength(2);
+       expect(result[0].x).toBe(DIMENSIONS.ENTITY_POSITION_DEFAULTS.light.x);
+       expect(result[1].x).toBe(200);
+     });
 
-    it('returns empty array for null', () => {
-      expect(resolveEntities(null)).toEqual([]);
-    });
+     it('returns empty array for null', () => {
+       expect(resolveEntities(null)).toEqual([]);
+     });
 
-    it('returns empty array for undefined', () => {
-      expect(resolveEntities(undefined)).toEqual([]);
-    });
-  });
-});
+     it('returns empty array for undefined', () => {
+       expect(resolveEntities(undefined)).toEqual([]);
+     });
+   });
+
+   describe('resolveDoors', () => {
+     it('applies door_type default to single when missing', () => {
+       const doors = [{ x: 100, z: 200 }];
+       const result = resolveDoors(doors);
+       expect(result[0].door_type).toBe('single');
+     });
+
+     it('preserves door_type when specified as double', () => {
+       const doors = [{ x: 100, z: 200, door_type: 'double' }];
+       const result = resolveDoors(doors);
+       expect(result[0].door_type).toBe('double');
+     });
+
+     it('applies width and height defaults', () => {
+       const doors = [{ x: 100, z: 200 }];
+       const result = resolveDoors(doors);
+       expect(result[0].w).toBe(DIMENSIONS.DOOR_WIDTH);
+       expect(result[0].h).toBe(DIMENSIONS.DOOR_HEIGHT);
+     });
+
+     it('applies swing default to in', () => {
+       const doors = [{ x: 100, z: 200 }];
+       const result = resolveDoors(doors);
+       expect(result[0].swing).toBe('in');
+     });
+   });
+
+   describe('resolveWindowConfig with window_type', () => {
+     it('applies window_type default to standard when missing', () => {
+       const win = { x: 100, z: 100 };
+       const result = resolveWindowConfig(win);
+       expect(result.window_type).toBe('standard');
+     });
+
+     it('preserves window_type when specified as french', () => {
+       const win = { x: 100, z: 100, window_type: 'french' };
+       const result = resolveWindowConfig(win);
+       expect(result.window_type).toBe('french');
+     });
+
+     it('sets y to 0 for french windows when not specified', () => {
+       const win = { x: 100, z: 100, window_type: 'french' };
+       const result = resolveWindowConfig(win);
+       expect(result.y).toBe(0);
+     });
+
+     it('sets h to DOOR_HEIGHT for french windows when not specified', () => {
+       const win = { x: 100, z: 100, window_type: 'french' };
+       const result = resolveWindowConfig(win);
+       expect(result.h).toBe(DIMENSIONS.DOOR_HEIGHT);
+     });
+
+     it('respects explicit y for french windows', () => {
+       const win = { x: 100, z: 100, window_type: 'french', y: 50 };
+       const result = resolveWindowConfig(win);
+       expect(result.y).toBe(50);
+     });
+
+     it('respects explicit h for french windows', () => {
+       const win = { x: 100, z: 100, window_type: 'french', h: 180 };
+       const result = resolveWindowConfig(win);
+       expect(result.h).toBe(180);
+     });
+   });
+ });

@@ -1,6 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
 import { t } from '../../src/i18n/index.js';
+import { DOOR_TYPES, WINDOW_TYPES } from '../../src/constants.js';
 
 export class PropertiesPanel extends LitElement {
   static styles = css`
@@ -431,6 +432,13 @@ export class PropertiesPanel extends LitElement {
     return html`
       <div class="section">
         <div class="section-title">${t('editor.props.door')}</div>
+        <div class="field">
+          <label>${t('editor.props.doorType')}</label>
+          <select .value="${door.door_type || 'single'}"
+                  @change="${e => this.updateDoor(this.selection.index, { door_type: e.target.value })}">
+            ${DOOR_TYPES.map(type => html`<option value="${type}">${t(`door.type.${type}`)}</option>`)}
+          </select>
+        </div>
         <div class="row-2col">
           <div class="field"><label>${t('editor.props.xCm')}</label><input type="number" .value="${door.x}" @change="${e => this.updateDoor(this.selection.index, { x: parseInt(e.target.value) })}" /></div>
           <div class="field"><label>${t('editor.props.zCm')}</label><input type="number" .value="${door.z}" @change="${e => this.updateDoor(this.selection.index, { z: parseInt(e.target.value) })}" /></div>
@@ -459,6 +467,13 @@ export class PropertiesPanel extends LitElement {
     return html`
       <div class="section">
         <div class="section-title">${t('editor.props.window')}</div>
+        <div class="field">
+          <label>${t('editor.props.windowType')}</label>
+          <select .value="${w.window_type || 'standard'}"
+                  @change="${e => this.updateWindow(this.selection.index, { window_type: e.target.value })}">
+            ${WINDOW_TYPES.map(type => html`<option value="${type}">${t(`window.type.${type}`)}</option>`)}
+          </select>
+        </div>
         <div class="row-2col">
           <div class="field"><label>${t('editor.props.xCm')}</label><input type="number" .value="${w.x}" @change="${e => this.updateWindow(this.selection.index, { x: parseInt(e.target.value) })}" /></div>
           <div class="field"><label>${t('editor.props.zCm')}</label><input type="number" .value="${w.z}" @change="${e => this.updateWindow(this.selection.index, { z: parseInt(e.target.value) })}" /></div>

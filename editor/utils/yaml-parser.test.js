@@ -512,24 +512,70 @@ entities:
     expect(config.floors[1].entities[0].entity_id).toBe('light.bedroom');
   });
 
-  it('should isolate entities in card YAML from architectural data in floorplan:', () => {
-    // entities at root level should NOT be treated as part of floorplan structure
-    const yaml = `
-type: 'custom:floorplan-card'
-floorplan:
-  rooms:
-    - id: r1
-      points: [[0,0],[100,0],[100,100],[0,100]]
-entities:
-  - entity_id: 'sensor.temp'
-    room: 'r1'
-    type: 'sensor'
-    height_offset: 0.5
-`;
-    const { config, errors } = yamlToConfig(yaml);
-    expect(errors).toEqual([]);
-    expect(config.rooms).toHaveLength(1);
-    expect(config.entities).toHaveLength(1);
-    expect(config.entities[0].height_offset).toBe(0.5);
-  });
-});
+   it('should isolate entities in card YAML from architectural data in floorplan:', () => {
+     // entities at root level should NOT be treated as part of floorplan structure
+     const yaml = `
+ type: 'custom:floorplan-card'
+ floorplan:
+   rooms:
+     - id: r1
+       points: [[0,0],[100,0],[100,100],[0,100]]
+ entities:
+   - entity_id: 'sensor.temp'
+     room: 'r1'
+     type: 'sensor'
+     height_offset: 0.5
+  `;
+     const { config, errors } = yamlToConfig(yaml);
+     expect(errors).toEqual([]);
+     expect(config.rooms).toHaveLength(1);
+     expect(config.entities).toHaveLength(1);
+     expect(config.entities[0].height_offset).toBe(0.5);
+   });
+
+   it('should apply door_type default to single when missing', () => {
+     const yaml = `
+ doors:
+   - x: 100
+     z: 200
+ `;
+     const { config, errors } = yamlToConfig(yaml);
+     expect(errors).toEqual([]);
+     expect(config.doors[0].door_type).toBe('single');
+   });
+
+   it('should preserve door_type when specified as double', () => {
+     const yaml = `
+ doors:
+   - x: 100
+     z: 200
+     door_type: 'double'
+ `;
+     const { config, errors } = yamlToConfig(yaml);
+     expect(errors).toEqual([]);
+     expect(config.doors[0].door_type).toBe('double');
+   });
+
+   it('should apply window_type default to standard when missing', () => {
+     const yaml = `
+ windows:
+   - x: 100
+     z: 100
+ `;
+     const { config, errors } = yamlToConfig(yaml);
+     expect(errors).toEqual([]);
+     expect(config.windows[0].window_type).toBe('standard');
+   });
+
+   it('should preserve window_type when specified as french', () => {
+     const yaml = `
+ windows:
+   - x: 100
+     z: 100
+     window_type: 'french'
+ `;
+     const { config, errors } = yamlToConfig(yaml);
+     expect(errors).toEqual([]);
+     expect(config.windows[0].window_type).toBe('french');
+   });
+ });

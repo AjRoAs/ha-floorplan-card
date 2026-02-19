@@ -84,8 +84,8 @@ export const en = {
   // ── Editor: Tools ────────────────────────────────────────────────────────
   'editor.tool.select': 'Select',
   'editor.tool.selectTip': 'Select (1)',
-  'editor.tool.room': 'Room',
-  'editor.tool.roomTip': 'Draw Room (2)',
+  'editor.tool.room': 'Draw',
+  'editor.tool.roomTip': 'Draw new room (2)',
   'editor.tool.door': 'Door',
   'editor.tool.doorTip': 'Place Door (3)',
   'editor.tool.window': 'Window',
@@ -293,11 +293,34 @@ export const en = {
   'editor.lint.unknownRoom': 'Entity "{entityId}" references unknown room "{room}"',
   'editor.lint.badEntityId': 'Entity ID "{entityId}" should be in "domain.name" format',
 
-  // ── Editor: Statusbar ────────────────────────────────────────────────────
-  'editor.status.zoomOut': 'Zoom out',
-  'editor.status.zoomIn': 'Zoom in',
-  'editor.status.fit': 'Fit',
-  'editor.status.fitTip': 'Fit all content in view',
-  'editor.status.recenter': 'Recenter 0,0',
-  'editor.status.recenterTip': 'Move all points so bounding box starts at 0,0',
+   // ── Editor: Statusbar ────────────────────────────────────────────────────
+   'editor.status.zoomOut': 'Zoom out',
+   'editor.status.zoomIn': 'Zoom in',
+   'editor.status.fit': 'Fit',
+   'editor.status.fitTip': 'Fit all content in view',
+   'editor.status.recenter': 'Recenter 0,0',
+   'editor.status.recenterTip': 'Move all points so bounding box starts at 0,0',
+
+   // ── Door types ───────────────────────────────────────────────────────────
+   'door.type.single': 'Standard',
+   'door.type.double': 'Double',
+   'door.type.swing-both': 'Swing Both',
+   'door.type.folding': 'Folding',
+   'door.type.sliding': 'Sliding',
+   'door.type.custom': 'Custom',
+
+   // ── Window types ─────────────────────────────────────────────────────────
+   'window.type.standard': 'Standard',
+   'window.type.sliding': 'Sliding',
+   'window.type.picture': 'Picture',
+   'window.type.picture-double': 'Double Picture',
+   'window.type.picture-triple': 'Triple Picture',
+   'window.type.french': 'French Door',
+   'window.type.full-wall': 'Full Wall',
+   'window.type.casement': 'Casement',
+   'window.type.custom': 'Custom',
+
+   // ── Property labels ──────────────────────────────────────────────────────
+   'editor.props.doorType': 'Type',
+   'editor.props.windowType': 'Type',
 };

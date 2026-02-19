@@ -28,6 +28,7 @@ function serializeDoors(doors, sf = 1) {
     h: scale(door.h, sf),
     rot: door.rot,
     ...(door.swing && door.swing !== 'in' ? { swing: door.swing } : {}),
+    ...(door.door_type && door.door_type !== 'single' ? { door_type: door.door_type } : {}),
     ...(door.entities?.length > 0 ? { entities: door.entities } : {})
   }));
 }
@@ -41,6 +42,7 @@ function serializeWindows(windows, sf = 1) {
     h: scale(w.h, sf),
     rot: w.rot,
     y: scale(w.y || 90, sf),
+    ...(w.window_type && w.window_type !== 'standard' ? { window_type: w.window_type } : {}),
     ...(w.entities?.length > 0 ? { entities: w.entities } : {})
   }));
 }

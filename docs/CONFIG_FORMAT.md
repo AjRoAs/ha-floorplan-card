@@ -149,9 +149,21 @@ interface WindowConfig {
   height_percent?: number;
   y?: number;
   rot?: number;
+  window_type?: WindowType;  // default: 'standard'
   entity_id?: string;   // legacy, preferir entities
   entities?: string[];  // sensores, actuadores (cover, binary_sensor…)
 }
+
+type WindowType =
+  | 'standard'        // Marco + vidrio (por defecto)
+  | 'sliding'         // Corredera — dos paneles deslizantes
+  | 'picture'         // Ventanal — vidrio fijo sin divisiones
+  | 'picture-double'  // Ventanal doble — dos paneles fijos + montante central
+  | 'picture-triple'  // Ventanal triple — tres paneles + dos montantes
+  | 'french'          // Puertaventana — llega al suelo, se abre (y=0, h=210)
+  | 'full-wall'       // Muro completo — llena el segmento de muro
+  | 'casement'        // Abatible — bisagra lateral con arco de apertura
+  | 'custom';         // Personalizada — marcador genérico
 
 interface DoorConfig {
   x: number;
@@ -160,9 +172,18 @@ interface DoorConfig {
   h?: number;
   rot?: number;
   swing?: 'in' | 'out';
+  door_type?: DoorType;    // default: 'single'
   entity_id?: string;   // legacy, preferir entities
   entities?: string[];  // sensores de estado (abierto/cerrado)
 }
+
+type DoorType =
+  | 'single'       // Estándar — una hoja con arco (por defecto)
+  | 'double'       // Doble — dos hojas simétricas
+  | 'swing-both'   // Vaivén — se abre en ambas direcciones
+  | 'folding'      // Plegable — acordeón de 4 paneles
+  | 'sliding'      // Corredera — se desliza paralela al muro
+  | 'custom';      // Personalizada — marcador genérico
 
 interface EntityConfig {
   entity_id: string;
@@ -194,11 +215,134 @@ interface EntityConfig {
 | `rooms`                           | Se añade `center`, `walls` (de `open_walls`)    |
 | `windows` sin `w`/`h`             | Se aplican `width_percent`, `height_percent`    |
 | `windows`/`doors`                 | `entity_id` legacy → array `entities`           |
+| `doors` sin `door_type`           | Default `'single'`; se aplican `w`, `h`, `swing`|
+| `windows` sin `window_type`       | Default `'standard'`                            |
+| `windows` con `window_type: french`| `y` default 0, `h` default 210 (DOOR_HEIGHT)   |
 | `entities` sin posición           | Se aplican defaults por tipo                    |
 
 ---
 
-## 5. Importadores de planos externos
+## 5. Tipos de puertas y ventanas
+
+### Puertas (`door_type`)
+
+Si se omite, el tipo por defecto es `single`.
+
+```yaml
+floorplan:
+  doors:
+    - x: 400
+      z: 150
+      w: 90
+      rot: 90
+      swing: in
+      door_type: single        # Estándar (por defecto)
+
+    - x: 200
+      z: 0
+      w: 160
+      door_type: double        # Doble — dos hojas simétricas
+
+    - x: 100
+      z: 300
+      w: 90
+      door_type: swing-both    # Vaivén — abre en ambas direcciones
+
+    - x: 500
+      z: 0
+      w: 200
+      door_type: folding       # Plegable — acordeón
+
+    - x: 300
+      z: 400
+      w: 150
+      door_type: sliding       # Corredera — se desliza
+
+    - x: 0
+      z: 200
+      w: 100
+      door_type: custom        # Personalizada — marcador genérico
+```
+
+| Tipo | Clave YAML | Símbolo 2D | Descripción |
+|------|-----------|------------|-------------|
+| Estándar | `single` | Hoja + arco 90° | Una hoja con dirección de apertura |
+| Doble | `double` | Dos hojas + dos arcos | Dos hojas simétricas (w/2 cada una) |
+| Vaivén | `swing-both` | Hoja + arco a cada lado | Se abre hacia dentro y fuera |
+| Plegable | `folding` | Zigzag acordeón | 4 paneles plegables |
+| Corredera | `sliding` | Panel + flecha | Se desliza paralela al muro |
+| Personalizada | `custom` | Rectángulo + diagonal | Sin mecánica específica |
+
+### Ventanas (`window_type`)
+
+Si se omite, el tipo por defecto es `standard`.
+
+```yaml
+floorplan:
+  windows:
+    - x: 200
+      z: 0
+      w: 150
+      y: 90
+      window_type: standard        # Estándar (por defecto)
+
+    - x: 500
+      z: 0
+      w: 200
+      window_type: sliding         # Corredera
+
+    - x: 100
+      z: 400
+      w: 250
+      window_type: picture         # Ventanal — vidrio fijo grande
+
+    - x: 300
+      z: 400
+      w: 300
+      window_type: picture-double  # Ventanal doble — 2 paneles
+
+    - x: 600
+      z: 400
+      w: 400
+      window_type: picture-triple  # Ventanal triple — 3 paneles
+
+    - x: 0
+      z: 200
+      w: 120
+      window_type: french          # Puertaventana (y=0, h=210 por defecto)
+
+    - x: 200
+      z: 0
+      window_type: full-wall       # Muro completo
+
+    - x: 400
+      z: 0
+      w: 100
+      window_type: casement        # Abatible — bisagra con arco
+
+    - x: 0
+      z: 100
+      w: 80
+      window_type: custom          # Personalizada
+```
+
+| Tipo | Clave YAML | Símbolo 2D | Descripción |
+|------|-----------|------------|-------------|
+| Estándar | `standard` | Marco + línea vidrio | Marco con vidrio central |
+| Corredera | `sliding` | Dos paneles + flechas | Paneles deslizantes |
+| Ventanal | `picture` | Marco grueso, vidrio limpio | Vidrio fijo sin divisiones |
+| Ventanal doble | `picture-double` | 2 paneles + montante | Dos paneles fijos |
+| Ventanal triple | `picture-triple` | 3 paneles + montantes | Tres paneles fijos |
+| Puertaventana | `french` | Ventana alta + arcos | Llega al suelo, se abre |
+| Muro completo | `full-wall` | Llena el muro | Marco mínimo, máximo vidrio |
+| Abatible | `casement` | Marco + arco apertura | Bisagra lateral |
+| Personalizada | `custom` | Rectángulo + diagonal | Marcador genérico |
+
+**Nota**: El tipo `french` cambia los defaults: `y` a 0 (nivel del suelo) y `h` a 210 cm (altura de puerta), a menos que el usuario los especifique explícitamente.
+
+---
+
+## 6. Importadores de planos externos
 
 El editor soporta importación desde formatos externos vía `editor/importers/`.
 Todos producen **formato floorplan-only** (arquitectura sin entidades).
@@ -219,14 +363,14 @@ Todos producen **formato floorplan-only** (arquitectura sin entidades).
 
 ---
 
-## 6. Configuración de demo
+## 7. Configuración de demo
 
 - **`config.example.yaml`** — Config completa para copiar en Lovelace.
 - `src/mockData.js` exporta `MOCK_CONFIG` en JavaScript para desarrollo local.
 
 ---
 
-## 7. Sistema de filtros y heatmap
+## 8. Sistema de filtros y heatmap
 
 ### Modo Dispositivos
 En lugar de pestañas separadas (luces, clima, cámaras), la tarjeta ofrece:
@@ -254,7 +398,7 @@ En lugar de pestañas separadas (luces, clima, cámaras), la tarjeta ofrece:
 
 ---
 
-## 8. Uso en Lovelace
+## 9. Uso en Lovelace
 
 En el dashboard de Lovelace se incluye la tarjeta así:
 

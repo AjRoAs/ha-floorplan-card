@@ -46,6 +46,7 @@ function parseDoors(rawDoors) {
     h: door.h || 210,
     rot: door.rot || 0,
     swing: door.swing || 'in',
+    door_type: door.door_type || 'single',
     entities: door.entities || []
   }));
 }
@@ -59,6 +60,7 @@ function parseWindows(rawWindows) {
     h: w.h || 120,
     y: w.y || 90,
     rot: w.rot || 0,
+    window_type: w.window_type || 'standard',
     entities: w.entities || []
   }));
 }

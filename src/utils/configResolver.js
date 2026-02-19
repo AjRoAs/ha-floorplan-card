@@ -41,7 +41,7 @@ export function resolveConfig(config) {
       height: f.height ?? FLOOR_DEFAULTS.FLOOR_HEIGHT,
       rooms: resolveRooms(f.rooms),
       windows: resolveWindows(f.windows),
-      doors: f.doors ?? [],
+      doors: resolveDoors(f.doors),
       entities: resolveEntities(buckets[i]),
     }));
   } else {
@@ -54,7 +54,7 @@ export function resolveConfig(config) {
         height: FLOOR_DEFAULTS.FLOOR_HEIGHT,
         rooms: resolveRooms(fp.rooms),
         windows: resolveWindows(fp.windows),
-        doors: fp.doors ?? [],
+        doors: resolveDoors(fp.doors),
         entities: resolveEntities(cardEntities),
       },
     ];
@@ -202,7 +202,12 @@ export function resolveWindowConfig(
     w: width,
     h: height,
     y: elevation,
+    window_type: win.window_type ?? 'standard',
     entities,
+    ...(win.window_type === 'french' ? {
+      y: win.y !== undefined ? win.y : 0,
+      h: win.h || DIMENSIONS.DOOR_HEIGHT,
+    } : {}),
   };
 }
 
@@ -250,4 +255,20 @@ export function resolveWindows(windows, wallLengths = {}) {
       wallLengths[win.wall_id] || DIMENSIONS.DEFAULT_WALL_LENGTH
     )
   );
+}
+
+/**
+ * Resolve door configuration with defaults
+ * @param {Array} doors - Array of door configs
+ * @returns {Array} Array of resolved doors with defaults
+ */
+export function resolveDoors(doors) {
+  if (!doors) return [];
+  return doors.map(d => ({
+    ...d,
+    door_type: d.door_type ?? 'single',
+    w: d.w ?? DIMENSIONS.DOOR_WIDTH,
+    h: d.h ?? DIMENSIONS.DOOR_HEIGHT,
+    swing: d.swing ?? 'in',
+  }));
 }

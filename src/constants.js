@@ -5,6 +5,10 @@ export const FLOOR_DEFAULTS = {
   FLOOR_SLAB_THICKNESS: 20, // cm — concrete slab between floors
 };
 
+// Door and Window Types
+export const DOOR_TYPES = ['single', 'double', 'swing-both', 'folding', 'sliding', 'custom'];
+export const WINDOW_TYPES = ['standard', 'sliding', 'picture', 'picture-double', 'picture-triple', 'french', 'full-wall', 'casement', 'custom'];
+
 // Physical Dimensions (in centimeters)
 export const DIMENSIONS = {
   WALL_HEIGHT: 260,
