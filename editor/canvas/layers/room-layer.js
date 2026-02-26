@@ -30,6 +30,7 @@ export class RoomLayer {
   render() {
     const { rooms } = store.getState().config;
     const { selection, editPoints, multiSubSelection, multiSelection, layerVisibility } = store.getState().ui;
+    const rev = store.configRevision;
 
     const isVisible = layerVisibility?.structure !== false;
     this.group.visible(isVisible);
@@ -41,10 +42,10 @@ export class RoomLayer {
       return;
     }
 
-    // Dirty flag: include multiSubSelection in hash
+    // Dirty flag: use revision counter for config changes, include UI state separately
     const multiHash = multiSubSelection?.length ? JSON.stringify(multiSubSelection) : '';
     const multiSelHash = multiSelection?.length ? JSON.stringify(multiSelection) : '';
-    const currentHash = `${rooms.map(r => `${r.id}-${JSON.stringify(r.points)}-${r.color}-${r.name}-${JSON.stringify(r.open_walls)}`).join('|')}|${selection?.type}-${selection?.id}|${editPoints}|${multiHash}|${multiSelHash}`;
+    const currentHash = `${rev}|${selection?.type}-${selection?.id}|${editPoints}|${multiHash}|${multiSelHash}`;
     if (this._lastRoomsHash === currentHash) return;
     this._lastRoomsHash = currentHash;
 

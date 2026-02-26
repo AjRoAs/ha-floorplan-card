@@ -31,6 +31,7 @@ const FLOOR_DATA_KEYS = ['rooms', 'doors', 'windows', 'entities'];
 export class EditorStore extends EventTarget {
   constructor() {
     super();
+    this._configRevision = 0;
     this.state = {
       config: {
         title: '',
@@ -92,6 +93,8 @@ export class EditorStore extends EventTarget {
   
   getState() { return this.state; }
   
+  get configRevision() { return this._configRevision; }
+  
   setConfig(updates) {
     const validKeys = ['title', 'north_offset', 'rooms', 'doors', 'windows', 'entities', 'levels', 'floors', 'scale_factor'];
     
@@ -130,6 +133,7 @@ export class EditorStore extends EventTarget {
       }
     }
 
+    this._configRevision++;
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
 
@@ -340,10 +344,10 @@ export class EditorStore extends EventTarget {
     const newId = config.floors.length;
     const dup = {
       ..._emptyFloor(newId, t('common.floor.copy', { name: source.name })),
-      rooms: JSON.parse(JSON.stringify(source.rooms)),
-      doors: JSON.parse(JSON.stringify(source.doors)),
-      windows: JSON.parse(JSON.stringify(source.windows)),
-      entities: JSON.parse(JSON.stringify(source.entities)),
+      rooms: structuredClone(source.rooms),
+      doors: structuredClone(source.doors),
+      windows: structuredClone(source.windows),
+      entities: structuredClone(source.entities),
       backgroundImage: { ...DEFAULT_BACKGROUND_IMAGE, ...source.backgroundImage }
     };
 
@@ -670,6 +674,7 @@ export class EditorStore extends EventTarget {
     if (previousConfig) {
       this.state.config = previousConfig;
       this.updateHistoryUI();
+      this._configRevision++;
       this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
     }
   }
@@ -682,6 +687,7 @@ export class EditorStore extends EventTarget {
     if (nextConfig) {
       this.state.config = nextConfig;
       this.updateHistoryUI();
+      this._configRevision++;
       this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
     }
   }

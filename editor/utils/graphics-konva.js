@@ -1,0 +1,151 @@
+import Konva from 'konva';
+import { getDoorSymbol, getWindowSymbol } from '../../src/utils/graphics.js';
+
+// Default color maps for editor rendering
+const DOOR_COLORS = {
+  leaf: '#8B4513',
+  leafStroke: '#654321',
+  frame: '#5a3b1d',
+};
+
+const WINDOW_COLORS = {
+  sill: 'rgba(135, 206, 235, 0.3)',
+  glass: 'rgba(135, 206, 235, 0.5)',
+  glassStroke: '#5f9ea0',
+  frame: '#5f9ea0',
+};
+
+function resolveColor(token, colorMap) {
+  if (!token || token === 'none') return undefined;
+  return colorMap[token] ?? token;
+}
+
+/**
+ * Evaluates a condition string against state.
+ * Supports simple flags ('isOpen'), negated ('!isOpen'),
+ * and compound AND expressions ('!isOpen && swingOut').
+ *
+ * @param {string|undefined|null} condition
+ * @param {Object} state - e.g. { isOpen: false, swingOut: true }
+ * @returns {boolean}
+ */
+export function evalCondition(condition, state) {
+  if (!condition) return true;
+  return condition.split('&&').map(s => s.trim()).every(part => {
+    if (part.startsWith('!')) return !state[part.slice(1)];
+    return !!state[part];
+  });
+}
+
+/**
+ * Renders door shapes into a Konva Group.
+ * Editor shows doors in closed state (isOpen=false).
+ *
+ * @param {Konva.Group} group - Target group to add shapes to
+ * @param {string} doorType - e.g. 'single', 'double', 'sliding'
+ * @param {number} w - Door width (cm)
+ * @param {number} h - Wall thickness (cm)
+ * @param {Object} [opts]
+ * @param {string} [opts.swing] - 'in' | 'out' (default: 'in')
+ * @param {string} [opts.stroke] - Fallback stroke color
+ * @param {number} [opts.strokeWidth] - Fallback stroke width
+ */
+export function renderDoorKonva(group, doorType, w, h, opts = {}) {
+  const { swing = 'in', stroke = '#654321', strokeWidth = 1 } = opts;
+  const state = { isOpen: false, swingOut: swing === 'out' };
+  const shapes = getDoorSymbol(doorType, w, h);
+  const filtered = shapes.filter(s => evalCondition(s.condition, state));
+  filtered.forEach(s => _addShape(group, s, DOOR_COLORS, stroke, strokeWidth));
+}
+
+/**
+ * Renders window shapes into a Konva Group.
+ *
+ * @param {Konva.Group} group - Target group to add shapes to
+ * @param {string} windowType - e.g. 'standard', 'sliding', 'french'
+ * @param {number} w - Window width (cm)
+ * @param {number} h - Wall thickness (cm)
+ * @param {Object} [opts]
+ * @param {string} [opts.stroke] - Fallback stroke color
+ * @param {number} [opts.strokeWidth] - Fallback stroke width
+ */
+export function renderWindowKonva(group, windowType, w, h, opts = {}) {
+  const { stroke = '#5f9ea0', strokeWidth = 1 } = opts;
+  const shapes = getWindowSymbol(windowType, w, h);
+  // Windows have no conditions, render all shapes
+  shapes.forEach(s => _addShape(group, s, WINDOW_COLORS, stroke, strokeWidth));
+}
+
+/**
+ * Converts a ShapePrimitive into a Konva node and adds it to the group.
+ *
+ * @param {Konva.Group} group
+ * @param {import('../../src/utils/graphics.js').ShapePrimitive} shape
+ * @param {Object} colorMap - Token→color mapping
+ * @param {string} selStroke - Fallback stroke color
+ * @param {number} selStrokeWidth - Fallback stroke width
+ */
+function _addShape(group, shape, colorMap, selStroke, selStrokeWidth) {
+  const fill = resolveColor(shape.fill, colorMap);
+  const stroke = resolveColor(shape.stroke, colorMap) || selStroke;
+  const sw = shape.strokeWidth ?? selStrokeWidth;
+  const opacity = shape.opacity;
+
+  switch (shape.type) {
+    case 'rect':
+      group.add(new Konva.Rect({
+        x: shape.x, y: shape.y,
+        width: shape.w, height: shape.h,
+        fill, stroke, strokeWidth: sw,
+        dash: shape.dash, opacity,
+      }));
+      break;
+
+    case 'arc': {
+      const angle = shape.endAngle - shape.startAngle;
+      group.add(new Konva.Arc({
+        x: shape.cx, y: shape.cy,
+        innerRadius: 0, outerRadius: shape.r,
+        angle,
+        rotation: shape.startAngle,
+        fill, stroke, strokeWidth: sw,
+        dash: shape.dash, opacity,
+      }));
+      break;
+    }
+
+    case 'line':
+      group.add(new Konva.Line({
+        points: [shape.x1, shape.y1, shape.x2, shape.y2],
+        stroke, strokeWidth: sw,
+        dash: shape.dash, opacity,
+      }));
+      break;
+
+    case 'polyline':
+      group.add(new Konva.Line({
+        points: shape.points,
+        stroke, strokeWidth: sw,
+        lineJoin: shape.lineJoin,
+        lineCap: shape.lineCap,
+        opacity,
+      }));
+      break;
+
+    case 'circle':
+      group.add(new Konva.Circle({
+        x: shape.cx, y: shape.cy,
+        radius: shape.r,
+        fill, stroke,
+      }));
+      break;
+
+    case 'polygon':
+      group.add(new Konva.Line({
+        points: shape.points,
+        fill, closed: true,
+        opacity,
+      }));
+      break;
+  }
+}

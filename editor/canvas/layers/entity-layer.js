@@ -32,9 +32,10 @@ export class EntityLayer {
       return;
     }
 
-    // Dirty flag: only re-render if entities data or selection changed
+    // Dirty flag: use revision counter for config changes, include UI state separately
+    const rev = store.configRevision;
     const multiHash = multiSelection?.length ? JSON.stringify(multiSelection) : '';
-    const currentHash = `${entities.map(e => `${e.entity_id}-${e.room}-${e.x}-${e.z}-${e.type}`).join('|')}|${selection?.type}-${selection?.id}|${multiHash}`;
+    const currentHash = `${rev}|${selection?.type}-${selection?.id}|${multiHash}`;
     if (this._lastHash === currentHash) return;
     this._lastHash = currentHash;
 

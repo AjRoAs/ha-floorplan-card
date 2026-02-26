@@ -6,6 +6,7 @@ import { resolveWindowConfig } from '../utils/configResolver';
 import { passesDeviceFilter, isHeatmapRelevant } from '../utils/filterUtils';
 import { getHeatmapColor } from '../utils/luts';
 import { getCameraDirection } from '../utils/cameraDirection';
+import { renderDoorSvg, renderWindowSvg } from '../utils/graphics-svg';
 import {
   resolveEntityWorldPosition,
   findExteriorSensorValue,
@@ -67,6 +68,8 @@ export class FloorplanView2D extends LitElement {
     this._didPan = false;
     this._lastPinchDist = 0;
     this._lastPinchCenter = null;
+    this._cachedBounds = null;
+    this._lastConfigForBounds = null;
   }
 
   connectedCallback() {
@@ -162,20 +165,27 @@ export class FloorplanView2D extends LitElement {
   render() {
     if (!this.config) return html``;
 
-    // Bounds calculation
-    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
-    this.config.rooms.forEach(r => {
-      r.points.forEach(p => {
-        minX = Math.min(minX, p[0]);
-        maxX = Math.max(maxX, p[0]);
-        minZ = Math.min(minZ, p[1]);
-        maxZ = Math.max(maxZ, p[1]);
+    // Memoize bounds — only recalculate when config reference changes
+    if (this.config !== this._lastConfigForBounds) {
+      let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+      this.config.rooms.forEach(r => {
+        r.points.forEach(p => {
+          minX = Math.min(minX, p[0]);
+          maxX = Math.max(maxX, p[0]);
+          minZ = Math.min(minZ, p[1]);
+          maxZ = Math.max(maxZ, p[1]);
+        });
       });
-    });
-    const padding = DIMENSIONS.VIEW_2D_PADDING;
-    const vbWidth = maxX - minX + padding * 2;
-    const vbHeight = maxZ - minZ + padding * 2;
-    const viewBox = `${minX - padding} ${minZ - padding} ${vbWidth} ${vbHeight}`;
+      const padding = DIMENSIONS.VIEW_2D_PADDING;
+      this._cachedBounds = {
+        minX, minZ, maxX, maxZ,
+        vbWidth: maxX - minX + padding * 2,
+        vbHeight: maxZ - minZ + padding * 2,
+      };
+      this._lastConfigForBounds = this.config;
+    }
+    const { minX, minZ, vbWidth, vbHeight } = this._cachedBounds;
+    const viewBox = `${minX - DIMENSIONS.VIEW_2D_PADDING} ${minZ - DIMENSIONS.VIEW_2D_PADDING} ${vbWidth} ${vbHeight}`;
     this._vbWidth = vbWidth;
     this._vbHeight = vbHeight;
 
@@ -366,7 +376,7 @@ export class FloorplanView2D extends LitElement {
                   <g transform="translate(${win.x}, ${win.z}) rotate(${win.rot || 0})"
                      @click="${(e) => { e.stopPropagation(); this._dispatchFloorplanSelect({ type: 'window', index: wi }); }}">
                      ${isEditorSelectedWindow ? svg`<rect x="${-w / 2 - 4}" y="${-h / 2 - 4}" width="${w + 8}" height="${h + 8}" fill="none" stroke="#03a9f4" stroke-width="3"/>` : ''}
-                     ${this._renderWindowSvg(resolvedWin, w, h)}
+                     ${renderWindowSvg(resolvedWin.window_type || 'standard', w, h)}
                   </g>
                 `;
     }) : ''}
@@ -393,7 +403,7 @@ export class FloorplanView2D extends LitElement {
                      <rect x="${-w / 2}" y="${-h / 2}" width="5" height="${h}" fill="${COLORS.DOOR_FRAME}" />
                      <rect x="${w / 2 - 5}" y="${-h / 2}" width="5" height="${h}" fill="${COLORS.DOOR_FRAME}" />
                      
-                     ${this._renderDoorSvg(door, w, h, isOpen, swingOut)}
+                     ${renderDoorSvg(door.door_type || 'single', w, h, isOpen, swingOut)}
                   </g>
                 `;
     }) : ''}
@@ -477,334 +487,6 @@ export class FloorplanView2D extends LitElement {
         </g>
         </g>
       </svg>
-    `;
-  }
-
-  // ─── Door type renderers (SVG) ─────────────────────────────────────────
-
-  _renderDoorSvg(door, w, h, isOpen, swingOut) {
-    const type = door.door_type || 'single';
-    switch (type) {
-      case 'double':     return this._renderDoorDouble(w, h, isOpen, swingOut);
-      case 'swing-both': return this._renderDoorSwingBoth(w, h, isOpen, swingOut);
-      case 'folding':    return this._renderDoorFolding(w, h, isOpen);
-      case 'sliding':    return this._renderDoorSliding(w, h, isOpen);
-      case 'custom':     return this._renderDoorCustom(w, h);
-      default:           return this._renderDoorSingle(w, h, isOpen, swingOut);
-    }
-  }
-
-  /** Single leaf door — identical to previous inline rendering */
-  _renderDoorSingle(w, h, isOpen, swingOut) {
-    const sw = DIMENSIONS.LINE_WIDTH_2D / 6;
-    if (isOpen) {
-      return svg`
-        <rect x="${-w / 2}" y="${swingOut ? DIMENSIONS.WALL_THICKNESS / 2 - 2.5 : -DIMENSIONS.WALL_THICKNESS / 2 - 2.5}" width="${w}" height="5"
-              fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${sw}" opacity="0.8" />
-      `;
-    }
-    return svg`
-      <rect x="${-w / 2}" y="${swingOut ? 0 : -w}" width="5" height="${w}"
-            fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${sw}" />
-      <path d="${swingOut
-        ? `M ${-w / 2 + 5} 0 A ${w} ${w} 0 0 0 ${w / 2} ${w}`
-        : `M ${-w / 2 + 5} ${-w} A ${w} ${w} 0 0 1 ${w / 2} 0`}"
-            fill="none" stroke="${COLORS.DOOR_LEAF}" stroke-width="${sw}"
-            stroke-dasharray="10,10" opacity="0.7" />
-    `;
-  }
-
-  /** Double door — two mirrored half-leaves with arcs */
-  _renderDoorDouble(w, h, isOpen, swingOut) {
-    const sw = DIMENSIONS.LINE_WIDTH_2D / 6;
-    const halfW = w / 2;
-    if (isOpen) {
-      return svg`
-        <rect x="${-w / 2}" y="${swingOut ? DIMENSIONS.WALL_THICKNESS / 2 - 2.5 : -DIMENSIONS.WALL_THICKNESS / 2 - 2.5}" width="${halfW}" height="5"
-              fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${sw}" opacity="0.8" />
-        <rect x="0" y="${swingOut ? DIMENSIONS.WALL_THICKNESS / 2 - 2.5 : -DIMENSIONS.WALL_THICKNESS / 2 - 2.5}" width="${halfW}" height="5"
-              fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${sw}" opacity="0.8" />
-      `;
-    }
-    return svg`
-      <!-- Left half-leaf -->
-      <rect x="${-w / 2}" y="${swingOut ? 0 : -halfW}" width="5" height="${halfW}"
-            fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${sw}" />
-      <!-- Left arc -->
-      <path d="${swingOut
-        ? `M ${-w / 2 + 5} 0 A ${halfW} ${halfW} 0 0 0 0 ${halfW}`
-        : `M ${-w / 2 + 5} ${-halfW} A ${halfW} ${halfW} 0 0 1 0 0`}"
-            fill="none" stroke="${COLORS.DOOR_LEAF}" stroke-width="${sw}"
-            stroke-dasharray="10,10" opacity="0.7" />
-      <!-- Right half-leaf -->
-      <rect x="${w / 2 - 5}" y="${swingOut ? 0 : -halfW}" width="5" height="${halfW}"
-            fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${sw}" />
-      <!-- Right arc (mirrored) -->
-      <path d="${swingOut
-        ? `M ${w / 2 - 5} 0 A ${halfW} ${halfW} 0 0 1 0 ${halfW}`
-        : `M ${w / 2 - 5} ${-halfW} A ${halfW} ${halfW} 0 0 0 0 0`}"
-            fill="none" stroke="${COLORS.DOOR_LEAF}" stroke-width="${sw}"
-            stroke-dasharray="10,10" opacity="0.7" />
-    `;
-  }
-
-  /** Swing-both — single leaf with primary + secondary arcs */
-  _renderDoorSwingBoth(w, h, isOpen, swingOut) {
-    const sw = DIMENSIONS.LINE_WIDTH_2D / 6;
-    if (isOpen) {
-      return svg`
-        <rect x="${-w / 2}" y="${swingOut ? DIMENSIONS.WALL_THICKNESS / 2 - 2.5 : -DIMENSIONS.WALL_THICKNESS / 2 - 2.5}" width="${w}" height="5"
-              fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${sw}" opacity="0.8" />
-      `;
-    }
-    return svg`
-      <rect x="${-w / 2}" y="${swingOut ? 0 : -w}" width="5" height="${w}"
-            fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${sw}" />
-      <!-- Primary arc -->
-      <path d="${swingOut
-        ? `M ${-w / 2 + 5} 0 A ${w} ${w} 0 0 0 ${w / 2} ${w}`
-        : `M ${-w / 2 + 5} ${-w} A ${w} ${w} 0 0 1 ${w / 2} 0`}"
-            fill="none" stroke="${COLORS.DOOR_LEAF}" stroke-width="${sw}"
-            stroke-dasharray="10,10" opacity="0.7" />
-      <!-- Secondary arc (opposite side) -->
-      <path d="${swingOut
-        ? `M ${-w / 2 + 5} 0 A ${w} ${w} 0 0 1 ${w / 2} ${-w}`
-        : `M ${-w / 2 + 5} ${w} A ${w} ${w} 0 0 0 ${w / 2} 0`}"
-            fill="none" stroke="${COLORS.DOOR_LEAF}" stroke-width="${sw}"
-            stroke-dasharray="6,4" opacity="0.4" />
-    `;
-  }
-
-  /** Folding door — zigzag polyline with fold circles */
-  _renderDoorFolding(w, h, isOpen) {
-    const sw = DIMENSIONS.LINE_WIDTH_2D / 6;
-    const foldDepth = 8;
-    const folds = 4;
-    const segW = w / folds;
-    if (isOpen) {
-      // Compressed zigzag near left jamb
-      const compSeg = 5;
-      const pts = [];
-      for (let i = 0; i <= folds; i++) {
-        const px = -w / 2 + i * compSeg;
-        const py = i % 2 === 0 ? 0 : foldDepth / 2;
-        pts.push(`${px},${py}`);
-      }
-      return svg`
-        <polyline points="${pts.join(' ')}" fill="none"
-                  stroke="${COLORS.DOOR_LEAF}" stroke-width="${sw + 1}" stroke-linejoin="round" />
-        ${pts.slice(1, -1).map(p => {
-          const [cx, cy] = p.split(',');
-          return svg`<circle cx="${cx}" cy="${cy}" r="2" fill="${COLORS.DOOR_FRAME}" />`;
-        })}
-      `;
-    }
-    const pts = [];
-    for (let i = 0; i <= folds; i++) {
-      const px = -w / 2 + i * segW;
-      const py = i % 2 === 0 ? 0 : foldDepth;
-      pts.push(`${px},${py}`);
-    }
-    return svg`
-      <polyline points="${pts.join(' ')}" fill="none"
-                stroke="${COLORS.DOOR_LEAF}" stroke-width="${sw + 1}" stroke-linejoin="round" />
-      ${pts.slice(1, -1).map(p => {
-        const [cx, cy] = p.split(',');
-        return svg`<circle cx="${cx}" cy="${cy}" r="2" fill="${COLORS.DOOR_FRAME}" />`;
-      })}
-    `;
-  }
-
-  /** Sliding door — track + sliding panel */
-  _renderDoorSliding(w, h, isOpen) {
-    const sw = DIMENSIONS.LINE_WIDTH_2D / 6;
-    const panelW = w * 0.6;
-    const panelX = isOpen ? w / 2 - panelW : -w / 2;
-    const arrowDir = isOpen ? -1 : 1;
-    const arrowX = panelX + panelW / 2;
-    return svg`
-      <!-- Track -->
-      <rect x="${-w / 2}" y="-3" width="${w}" height="6"
-            fill="none" stroke="${COLORS.DOOR_FRAME}" stroke-width="${sw}" />
-      <!-- Panel -->
-      <rect x="${panelX}" y="-2.5" width="${panelW}" height="5"
-            fill="${COLORS.DOOR_LEAF}" stroke="${COLORS.DOOR_STROKE}" stroke-width="${sw}" />
-      <!-- Direction arrow -->
-      <polygon points="${arrowX + arrowDir * 4},-5 ${arrowX - arrowDir * 2},-8 ${arrowX - arrowDir * 2},-2"
-               fill="${COLORS.DOOR_LEAF}" opacity="0.6" />
-    `;
-  }
-
-  /** Custom door — dashed rect with diagonal */
-  _renderDoorCustom(w, h) {
-    const sw = DIMENSIONS.LINE_WIDTH_2D / 6;
-    return svg`
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}"
-            fill="none" stroke="${COLORS.DOOR_FRAME}" stroke-width="${sw}"
-            stroke-dasharray="5,3" />
-      <line x1="${-w / 2}" y1="${-h / 2}" x2="${w / 2}" y2="${h / 2}"
-            stroke="${COLORS.DOOR_FRAME}" stroke-width="${sw}" stroke-dasharray="5,3" opacity="0.5" />
-    `;
-  }
-
-  // ─── Window type renderers (SVG) ────────────────────────────────────────
-
-  _renderWindowSvg(win, w, h) {
-    const type = win.window_type || 'standard';
-    switch (type) {
-      case 'sliding':        return this._renderWindowSliding(w, h);
-      case 'picture':        return this._renderWindowPicture(w, h);
-      case 'picture-double': return this._renderWindowPictureDouble(w, h);
-      case 'picture-triple': return this._renderWindowPictureTriple(w, h);
-      case 'french':         return this._renderWindowFrench(w, h);
-      case 'full-wall':      return this._renderWindowFullWall(w, h);
-      case 'casement':       return this._renderWindowCasement(w, h);
-      case 'custom':         return this._renderWindowCustom(w, h);
-      default:               return this._renderWindowStandard(w, h);
-    }
-  }
-
-  /** Standard window — sill + left/right frame (4px) + center glass line */
-  _renderWindowStandard(w, h) {
-    return svg`
-      <!-- White sill -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_SILL}" />
-      <rect x="${-w / 2}" y="${-h / 2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-      <rect x="${w / 2 - 4}" y="${-h / 2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-      <rect x="${-w / 2 + 4}" y="-2" width="${w - 8}" height="4" fill="${COLORS.WINDOW_GLASS}" stroke="${COLORS.WINDOW_GLASS_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D / 6}" />
-    `;
-  }
-
-  /** Sliding window — two overlapping panels with opposing arrows */
-  _renderWindowSliding(w, h) {
-    return svg`
-      <!-- Sill background -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_SILL}" />
-      <!-- Left panel -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w / 2 + 2}" height="${h}" fill="${COLORS.WINDOW_GLASS}" opacity="0.5" />
-      <!-- Right panel -->
-      <rect x="${-2}" y="${-h / 2}" width="${w / 2 + 2}" height="${h}" fill="${COLORS.WINDOW_GLASS}" opacity="0.5" />
-      <!-- Left frame -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-      <!-- Right frame -->
-      <rect x="${w / 2 - 4}" y="${-h / 2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-      <!-- Center divider -->
-      <line x1="0" y1="${-h / 2}" x2="0" y2="${h / 2}" stroke="${COLORS.WINDOW_FRAME}" stroke-width="1" />
-      <!-- Left arrow (pointing left) -->
-      <polygon points="${-w / 4 - 3},0 ${-w / 4 + 2},-3 ${-w / 4 + 2},3" fill="${COLORS.WINDOW_FRAME}" opacity="0.6" />
-      <!-- Right arrow (pointing right) -->
-      <polygon points="${w / 4 + 3},0 ${w / 4 - 2},-3 ${w / 4 - 2},3" fill="${COLORS.WINDOW_FRAME}" opacity="0.6" />
-    `;
-  }
-
-  /** Picture window — single thick-framed pane, clean glass */
-  _renderWindowPicture(w, h) {
-    return svg`
-      <!-- Sill background -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_SILL}" />
-      <!-- Glass fill -->
-      <rect x="${-w / 2 + 3}" y="${-h / 2 + 3}" width="${w - 6}" height="${h - 6}" fill="${COLORS.WINDOW_GLASS}" opacity="0.4" />
-      <!-- Outer frame -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="none" stroke="${COLORS.WINDOW_FRAME}" stroke-width="3" />
-    `;
-  }
-
-  /** Picture-double — two panels with central mullion */
-  _renderWindowPictureDouble(w, h) {
-    return svg`
-      <!-- Sill background -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_SILL}" />
-      <!-- Glass fill -->
-      <rect x="${-w / 2 + 3}" y="${-h / 2 + 3}" width="${w - 6}" height="${h - 6}" fill="${COLORS.WINDOW_GLASS}" opacity="0.4" />
-      <!-- Outer frame -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="none" stroke="${COLORS.WINDOW_FRAME}" stroke-width="3" />
-      <!-- Center mullion -->
-      <rect x="${-1.5}" y="${-h / 2}" width="3" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-    `;
-  }
-
-  /** Picture-triple — three panels with two mullions */
-  _renderWindowPictureTriple(w, h) {
-    const m1 = -w / 2 + w / 3;
-    const m2 = -w / 2 + (2 * w) / 3;
-    return svg`
-      <!-- Sill background -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_SILL}" />
-      <!-- Glass fill -->
-      <rect x="${-w / 2 + 3}" y="${-h / 2 + 3}" width="${w - 6}" height="${h - 6}" fill="${COLORS.WINDOW_GLASS}" opacity="0.4" />
-      <!-- Outer frame -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="none" stroke="${COLORS.WINDOW_FRAME}" stroke-width="3" />
-      <!-- Mullion 1 -->
-      <rect x="${m1 - 1.5}" y="${-h / 2}" width="3" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-      <!-- Mullion 2 -->
-      <rect x="${m2 - 1.5}" y="${-h / 2}" width="3" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-    `;
-  }
-
-  /** French window — door-window hybrid with swing arcs and center mullion */
-  _renderWindowFrench(w, h) {
-    const arcR = w / 4;
-    return svg`
-      <!-- Sill background -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_SILL}" />
-      <!-- Left frame -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-      <!-- Right frame -->
-      <rect x="${w / 2 - 4}" y="${-h / 2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-      <!-- Glass center line -->
-      <rect x="${-w / 2 + 4}" y="-2" width="${w - 8}" height="4" fill="${COLORS.WINDOW_GLASS}" stroke="${COLORS.WINDOW_GLASS_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D / 6}" />
-      <!-- Center mullion -->
-      <line x1="0" y1="${-h / 2}" x2="0" y2="${h / 2}" stroke="${COLORS.WINDOW_FRAME}" stroke-width="2" />
-      <!-- Left swing arc -->
-      <path d="M ${-w / 2 + 4} ${h / 2} A ${arcR} ${arcR} 0 0 1 ${-w / 2 + 4 + arcR} ${h / 2 + arcR}"
-            fill="none" stroke="${COLORS.WINDOW_FRAME}" stroke-width="1" stroke-dasharray="4,3" opacity="0.5" />
-      <!-- Right swing arc -->
-      <path d="M ${w / 2 - 4} ${h / 2} A ${arcR} ${arcR} 0 0 0 ${w / 2 - 4 - arcR} ${h / 2 + arcR}"
-            fill="none" stroke="${COLORS.WINDOW_FRAME}" stroke-width="1" stroke-dasharray="4,3" opacity="0.5" />
-    `;
-  }
-
-  /** Full-wall window — minimalist, thin frame, full glass */
-  _renderWindowFullWall(w, h) {
-    const tick = 6;
-    return svg`
-      <!-- Full glass fill -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_GLASS}" opacity="0.35" />
-      <!-- Thin frame -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="none" stroke="${COLORS.WINDOW_FRAME}" stroke-width="2" />
-      <!-- Left tick -->
-      <line x1="${-w / 2}" y1="${-tick / 2}" x2="${-w / 2}" y2="${tick / 2}" stroke="${COLORS.WINDOW_FRAME}" stroke-width="3" />
-      <!-- Right tick -->
-      <line x1="${w / 2}" y1="${-tick / 2}" x2="${w / 2}" y2="${tick / 2}" stroke="${COLORS.WINDOW_FRAME}" stroke-width="3" />
-    `;
-  }
-
-  /** Casement window — standard frame + glass with opening arc on one side */
-  _renderWindowCasement(w, h) {
-    const arcR = w / 3;
-    return svg`
-      <!-- White sill -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="${COLORS.WINDOW_SILL}" />
-      <!-- Left frame -->
-      <rect x="${-w / 2}" y="${-h / 2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-      <!-- Right frame -->
-      <rect x="${w / 2 - 4}" y="${-h / 2}" width="4" height="${h}" fill="${COLORS.WINDOW_FRAME}" />
-      <!-- Glass center line -->
-      <rect x="${-w / 2 + 4}" y="-2" width="${w - 8}" height="4" fill="${COLORS.WINDOW_GLASS}" stroke="${COLORS.WINDOW_GLASS_STROKE}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D / 6}" />
-      <!-- Opening arc (~30°) from right edge outward -->
-      <path d="M ${w / 2 - 4} ${-h / 2} A ${arcR} ${arcR} 0 0 1 ${w / 2 - 4 + arcR * Math.sin(Math.PI / 6)} ${-h / 2 + arcR * (1 - Math.cos(Math.PI / 6))}"
-            fill="none" stroke="${COLORS.WINDOW_FRAME}" stroke-width="1" stroke-dasharray="4,3" opacity="0.5" />
-    `;
-  }
-
-  /** Custom window — dashed rect with diagonal line */
-  _renderWindowCustom(w, h) {
-    return svg`
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}"
-            fill="none" stroke="${COLORS.WINDOW_FRAME}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D / 6}"
-            stroke-dasharray="5,3" />
-      <line x1="${-w / 2}" y1="${-h / 2}" x2="${w / 2}" y2="${h / 2}"
-            stroke="${COLORS.WINDOW_FRAME}" stroke-width="${DIMENSIONS.LINE_WIDTH_2D / 6}" stroke-dasharray="5,3" opacity="0.5" />
     `;
   }
 

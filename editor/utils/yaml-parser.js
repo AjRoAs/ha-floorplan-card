@@ -1,4 +1,6 @@
 import yaml from 'js-yaml';
+import { t } from '../../src/i18n/index.js';
+import { FLOOR_DEFAULTS, DOOR_WIDTH, DOOR_HEIGHT, WINDOW_HEIGHT, WINDOW_WIDTH, WINDOW_ELEVATION } from '../constants.js';
 
 /**
  * Parse a raw rooms array into validated room objects.
@@ -42,8 +44,8 @@ function parseDoors(rawDoors) {
   return rawDoors.map(door => ({
     x: door.x || 0,
     z: door.z || 0,
-    w: door.w || 90,
-    h: door.h || 210,
+    w: door.w || DOOR_WIDTH,
+    h: door.h || DOOR_HEIGHT,
     rot: door.rot || 0,
     swing: door.swing || 'in',
     door_type: door.door_type || 'single',
@@ -53,16 +55,24 @@ function parseDoors(rawDoors) {
 
 function parseWindows(rawWindows) {
   if (!rawWindows || !Array.isArray(rawWindows)) return [];
-  return rawWindows.map(w => ({
-    x: w.x || 0,
-    z: w.z || 0,
-    w: w.w || 150,
-    h: w.h || 120,
-    y: w.y || 90,
-    rot: w.rot || 0,
-    window_type: w.window_type || 'standard',
-    entities: w.entities || []
-  }));
+  return rawWindows.map(w => {
+    const result = {
+      x: w.x || 0,
+      z: w.z || 0,
+      w: w.w || WINDOW_WIDTH,
+      h: w.h || WINDOW_HEIGHT,
+      y: w.y || WINDOW_ELEVATION,
+      rot: w.rot || 0,
+      window_type: w.window_type || 'standard',
+      entities: w.entities || []
+    };
+    // Match card's configResolver french window behavior
+    if (result.window_type === 'french') {
+      result.y = w.y != null ? w.y : 0;
+      result.h = w.h || DOOR_HEIGHT;
+    }
+    return result;
+  });
 }
 
 function parseEntities(rawEntities, roomIds) {
@@ -175,9 +185,9 @@ export function yamlToConfig(yamlString) {
         validateFloorData(rooms, doors, windows, [], errors, prefix);
         return {
           id: f.id ?? i,
-          name: f.name ?? (i === 0 ? 'Planta Baja' : `Piso ${i}`),
-          elevation: f.elevation ?? i * 300,
-          height: f.height ?? 300,
+          name: f.name ?? (i === 0 ? t('common.floor.ground') : t('common.floor.name', { index: i })),
+          elevation: f.elevation ?? i * FLOOR_DEFAULTS.FLOOR_HEIGHT,
+          height: f.height ?? FLOOR_DEFAULTS.FLOOR_HEIGHT,
           rooms, doors, windows,
           entities: [] // filled below after card-level entity distribution
         };

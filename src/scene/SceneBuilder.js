@@ -12,6 +12,9 @@ import { resolveWindowConfig, getItemEntities } from '../utils/configResolver.js
 import { getCameraDirection } from '../utils/cameraDirection.js';
 import { resolveEntityWorldPosition, isDoorOpen, resolveCameraFOV } from '../utils/floorplanLogic.js';
 
+// Cached camera FOV gradient texture (identical for all cameras)
+let _cachedFovGradientTexture = null;
+
 /**
  * Build the full 3D floorplan: rooms, walls, entities, windows, and doors.
  * Supports single-floor (current config) and multi-floor stacked rendering.
@@ -36,8 +39,13 @@ function _buildSingleFloor(view, floorConfig, yOffset, opacity) {
   const WALL_THICKNESS = DIMENSIONS.WALL_THICKNESS;
   const FLOOR_THICKNESS = DIMENSIONS.FLOOR_THICKNESS;
 
+  // Shared wall material for full-opacity walls (reused across all rooms in this floor)
+  const sharedWallMat = opacity >= 1.0
+    ? new THREE.MeshStandardMaterial({ color: view.getThemeColors().wall, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide })
+    : null;
+
   (floorConfig.rooms || []).forEach(room => {
-    _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS, yOffset, floorConfig, opacity);
+    _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS, yOffset, floorConfig, opacity, sharedWallMat);
   });
 
   _buildEntities(view, WALL_HEIGHT, floorConfig, yOffset);
@@ -93,7 +101,7 @@ function _buildCeilingSlab(view, rooms, yPos, opacity) {
 
 // ─── Room: Floor + Walls + Edges ────────────────────────────────────────────
 
-function _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS, yOffset = 0, floorConfig = null, opacity = 1.0) {
+function _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS, yOffset = 0, floorConfig = null, opacity = 1.0, sharedWallMat = null) {
   const cfg = floorConfig || view.config;
   const shape = new THREE.Shape();
   room.points.forEach((p, i) => i === 0 ? shape.moveTo(p[0], p[1]) : shape.lineTo(p[0], p[1]));
@@ -104,22 +112,20 @@ function _buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS, yO
     color: room.color, roughness: 0.8, metalness: 0.1, side: THREE.DoubleSide,
     ...(opacity < 1 ? { transparent: true, opacity } : {})
   });
-  const floorMesh = new THREE.Mesh(floorGeom, floorMat);
-  floorMesh.position.y = yOffset;
-  floorMesh.receiveShadow = true;
-  floorMesh.userData = { id: room.id, type: 'floor' };
-  view.modelGroup.add(floorMesh);
-  view.meshes.push(floorMesh);
+   const floorMesh = new THREE.Mesh(floorGeom, floorMat);
+   floorMesh.position.y = yOffset;
+   floorMesh.receiveShadow = true;
+   floorMesh.userData = { id: room.id, type: 'floor' };
+   view.modelGroup.add(floorMesh);
+   view.meshes.push(floorMesh);
 
-  const wallColor = view.getThemeColors().wall;
+   for (let i = 0; i < room.points.length; i++) {
+     if (!room.walls.includes(i)) continue;
 
-  for (let i = 0; i < room.points.length; i++) {
-    if (!room.walls.includes(i)) continue;
-
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: wallColor, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide,
-      ...(opacity < 1 ? { transparent: true, opacity } : {})
-    });
+     const wallMat = sharedWallMat || new THREE.MeshStandardMaterial({
+       color: view.getThemeColors().wall, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide,
+       ...(opacity < 1 ? { transparent: true, opacity } : {})
+     });
     const a = room.points[i];
     const b = room.points[(i + 1) % room.points.length];
     const dx = b[0] - a[0];
@@ -311,24 +317,27 @@ function _buildCamera(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
   camGroup.userData = { type: 'camera', entityId: resolvedEnt.entity_id };
   camGroup.rotation.y = Math.atan2(dx, -dz);
 
-  const { fov, range, fovRad } = resolveCameraFOV(resolvedEnt);
-  const coneRadius = range * Math.tan(fovRad);
-  const coneGeom = new THREE.ConeGeometry(coneRadius, range, 24, 1, false);
-  coneGeom.translate(0, -range / 2, 0);
+   const { fov, range, fovRad } = resolveCameraFOV(resolvedEnt);
+   const coneRadius = range * Math.tan(fovRad);
+   const coneGeom = new THREE.ConeGeometry(coneRadius, range, 24, 1, false);
+   coneGeom.translate(0, -range / 2, 0);
 
-  const gradCanvas = document.createElement('canvas');
-  gradCanvas.width = 1;
-  gradCanvas.height = 64;
-  const gradCtx = gradCanvas.getContext('2d');
-  const grad = gradCtx.createLinearGradient(0, 0, 0, 64);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.12, 'rgba(80,80,80,0.4)');
-  grad.addColorStop(0.25, 'rgba(0,0,0,0)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  gradCtx.fillStyle = grad;
-  gradCtx.fillRect(0, 0, 1, 64);
-  const alphaTex = new THREE.CanvasTexture(gradCanvas);
-  alphaTex.needsUpdate = true;
+   if (!_cachedFovGradientTexture) {
+     const gradCanvas = document.createElement('canvas');
+     gradCanvas.width = 1;
+     gradCanvas.height = 64;
+     const gradCtx = gradCanvas.getContext('2d');
+     const grad = gradCtx.createLinearGradient(0, 0, 0, 64);
+     grad.addColorStop(0, 'rgba(255,255,255,1)');
+     grad.addColorStop(0.12, 'rgba(80,80,80,0.4)');
+     grad.addColorStop(0.25, 'rgba(0,0,0,0)');
+     grad.addColorStop(1, 'rgba(0,0,0,0)');
+     gradCtx.fillStyle = grad;
+     gradCtx.fillRect(0, 0, 1, 64);
+     _cachedFovGradientTexture = new THREE.CanvasTexture(gradCanvas);
+     _cachedFovGradientTexture.needsUpdate = true;
+   }
+   const alphaTex = _cachedFovGradientTexture;
 
   const coneMat = new THREE.MeshBasicMaterial({
     color: 0x22c55e,
