@@ -92,6 +92,8 @@ export const en = {
   'editor.tool.windowTip': 'Place Window (4)',
   'editor.tool.entity': 'Entity',
   'editor.tool.entityTip': 'Place Entity (5)',
+  'editor.tool.aesthetic': 'Furniture',
+  'editor.tool.aestheticTip': 'Place Furniture (6)',
 
   // ── Editor: Groups ───────────────────────────────────────────────────────
   'editor.group.cursor': 'Cursor',
@@ -165,8 +167,8 @@ export const en = {
   'editor.selection.openingsTip': 'Select doors and windows',
   'editor.selection.entities': 'Entities',
   'editor.selection.entitiesTip': 'Select entities',
-  'editor.selection.aesthetics': 'Aesthetics',
-  'editor.selection.aestheticsTip': 'Reserved for aesthetic elements (stub)',
+  'editor.selection.aesthetics': 'Furniture',
+  'editor.selection.aestheticsTip': 'Select furniture and decorative elements',
 
   // ── Editor: Layers panel ────────────────────────────────────────────────
   'editor.layers.title': 'Layers',
@@ -242,6 +244,30 @@ export const en = {
   'editor.props.verticesHint': 'Click a handle to select. Dbl-click vertex=delete, dbl-click wall=add.',
   'editor.props.walls': 'Walls ({count})',
   'editor.props.wallOpen': '(open)',
+
+  // ── Editor: Aesthetic properties ────────────────────────────────────────
+  'editor.props.aesthetic': 'Furniture',
+  'editor.props.aestheticType': 'Type',
+  'editor.props.aestheticWidth': 'Width (cm)',
+  'editor.props.aestheticDepth': 'Depth (cm)',
+  'editor.props.deleteAesthetic': 'Delete Furniture',
+  'editor.props.name': 'Name',
+  'editor.props.color': 'Color',
+
+  // ── Aesthetic types ──────────────────────────────────────────────────────
+  'aesthetic.type.sofa': 'Sofa',
+  'aesthetic.type.bed': 'Bed',
+  'aesthetic.type.table_round': 'Round Table',
+  'aesthetic.type.table_rect': 'Rect. Table',
+  'aesthetic.type.chair': 'Chair',
+  'aesthetic.type.bathtub': 'Bathtub',
+  'aesthetic.type.toilet': 'Toilet',
+  'aesthetic.type.sink': 'Sink',
+  'aesthetic.type.wardrobe': 'Wardrobe',
+  'aesthetic.type.stairs': 'Stairs',
+  'aesthetic.type.plant': 'Plant',
+  'aesthetic.type.rug': 'Rug',
+  'aesthetic.type.custom': 'Custom',
 
   // ── Editor: Door/Window/Entity properties ────────────────────────────────
   'editor.props.door': 'Door',

@@ -70,6 +70,8 @@ export class FloorplanView2D extends LitElement {
     this._lastPinchCenter = null;
     this._cachedBounds = null;
     this._lastConfigForBounds = null;
+    this._entityPosCache = new Map(); // entity_id → pos result
+    this._lastConfigForEntityPos = null;
   }
 
   connectedCallback() {
@@ -190,6 +192,12 @@ export class FloorplanView2D extends LitElement {
     this._vbHeight = vbHeight;
 
     const roomMap = new Map(this.config.rooms.map(r => [r.id, r]));
+
+    // Memoize entity positions — only recompute when config reference changes
+    if (this.config !== this._lastConfigForEntityPos) {
+      this._entityPosCache = new Map();
+      this._lastConfigForEntityPos = this.config;
+    }
 
     // Exterior sensor for heatmap edge color
     const isHeatmap = this.viewSubMode === 'heatmap';
@@ -409,10 +417,44 @@ export class FloorplanView2D extends LitElement {
     }) : ''}
         </g>
         
+        <!-- Aesthetics Overlay (furniture/decorative elements) -->
+        <g>
+          ${(this.config.aesthetics || []).map(aesthetic => {
+      const room = roomMap.get(aesthetic.room);
+      if (!room) return '';
+      const roomMinX = Math.min(...room.points.map(p => p[0]));
+      const roomMinZ = Math.min(...room.points.map(p => p[1]));
+      const absX = roomMinX + (aesthetic.x || 0);
+      const absZ = roomMinZ + (aesthetic.z || 0);
+      const w = aesthetic.w || 100;
+      const d = aesthetic.d || 100;
+      const rot = aesthetic.rot || 0;
+      const color = aesthetic.color || '#607d8b';
+      const cx = absX + w / 2;
+      const cz = absZ + d / 2;
+      const isRound = aesthetic.type === 'table_round' || aesthetic.type === 'plant';
+      const isSelected = this.editorSelection?.type === 'aesthetic' && this.editorSelection?.id === aesthetic.id;
+      return svg`
+        <g transform="translate(${cx},${cz}) rotate(${rot})" opacity="0.85">
+          ${isSelected ? svg`<rect x="${-w/2-4}" y="${-d/2-4}" width="${w+8}" height="${d+8}" fill="none" stroke="#03a9f4" stroke-width="2" stroke-dasharray="5,3" rx="2"/>` : ''}
+          ${isRound
+            ? svg`<circle r="${Math.min(w,d)/2}" fill="${color}55" stroke="${color}" stroke-width="1.5"/>`
+            : svg`<rect x="${-w/2}" y="${-d/2}" width="${w}" height="${d}" fill="${color}55" stroke="${color}" stroke-width="1.5" rx="3"/>`
+          }
+        </g>
+      `;
+    })}
+        </g>
+
         <!-- Entities Icons Overlay -->
         <g>
            ${this.config.entities.map(ent => {
-      const pos = resolveEntityWorldPosition(ent, roomMap);
+      const cacheId = ent.entity_id ?? JSON.stringify(ent);
+      let pos = this._entityPosCache.get(cacheId);
+      if (!pos) {
+        pos = resolveEntityWorldPosition(ent, roomMap);
+        this._entityPosCache.set(cacheId, pos);
+      }
       if (!pos.valid) return '';
       const { resolvedEnt, x: cx, z: cz } = pos;
 

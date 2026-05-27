@@ -116,6 +116,7 @@ interface FloorplanCardConfig {
     rooms?: RoomConfig[];
     doors?: DoorConfig[];
     windows?: WindowConfig[];
+    aesthetics?: AestheticConfig[];
     floors?: FloorConfig[];
   };
   entities?: EntityConfig[];
@@ -129,6 +130,7 @@ interface FloorConfig {
   rooms: RoomConfig[];
   windows?: WindowConfig[];
   doors?: DoorConfig[];
+  aesthetics?: AestheticConfig[];
 }
 
 interface RoomConfig {
@@ -199,6 +201,24 @@ interface EntityConfig {
   target_offset?: { x?: number; z?: number }; // Spot y Cámara: dirección de foco
   length?: number;
 }
+
+interface AestheticConfig {
+  id: string;
+  type: AestheticType;
+  room: string;        // ID de la habitación
+  x: number;          // offset desde room.minX (cm)
+  z: number;          // offset desde room.minZ (cm)
+  w: number;          // ancho en cm
+  d: number;          // profundidad en cm
+  rot?: number;       // rotación en grados (default: 0)
+  name?: string;      // etiqueta visible en 2D (default: label del tipo)
+  color?: string;     // color hex (default: color del tipo)
+}
+
+type AestheticType =
+  | 'sofa' | 'bed' | 'table_round' | 'table_rect' | 'chair'
+  | 'bathtub' | 'toilet' | 'sink' | 'wardrobe'
+  | 'stairs' | 'plant' | 'rug' | 'custom';
 ```
 
 ---
@@ -219,6 +239,7 @@ interface EntityConfig {
 | `windows` sin `window_type`       | Default `'standard'`                            |
 | `windows` con `window_type: french`| `y` default 0, `h` default 210 (DOOR_HEIGHT)   |
 | `entities` sin posición           | Se aplican defaults por tipo                    |
+| `aesthetics` sin `w`/`d`/`rot`    | Defaults: `w=100`, `d=100`, `rot=0`             |
 
 ---
 
@@ -342,7 +363,91 @@ floorplan:
 
 ---
 
-## 6. Importadores de planos externos
+## 6. Capa estética — muebles y elementos decorativos
+
+Los elementos estéticos son formas puramente decorativas (muebles, alfombras, plantas, escaleras) que se renderizan en 2D y 3D sin ninguna lógica de entidades HA. No tienen `entity_id` ni estado funcional.
+
+### Schema
+
+```yaml
+floorplan:
+  aesthetics:
+    - id: sofa_living
+      type: sofa
+      room: living         # ID de la habitación a la que pertenece
+      x: 50                # posición relativa al minX del bounding box de la habitación (cm)
+      z: 30                # posición relativa al minZ del bounding box de la habitación (cm)
+      w: 200               # ancho en cm (eje X)
+      d: 90                # profundidad en cm (eje Z)
+      rot: 0               # rotación en grados (sentido horario)
+      name: ''             # etiqueta opcional visible en 2D
+      color: '#8b7355'     # color hex (optional, usa el default del tipo si se omite)
+```
+
+### Tipos disponibles (`type`)
+
+| Tipo | Clave | Dimensiones default | Color default | h3D |
+|------|-------|-------------------|---------------|-----|
+| Sofá | `sofa` | 200×90 cm | `#8b7355` | 85 cm |
+| Cama | `bed` | 160×210 cm | `#9ea8c8` | 55 cm |
+| Mesa redonda | `table_round` | 90×90 cm | `#8b6914` | 75 cm |
+| Mesa rectangular | `table_rect` | 120×80 cm | `#8b6914` | 75 cm |
+| Silla | `chair` | 50×50 cm | `#8b7355` | 80 cm |
+| Bañera | `bathtub` | 75×175 cm | `#cce8f4` | 55 cm |
+| Inodoro | `toilet` | 40×65 cm | `#e8e8e8` | 40 cm |
+| Lavabo | `sink` | 55×45 cm | `#e8e8e8` | 85 cm |
+| Armario | `wardrobe` | 200×60 cm | `#8b7355` | 220 cm |
+| Escaleras | `stairs` | 100×200 cm | `#999999` | — (plano) |
+| Planta | `plant` | 40×40 cm | `#3a7d44` | 100 cm |
+| Alfombra | `rug` | 200×140 cm | `#9b59b6` | 2 cm |
+| Personalizado | `custom` | 100×100 cm | `#607d8b` | 80 cm |
+
+> **Nota**: `h3D` es la altura de extrusión usada en la vista 3D. Las escaleras tienen `h3D: 0` (se renderizan planas). Las alfombras tienen `h3D: 2` (2 cm).
+
+### Posicionamiento
+
+- `x` y `z` son relativos al **bounding box mínimo** de la habitación (`room.minX`, `room.minZ`).
+- El editor calcula estos offsets automáticamente al colocar un elemento; en YAML manual se puede usar `0,0` para la esquina superior-izquierda de la habitación.
+- El centro visual del elemento está en `(room.minX + x + w/2, room.minZ + z + d/2)`.
+
+### Ejemplo completo
+
+```yaml
+floorplan:
+  rooms:
+    - id: living
+      name: Salón
+      color: '#e2e8f0'
+      points: [[0,0],[400,0],[400,300],[0,300]]
+  aesthetics:
+    - id: sofa_1
+      type: sofa
+      room: living
+      x: 100
+      z: 180
+      w: 200
+      d: 90
+      rot: 0
+    - id: table_1
+      type: table_round
+      room: living
+      x: 155
+      z: 100
+      w: 90
+      d: 90
+    - id: rug_1
+      type: rug
+      room: living
+      x: 50
+      z: 60
+      w: 250
+      d: 160
+      color: '#7e57c2'
+```
+
+---
+
+## 7. Importadores de planos externos
 
 El editor soporta importación desde formatos externos vía `editor/importers/`.
 Todos producen **formato floorplan-only** (arquitectura sin entidades).
@@ -363,14 +468,14 @@ Todos producen **formato floorplan-only** (arquitectura sin entidades).
 
 ---
 
-## 7. Configuración de demo
+## 8. Configuración de demo
 
 - **`config.example.yaml`** — Config completa para copiar en Lovelace.
 - `src/mockData.js` exporta `MOCK_CONFIG` en JavaScript para desarrollo local.
 
 ---
 
-## 8. Sistema de filtros y heatmap
+## 9. Sistema de filtros y heatmap
 
 ### Modo Dispositivos
 En lugar de pestañas separadas (luces, clima, cámaras), la tarjeta ofrece:
@@ -398,7 +503,7 @@ En lugar de pestañas separadas (luces, clima, cámaras), la tarjeta ofrece:
 
 ---
 
-## 9. Uso en Lovelace
+## 10. Uso en Lovelace
 
 En el dashboard de Lovelace se incluye la tarjeta así:
 

@@ -1,7 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
 import { t } from '../../src/i18n/index.js';
-import { DOOR_TYPES, WINDOW_TYPES } from '../../src/constants.js';
+import { DOOR_TYPES, WINDOW_TYPES, AESTHETIC_TYPES } from '../../src/constants.js';
 
 export class PropertiesPanel extends LitElement {
   static styles = css`
@@ -85,6 +85,7 @@ export class PropertiesPanel extends LitElement {
       case 'door': return html`${this.renderDoorProperties()}`;
       case 'window': return html`${this.renderWindowProperties()}`;
       case 'entity': return html`${this.renderEntityProperties()}`;
+      case 'aesthetic': return html`${this.renderAestheticProperties()}`;
       default: return html`${this.renderGlobalConfig()}`;
     }
   }
@@ -540,6 +541,46 @@ export class PropertiesPanel extends LitElement {
     store.setUI({ selection: null });
   }
 
+  renderAestheticProperties() {
+    const aesthetics = this.config.aesthetics || [];
+    const aesthetic = aesthetics.find(a => a.id === this.selection.id);
+    if (!aesthetic) return this.renderGlobalConfig();
+    return html`
+      <div class="section">
+        <div class="section-title">${t('editor.props.aesthetic')}</div>
+        <div class="field">
+          <label>${t('editor.props.aestheticType')}</label>
+          <select .value="${aesthetic.type}" @change="${e => this.updateAesthetic(aesthetic.id, { type: e.target.value })}">
+            ${AESTHETIC_TYPES.map(typ => html`<option value="${typ.id}" ?selected="${typ.id === aesthetic.type}">${t(`aesthetic.type.${typ.id}`)}</option>`)}
+          </select>
+        </div>
+        <div class="field">
+          <label>${t('editor.props.name')}</label>
+          <input .value="${aesthetic.name || ''}" @change="${e => this.updateAesthetic(aesthetic.id, { name: e.target.value })}" />
+        </div>
+        <div class="row-2col">
+          <div class="field"><label>${t('editor.props.aestheticWidth')}</label><input type="number" min="10" .value="${aesthetic.w || 100}" @change="${e => this.updateAesthetic(aesthetic.id, { w: parseInt(e.target.value) || 100 })}" /></div>
+          <div class="field"><label>${t('editor.props.aestheticDepth')}</label><input type="number" min="10" .value="${aesthetic.d || 100}" @change="${e => this.updateAesthetic(aesthetic.id, { d: parseInt(e.target.value) || 100 })}" /></div>
+        </div>
+        <div class="row-2col">
+          <div class="field"><label>${t('editor.props.xRel')}</label><input type="number" .value="${aesthetic.x || 0}" @change="${e => this.updateAesthetic(aesthetic.id, { x: parseInt(e.target.value) || 0 })}" /></div>
+          <div class="field"><label>${t('editor.props.zRel')}</label><input type="number" .value="${aesthetic.z || 0}" @change="${e => this.updateAesthetic(aesthetic.id, { z: parseInt(e.target.value) || 0 })}" /></div>
+        </div>
+        <div class="row-2col">
+          <div class="field">
+            <label>${t('common.rotation')}</label>
+            <input type="number" min="0" max="359" step="15" .value="${aesthetic.rot || 0}" @change="${e => this.updateAesthetic(aesthetic.id, { rot: parseInt(e.target.value) || 0 })}" />
+          </div>
+          <div class="field">
+            <label>${t('editor.props.color')}</label>
+            <input type="color" class="color-input" .value="${aesthetic.color || '#607d8b'}" @input="${e => this.updateAesthetic(aesthetic.id, { color: e.target.value })}" />
+          </div>
+        </div>
+      </div>
+      <button class="delete-btn" @click="${() => store.deleteSelection()}">${t('editor.props.deleteAesthetic')}</button>
+    `;
+  }
+
   updateConfig(u) { store.setConfig({ ...this.config, ...u }); }
   updateRoom(id, u) { store.setConfig({ rooms: this.config.rooms.map(r => r.id === id ? { ...r, ...u } : r) }); }
   updateRoomPoint(roomId, pi, ci, v) {
@@ -552,5 +593,6 @@ export class PropertiesPanel extends LitElement {
   updateDoor(i, u) { const d = [...this.config.doors]; d[i] = { ...d[i], ...u }; store.setConfig({ doors: d }); }
   updateWindow(i, u) { const w = [...this.config.windows]; w[i] = { ...w[i], ...u }; store.setConfig({ windows: w }); }
   updateEntity(i, u) { const e = [...this.config.entities]; e[i] = { ...e[i], ...u }; store.setConfig({ entities: e }); }
+  updateAesthetic(id, u) { store.setConfig({ aesthetics: (this.config.aesthetics || []).map(a => a.id === id ? { ...a, ...u } : a) }); }
 }
 customElements.define('properties-panel', PropertiesPanel);

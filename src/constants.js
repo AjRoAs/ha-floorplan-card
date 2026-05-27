@@ -9,6 +9,24 @@ export const FLOOR_DEFAULTS = {
 export const DOOR_TYPES = ['single', 'double', 'swing-both', 'folding', 'sliding', 'custom'];
 export const WINDOW_TYPES = ['standard', 'sliding', 'picture', 'picture-double', 'picture-triple', 'french', 'full-wall', 'casement', 'custom'];
 
+// Aesthetic (furniture/decoration) types — no HA entity logic, purely visual
+// w/d = default footprint in cm; h3d = 3D height in cm; color = default fill color
+export const AESTHETIC_TYPES = [
+  { id: 'sofa',        label: 'Sofa',           w: 200, d: 90,  h3d: 85,  color: '#8b7355' },
+  { id: 'bed',         label: 'Bed',             w: 160, d: 210, h3d: 55,  color: '#9ea8c8' },
+  { id: 'table_round', label: 'Round Table',     w: 90,  d: 90,  h3d: 75,  color: '#8b6914' },
+  { id: 'table_rect',  label: 'Rect. Table',     w: 120, d: 80,  h3d: 75,  color: '#8b6914' },
+  { id: 'chair',       label: 'Chair',           w: 50,  d: 50,  h3d: 80,  color: '#8b7355' },
+  { id: 'bathtub',     label: 'Bathtub',         w: 75,  d: 175, h3d: 55,  color: '#cce8f4' },
+  { id: 'toilet',      label: 'Toilet',          w: 40,  d: 65,  h3d: 40,  color: '#e8e8e8' },
+  { id: 'sink',        label: 'Sink',            w: 55,  d: 45,  h3d: 85,  color: '#e8e8e8' },
+  { id: 'wardrobe',    label: 'Wardrobe',        w: 200, d: 60,  h3d: 220, color: '#8b7355' },
+  { id: 'stairs',      label: 'Stairs',          w: 100, d: 200, h3d: 0,   color: '#999999' },
+  { id: 'plant',       label: 'Plant',           w: 40,  d: 40,  h3d: 100, color: '#3a7d44' },
+  { id: 'rug',         label: 'Rug',             w: 200, d: 140, h3d: 2,   color: '#9b59b6' },
+  { id: 'custom',      label: 'Custom',          w: 100, d: 100, h3d: 80,  color: '#607d8b' },
+];
+
 // Physical Dimensions (in centimeters)
 export const DIMENSIONS = {
   WALL_HEIGHT: 260,

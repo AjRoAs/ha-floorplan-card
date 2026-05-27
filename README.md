@@ -113,9 +113,13 @@ north_offset: 90
 
 ## ⚙️ Configuración
 
-**Formato y flujo:** Ver [docs/CONFIG_FORMAT.md](docs/CONFIG_FORMAT.md) para el flujo entre Home Assistant y la tarjeta, y el esquema de datos.
-
-**Config demo:** `config.example.yaml` — configuración completa para copiar en Lovelace.
+| Documento | Descripción |
+|-----------|-------------|
+| [docs/CONFIG_FORMAT.md](docs/CONFIG_FORMAT.md) | Schema completo de configuración (flujo HA, tipos de puertas/ventanas, multi-piso) |
+| [docs/EDITOR_GUIDE.md](docs/EDITOR_GUIDE.md) | Guía de uso del editor visual |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Arquitectura interna para contribuidores |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Cómo contribuir al proyecto |
+| `config.example.yaml` | Configuración completa de ejemplo para copiar en Lovelace |
 
 ### Estructura Básica
 
@@ -124,29 +128,30 @@ type: custom:floorplan-card
 title: "Plano Casa"
 north_offset: 90  # 0=Norte arriba, 90=Norte a la derecha
 
-rooms:
-  - id: living
-    name: Living
-    color: "#e2e8f0"
-    points: [[0,0], [400,0], [400,300], [0,300]]
-    open_walls: []  # Opcional: índices de segmentos a dejar abiertos (terrazas)
+floorplan:
+  rooms:
+    - id: living
+      name: Living
+      color: "#e2e8f0"
+      points: [[0,0], [400,0], [400,300], [0,300]]
+      open_walls: []  # Opcional: índices de segmentos a dejar abiertos (terrazas)
 
-windows:
-  - x: 200
-    z: 0
-    w: 150
-    h: 120
-    y: 90
-    rot: 0
+  windows:
+    - x: 200
+      z: 0
+      w: 150
+      h: 120
+      y: 90
+      rot: 0
 
-doors:
-  - x: 400
-    z: 150
-    w: 90
-    h: 210
-    rot: 90
-    swing: 'in'  # 'in' o 'out'
-    entities: ['binary_sensor.living_door']
+  doors:
+    - x: 400
+      z: 150
+      w: 90
+      h: 210
+      rot: 90
+      swing: 'in'  # 'in' o 'out'
+      entities: ['binary_sensor.living_door']
 
 entities:
   - entity_id: 'light.living_main'
@@ -158,28 +163,41 @@ entities:
     height_offset: 0.8
 ```
 
+> Las habitaciones, puertas y ventanas van siempre bajo `floorplan:`.
+> Las entidades HA van al nivel raíz (bajo `entities:`), no dentro de `floorplan:`.
+> Ver [docs/CONFIG_FORMAT.md](docs/CONFIG_FORMAT.md) para el schema completo.
+
 ### Multi-piso (varios niveles)
 
-Cuando `levels > 1` se usa el array `floors`. Aparece un selector de piso en el header.
+Cuando hay varios pisos se usa `floorplan.floors[]`. Aparece un selector de piso en el header.
 
 ```yaml
-levels: 2
-floors:
-  - id: 0
-    name: "Planta Baja"
-    rooms: [...]
-    windows: [...]
-    doors: [...]
-    entities: [...]
-  - id: 1
-    name: "Piso 1"
-    rooms: [...]
-    windows: [...]
-    doors: [...]
-    entities: [...]
-```
+type: custom:floorplan-card
+title: "Mi Casa"
 
-Con `levels: 1` (por defecto) se usa la estructura plana (`rooms`, `windows`, etc. en la raíz).
+floorplan:
+  floors:
+    - id: 0
+      name: "Planta Baja"
+      elevation: 0
+      height: 300
+      rooms: [...]
+      windows: [...]
+      doors: [...]
+    - id: 1
+      name: "Piso 1"
+      elevation: 300
+      rooms: [...]
+      windows: [...]
+      doors: [...]
+
+entities:
+  # Las entidades van siempre al nivel raíz; se distribuyen
+  # automáticamente al piso que contiene su habitación.
+  - entity_id: light.living
+    room: living
+    type: light
+```
 
 ### Habitaciones
 

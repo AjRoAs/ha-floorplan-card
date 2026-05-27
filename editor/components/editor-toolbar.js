@@ -372,7 +372,7 @@ export class EditorToolbar extends LitElement {
     if (sel) {
       if (sel.type === 'room' || sel.type === 'door' || sel.type === 'window') {
         this.activeTab = 'habitacion';
-      } else if (sel.type === 'entity') {
+      } else if (sel.type === 'entity' || sel.type === 'aesthetic') {
         this.activeTab = 'entidades';
       }
     }
@@ -750,6 +750,12 @@ export class EditorToolbar extends LitElement {
             <span class="tool-icon">◉</span>
             <span class="tool-label">${t('editor.tool.entity')}</span>
             <span class="tool-shortcut">5</span>
+          </button>
+          <button class="tool-btn ${this.activeTool === 'aesthetic' ? 'active' : ''}"
+                  @click="${() => store.setActiveTool('aesthetic')}" title="${t('editor.tool.aestheticTip')}">
+            <span class="tool-icon">🛋</span>
+            <span class="tool-label">${t('editor.tool.aesthetic')}</span>
+            <span class="tool-shortcut">6</span>
           </button>
         </div>
         <div class="group-label">${t('editor.group.place')}</div>

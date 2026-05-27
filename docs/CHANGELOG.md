@@ -4,6 +4,41 @@ All notable changes to the project are documented here.
 
 ---
 
+## [Unreleased] — 2026-05-27
+
+### Feature — Capa estética (muebles y elementos decorativos)
+
+- **`src/constants.js` — `AESTHETIC_TYPES`**: 13 tipos predefinidos (sofá, cama, mesa redonda/rect, silla, bañera, inodoro, lavabo, armario, escaleras, planta, alfombra, personalizado) con dimensiones default, color y altura 3D.
+- **`editor/tools/aesthetic-tool.js`**: Nueva herramienta (tecla `6`). Muestra un picker de tipos al hacer clic dentro de una habitación. Snap a grid, centrado automático sobre el punto de clic. Auto-selecciona el elemento al colocarlo.
+- **`editor/canvas/layers/aesthetic-layer.js`**: Layer Konva que renderiza cada elemento estético como `Konva.Group` con forma base (rectángulo o círculo según tipo) y detalle visual específico por tipo (respaldo del sofá, almohadas de cama, paneles del armario, escalones, etc.). Dirty flag por `configRevision + selectionId`.
+- **`editor/components/editor-toolbar.js`**: Botón `🛋 Furniture` en la tab Entidades (tecla `6`). Auto-switch de tab al seleccionar un aesthetic.
+- **`editor/components/properties-panel.js`**: Panel de propiedades con selector de tipo, nombre, ancho/profundidad, posición X/Z relativa, rotación y color picker.
+- **`editor/utils/shortcuts.js`**: Tecla `6` → herramienta aesthetic.
+- **`editor/utils/yaml-parser.js`**: Parsea `aesthetics:` en YAML card y floorplan-only (single y multi-floor).
+- **`editor/utils/yaml-serializer.js`**: Serializa `aesthetics:` en ambos formatos de salida.
+- **`editor/state/editor-store.js`**: `aesthetics` añadido a working-set pattern (FLOOR_DATA_KEYS), `deleteSelection`, `duplicateSelection`, `duplicateFloor`, `mergeConfig`, `deleteMultiSelection`.
+- **`src/utils/configResolver.js`**: `resolveAesthetics()` aplica defaults de `w`/`d`/`rot`. Integrado en `resolveConfig()` (single y multi-floor) y `getFloorConfig()`.
+- **`src/components/floorplan-view-2d.js`**: Renderiza aesthetics como SVG semitransparentes entre la capa de puertas/ventanas y la de entidades. Los elementos redondos (`table_round`, `plant`) usan `<circle>`.
+- **`src/scene/SceneBuilder.js`**: `_buildAesthetics()` crea geometría 3D: `BoxGeometry` para la mayoría, `CylinderGeometry` para tipos redondos, slab de 2 cm para alfombras. Usa `h3d` del tipo para la altura. Llamado desde `_buildSingleFloor()`.
+- **`src/i18n/en.js` + `es.js`**: Strings para la herramienta, propiedades y los 13 tipos estéticos.
+- **`docs/CONFIG_FORMAT.md`**: Nueva sección 6 documenta el schema de aesthetics, posicionamiento, tabla de tipos y ejemplo completo.
+- **`docs/EDITOR_GUIDE.md`**: Herramienta Muebles añadida a la tabla de herramientas y atajos.
+- **723 tests** pasando (sin cambios en tests existentes; la nueva funcionalidad es 100% visual).
+
+---
+
+## [Unreleased] — 2026-03-04
+
+### Performance — Card (3D & 2D views)
+
+- **`src/components/floorplan-view-3d.js` — Heatmap canvas texture caching**: Las texturas de gradiente radial de heatmap ahora se cachean por `(roomId, roomVal, extVal, sensorType)` usando `floorMesh.userData._heatmapKey`. El canvas solo se recrea cuando alguno de esos valores cambia con una resolución de 0.1°, evitando la creación de CanvasTexture (+ upload GPU) en cada actualización de estado HA. Al salir del modo heatmap, las texturas se disposen y la key se resetea para garantizar recreación correcta al volver.
+
+- **`src/components/floorplan-view-3d.js` — Light visibility guard**: La iteración sobre `lightsMap` para actualizar `visible` en luces y bulbMeshes ahora está guardada por `this._lastShowLights`. El bucle solo corre cuando `showLights` cambia de valor, eliminando trabajo redundante en cada llamada a `updateLayerVisuals()`.
+
+- **`src/components/floorplan-view-2d.js` — Entity position memoization**: `resolveEntityWorldPosition()` se cacheaba en cada re-render de Lit (pan, zoom, cambio de estado HA). Añadido `_entityPosCache: Map<entity_id, pos>` en el constructor, que se invalida automáticamente por referencia cuando `config` cambia. Las posiciones solo dependen del config arquitectónico, por lo que el cache es exacto y sin stale data.
+
+---
+
 ## [Unreleased] — 2026-02-18
 
 ### Config schema — Separación plano / entidades (v1.4)

@@ -82,4 +82,4 @@ Archivo centralizado de tareas pendientes del proyecto.
 
 ## Backlog
 
-- [ ] **Capa esteticos**: muebles/overlays/3D models sin logica funcional (schema stub + seleccion por capa)
+- [x] **Capa estética**: muebles/overlays/3D models sin lógica funcional (schema + editor tool + 2D/3D rendering) ✅

@@ -7,11 +7,13 @@ import { RoomLayer } from '../canvas/layers/room-layer.js';
 import { DoorLayer } from '../canvas/layers/door-layer.js';
 import { WindowLayer } from '../canvas/layers/window-layer.js';
 import { EntityLayer } from '../canvas/layers/entity-layer.js';
+import { AestheticLayer } from '../canvas/layers/aesthetic-layer.js';
 import { RoomTool } from '../tools/room-tool.js';
 import { SelectTool } from '../tools/select-tool.js';
 import { DoorTool } from '../tools/door-tool.js';
 import { WindowTool } from '../tools/window-tool.js';
 import { EntityTool } from '../tools/entity-tool.js';
+import { AestheticTool } from '../tools/aesthetic-tool.js';
 import { history } from '../state/history.js';
 
 export class EditorCanvas extends LitElement {
@@ -48,6 +50,7 @@ export class EditorCanvas extends LitElement {
     this.roomLayer = new RoomLayer(this.contentLayer);
     this.doorLayer = new DoorLayer(this.contentLayer);
     this.windowLayer = new WindowLayer(this.contentLayer);
+    this.aestheticLayer = new AestheticLayer(this.contentLayer);
     this.entityLayer = new EntityLayer(this.contentLayer);
 
     // Layer 3: Handles (draggable vertex/wall handles on top)
@@ -71,6 +74,7 @@ export class EditorCanvas extends LitElement {
     this.doorTool = new DoorTool(this.stage, this.contentLayer);
     this.windowTool = new WindowTool(this.stage, this.contentLayer);
     this.entityTool = new EntityTool(this.stage, this.contentLayer);
+    this.aestheticTool = new AestheticTool(this.stage);
 
     // Activate default tool (select is functional but not visually active)
     this.switchTool(null);
@@ -345,6 +349,7 @@ export class EditorCanvas extends LitElement {
     this.doorTool.deactivate();
     this.windowTool.deactivate();
     this.entityTool.deactivate();
+    this.aestheticTool.deactivate();
 
     // Activate selected tool
     switch (toolName) {
@@ -359,6 +364,9 @@ export class EditorCanvas extends LitElement {
         break;
       case 'entity':
         this.entityTool.activate();
+        break;
+      case 'aesthetic':
+        this.aestheticTool.activate();
         break;
       case 'select':
       default:

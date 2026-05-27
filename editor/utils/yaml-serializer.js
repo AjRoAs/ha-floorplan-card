@@ -47,6 +47,25 @@ function serializeWindows(windows, sf = 1) {
   }));
 }
 
+function serializeAesthetics(aesthetics, sf = 1) {
+  if (!aesthetics?.length) return undefined;
+  return aesthetics.map(a => {
+    const out = {
+      id: a.id,
+      type: a.type,
+      room: a.room,
+      x: scale(a.x, sf),
+      z: scale(a.z, sf),
+      w: scale(a.w, sf),
+      d: scale(a.d, sf),
+    };
+    if (a.name) out.name = a.name;
+    if (a.rot) out.rot = a.rot;
+    if (a.color) out.color = a.color;
+    return out;
+  });
+}
+
 function serializeEntities(entities, sf = 1) {
   if (!entities?.length) return undefined;
   return entities.map(entity => {
@@ -86,9 +105,11 @@ function buildFloorplanSection(config, sf) {
         const rooms = serializeRooms(floor.rooms, sf);
         const doors = serializeDoors(floor.doors, sf);
         const windows = serializeWindows(floor.windows, sf);
+        const aesthetics = serializeAesthetics(floor.aesthetics, sf);
         if (rooms) f.rooms = rooms;
         if (doors) f.doors = doors;
         if (windows) f.windows = windows;
+        if (aesthetics) f.aesthetics = aesthetics;
         return f;
       })
     };
@@ -98,9 +119,11 @@ function buildFloorplanSection(config, sf) {
   const rooms = serializeRooms(config.rooms, sf);
   const doors = serializeDoors(config.doors, sf);
   const windows = serializeWindows(config.windows, sf);
+  const aesthetics = serializeAesthetics(config.aesthetics, sf);
   if (rooms) out.rooms = rooms;
   if (doors) out.doors = doors;
   if (windows) out.windows = windows;
+  if (aesthetics) out.aesthetics = aesthetics;
   return out;
 }
 

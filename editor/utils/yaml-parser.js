@@ -75,6 +75,22 @@ function parseWindows(rawWindows) {
   });
 }
 
+function parseAesthetics(rawAesthetics) {
+  if (!rawAesthetics || !Array.isArray(rawAesthetics)) return [];
+  return rawAesthetics.map((a, i) => ({
+    id: a.id || `aesthetic_${i}`,
+    type: a.type || 'custom',
+    name: a.name || '',
+    room: a.room || null,
+    x: a.x || 0,
+    z: a.z || 0,
+    w: a.w || 100,
+    d: a.d || 100,
+    rot: a.rot || 0,
+    ...(a.color ? { color: a.color } : {})
+  }));
+}
+
 function parseEntities(rawEntities, roomIds) {
   if (!rawEntities || !Array.isArray(rawEntities)) return [];
   return rawEntities.map(entity => ({
@@ -157,7 +173,8 @@ export function yamlToConfig(yamlString) {
       rooms: [],
       doors: [],
       windows: [],
-      entities: []
+      entities: [],
+      aesthetics: []
     };
 
     // ── Determine source of architectural data ──
@@ -182,13 +199,14 @@ export function yamlToConfig(yamlString) {
         const rooms = parseRooms(f.rooms, errors, prefix);
         const doors = parseDoors(f.doors);
         const windows = parseWindows(f.windows);
+        const aesthetics = parseAesthetics(f.aesthetics);
         validateFloorData(rooms, doors, windows, [], errors, prefix);
         return {
           id: f.id ?? i,
           name: f.name ?? (i === 0 ? t('common.floor.ground') : t('common.floor.name', { index: i })),
           elevation: f.elevation ?? i * FLOOR_DEFAULTS.FLOOR_HEIGHT,
           height: f.height ?? FLOOR_DEFAULTS.FLOOR_HEIGHT,
-          rooms, doors, windows,
+          rooms, doors, windows, aesthetics,
           entities: [] // filled below after card-level entity distribution
         };
       });
@@ -211,10 +229,11 @@ export function yamlToConfig(yamlString) {
 
       // Working set = first floor
       const f0 = config.floors[0];
-      config.rooms    = f0.rooms;
-      config.doors    = f0.doors;
-      config.windows  = f0.windows;
-      config.entities = f0.entities;
+      config.rooms      = f0.rooms;
+      config.doors      = f0.doors;
+      config.windows    = f0.windows;
+      config.entities   = f0.entities;
+      config.aesthetics = f0.aesthetics;
 
       return { config, errors };
     }
@@ -223,6 +242,7 @@ export function yamlToConfig(yamlString) {
     config.rooms = parseRooms(fp.rooms, errors);
     config.doors = parseDoors(fp.doors);
     config.windows = parseWindows(fp.windows);
+    config.aesthetics = parseAesthetics(fp.aesthetics);
     const roomIds = new Set(config.rooms.map(r => r.id));
     config.entities = parseEntities(cardEntities, roomIds);
     validateFloorData(config.rooms, config.doors, config.windows, config.entities, errors);

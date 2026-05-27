@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { getProjectedDist } from '../utils/helpers.js';
-import { DIMENSIONS, COLORS, THEME } from '../constants.js';
+import { DIMENSIONS, COLORS, THEME, AESTHETIC_TYPES } from '../constants.js';
 import { resolveWindowConfig, getItemEntities } from '../utils/configResolver.js';
 import { getCameraDirection } from '../utils/cameraDirection.js';
 import { resolveEntityWorldPosition, isDoorOpen, resolveCameraFOV } from '../utils/floorplanLogic.js';
@@ -51,6 +51,7 @@ function _buildSingleFloor(view, floorConfig, yOffset, opacity) {
   _buildEntities(view, WALL_HEIGHT, floorConfig, yOffset);
   _buildWindows(view, WALL_THICKNESS, floorConfig, yOffset);
   _buildDoors(view, WALL_HEIGHT, WALL_THICKNESS, floorConfig, yOffset, opacity);
+  _buildAesthetics(view, floorConfig, yOffset);
 }
 
 function _buildMultiFloor(view) {
@@ -979,4 +980,57 @@ function _buildDoorCustom(grp, width, height, depth) {
   doorM.receiveShadow = true;
 
   grp.add(doorM);
+}
+
+// ─── Aesthetics ─────────────────────────────────────────────────────────────
+
+const AESTHETIC_TYPE_MAP = new Map(AESTHETIC_TYPES.map(t => [t.id, t]));
+
+function _buildAesthetics(view, floorConfig = null, yOffset = 0) {
+  const aesthetics = (floorConfig || view.config).aesthetics;
+  if (!aesthetics?.length) return;
+
+  const rooms = (floorConfig || view.config).rooms || [];
+  const roomMap = new Map(rooms.map(r => {
+    const xs = r.points.map(p => p[0]);
+    const zs = r.points.map(p => p[1]);
+    return [r.id, { minX: Math.min(...xs), minZ: Math.min(...zs) }];
+  }));
+
+  aesthetics.forEach(aesthetic => {
+    const room = roomMap.get(aesthetic.room);
+    if (!room) return;
+
+    const typeInfo = AESTHETIC_TYPE_MAP.get(aesthetic.type) || AESTHETIC_TYPE_MAP.get('custom');
+    const w = (aesthetic.w || 100) / 100;
+    const d = (aesthetic.d || 100) / 100;
+    const h3d = (typeInfo?.h3d ?? 80) / 100;
+    const rot = ((aesthetic.rot || 0) * Math.PI) / 180;
+
+    const absX = (room.minX + (aesthetic.x || 0) + (aesthetic.w || 100) / 2) / 100;
+    const absZ = (room.minZ + (aesthetic.z || 0) + (aesthetic.d || 100) / 2) / 100;
+
+    const colorHex = parseInt((aesthetic.color || typeInfo?.color || '#607d8b').replace('#', ''), 16);
+    const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7, metalness: 0.05 });
+
+    let mesh;
+    if (aesthetic.type === 'table_round' || aesthetic.type === 'plant') {
+      const radius = Math.min(w, d) / 2;
+      mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, h3d, 16), mat);
+    } else if (aesthetic.type === 'rug') {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), mat);
+    } else {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h3d, d), mat);
+    }
+
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    const grp = new THREE.Group();
+    grp.position.set(absX, yOffset + h3d / 2, absZ);
+    grp.rotation.y = -rot;
+    grp.userData = { type: 'aesthetic', id: aesthetic.id };
+    grp.add(mesh);
+    view.scene.add(grp);
+  });
 }

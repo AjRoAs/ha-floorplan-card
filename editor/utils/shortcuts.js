@@ -129,6 +129,10 @@ export class ShortcutManager {
         e.preventDefault();
         store.setActiveTool('entity');
         break;
+      case '6':
+        e.preventDefault();
+        store.setActiveTool('aesthetic');
+        break;
     }
   }
 

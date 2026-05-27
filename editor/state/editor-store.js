@@ -21,12 +21,12 @@ function _emptyFloor(id, name) {
     name: name || t('common.floor.name', { index: id }),
     elevation: id * FLOOR_DEFAULTS.FLOOR_HEIGHT,
     height: FLOOR_DEFAULTS.FLOOR_HEIGHT,
-    rooms: [], doors: [], windows: [], entities: [],
+    rooms: [], doors: [], windows: [], entities: [], aesthetics: [],
     backgroundImage: { ...DEFAULT_BACKGROUND_IMAGE }
   };
 }
 
-const FLOOR_DATA_KEYS = ['rooms', 'doors', 'windows', 'entities'];
+const FLOOR_DATA_KEYS = ['rooms', 'doors', 'windows', 'entities', 'aesthetics'];
 
 export class EditorStore extends EventTarget {
   constructor() {
@@ -42,6 +42,7 @@ export class EditorStore extends EventTarget {
         doors: [],
         windows: [],
         entities: [],
+        aesthetics: [],
         scale_factor: 1      // 1 editor unit = scale_factor cm (set via calibration)
       },
       ui: {
@@ -96,7 +97,7 @@ export class EditorStore extends EventTarget {
   get configRevision() { return this._configRevision; }
   
   setConfig(updates) {
-    const validKeys = ['title', 'north_offset', 'rooms', 'doors', 'windows', 'entities', 'levels', 'floors', 'scale_factor'];
+    const validKeys = ['title', 'north_offset', 'rooms', 'doors', 'windows', 'entities', 'aesthetics', 'levels', 'floors', 'scale_factor'];
     
     // Filter out invalid keys
     const filtered = {};
@@ -149,6 +150,7 @@ export class EditorStore extends EventTarget {
     const impDoors = imported.doors ?? imported.floors?.[0]?.doors ?? [];
     const impWindows = imported.windows ?? imported.floors?.[0]?.windows ?? [];
     const impEntities = imported.entities ?? imported.floors?.[0]?.entities ?? [];
+    const impAesthetics = imported.aesthetics ?? imported.floors?.[0]?.aesthetics ?? [];
 
     const existingRoomIds = new Set((cur.rooms || []).map(r => r.id));
     const newRooms = (cur.rooms || []).slice();
@@ -162,12 +164,14 @@ export class EditorStore extends EventTarget {
     const newDoors = [...(cur.doors || []), ...impDoors];
     const newWindows = [...(cur.windows || []), ...impWindows];
     const newEntities = [...(cur.entities || []), ...impEntities];
+    const newAesthetics = [...(cur.aesthetics || []), ...impAesthetics];
 
     this.setConfig({
       rooms: newRooms,
       doors: newDoors,
       windows: newWindows,
-      entities: newEntities
+      entities: newEntities,
+      aesthetics: newAesthetics
     });
   }
   
@@ -348,6 +352,7 @@ export class EditorStore extends EventTarget {
       doors: structuredClone(source.doors),
       windows: structuredClone(source.windows),
       entities: structuredClone(source.entities),
+      aesthetics: structuredClone(source.aesthetics || []),
       backgroundImage: { ...DEFAULT_BACKGROUND_IMAGE, ...source.backgroundImage }
     };
 
@@ -471,17 +476,20 @@ export class EditorStore extends EventTarget {
     const doorIdx = new Set(items.filter(i => i.type === 'door').map(i => i.index));
     const windowIdx = new Set(items.filter(i => i.type === 'window').map(i => i.index));
     const entityIdx = new Set(items.filter(i => i.type === 'entity').map(i => i.index));
+    const aestheticIds = new Set(items.filter(i => i.type === 'aesthetic').map(i => i.id));
 
     if (locked.structure) roomIds.clear();
     if (locked.openings) { doorIdx.clear(); windowIdx.clear(); }
     if (locked.entities) entityIdx.clear();
+    if (locked.aesthetics) aestheticIds.clear();
 
     const rooms = config.rooms.filter(r => !roomIds.has(r.id));
     const doors = config.doors.filter((_, i) => !doorIdx.has(i));
     const windows = config.windows.filter((_, i) => !windowIdx.has(i));
     const entities = config.entities.filter((_, i) => !entityIdx.has(i));
+    const aesthetics = (config.aesthetics || []).filter(a => !aestheticIds.has(a.id));
 
-    this.setConfig({ rooms, doors, windows, entities });
+    this.setConfig({ rooms, doors, windows, entities, aesthetics });
     this.setUI({ selection: null, subSelection: null, multiSelection: [] });
   }
 
@@ -547,6 +555,16 @@ export class EditorStore extends EventTarget {
         entityIds.add(newId);
         entities.push({ ...entity, entity_id: newId, x: entity.x + dx, z: entity.z + dy });
         newSelections.push({ type: 'entity', index: entities.length - 1, id: newId });
+      } else if (sel.type === 'aesthetic') {
+        if (locked.aesthetics) continue;
+        const aesthetics = config.aesthetics || [];
+        const item = aesthetics.find(a => a.id === sel.id);
+        if (!item) continue;
+        const baseId = `${item.id}_copy`;
+        const newId = this._uniqueId(baseId, new Set(aesthetics.map(a => a.id)));
+        const newItem = { ...item, id: newId, x: item.x + dx, z: item.z + dy };
+        this.setConfig({ aesthetics: [...aesthetics, newItem] });
+        newSelections.push({ type: 'aesthetic', id: newId });
       }
     }
 
@@ -653,8 +671,13 @@ export class EditorStore extends EventTarget {
         }
         break;
       }
+      case 'aesthetic': {
+        if (locked.aesthetics) return;
+        this.setConfig({ aesthetics: (config.aesthetics || []).filter(a => a.id !== selection.id) });
+        break;
+      }
     }
-    
+
     this.setUI({ selection: null, subSelection: null });
   }
   

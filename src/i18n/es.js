@@ -92,6 +92,8 @@ export const es = {
   'editor.tool.windowTip': 'Colocar Ventana (4)',
   'editor.tool.entity': 'Entidad',
   'editor.tool.entityTip': 'Colocar Entidad (5)',
+  'editor.tool.aesthetic': 'Muebles',
+  'editor.tool.aestheticTip': 'Colocar Mueble (6)',
 
   // ── Editor: Groups ───────────────────────────────────────────────────────
   'editor.group.cursor': 'Cursor',
@@ -165,8 +167,8 @@ export const es = {
   'editor.selection.openingsTip': 'Seleccionar puertas y ventanas',
   'editor.selection.entities': 'Entidades',
   'editor.selection.entitiesTip': 'Seleccionar entidades',
-  'editor.selection.aesthetics': 'Esteticos',
-  'editor.selection.aestheticsTip': 'Reservado para elementos esteticos (stub)',
+  'editor.selection.aesthetics': 'Muebles',
+  'editor.selection.aestheticsTip': 'Seleccionar muebles y elementos decorativos',
 
   // ── Editor: Layers panel ────────────────────────────────────────────────
   'editor.layers.title': 'Capas',
@@ -242,6 +244,30 @@ export const es = {
   'editor.props.verticesHint': 'Click en un handle para seleccionar. Dbl-click vértice=eliminar, dbl-click muro=agregar.',
   'editor.props.walls': 'Muros ({count})',
   'editor.props.wallOpen': '(abierto)',
+
+  // ── Editor: Aesthetic properties ────────────────────────────────────────
+  'editor.props.aesthetic': 'Mueble',
+  'editor.props.aestheticType': 'Tipo',
+  'editor.props.aestheticWidth': 'Ancho (cm)',
+  'editor.props.aestheticDepth': 'Profundidad (cm)',
+  'editor.props.deleteAesthetic': 'Eliminar Mueble',
+  'editor.props.name': 'Nombre',
+  'editor.props.color': 'Color',
+
+  // ── Aesthetic types ──────────────────────────────────────────────────────
+  'aesthetic.type.sofa': 'Sofá',
+  'aesthetic.type.bed': 'Cama',
+  'aesthetic.type.table_round': 'Mesa Redonda',
+  'aesthetic.type.table_rect': 'Mesa Rectangular',
+  'aesthetic.type.chair': 'Silla',
+  'aesthetic.type.bathtub': 'Bañera',
+  'aesthetic.type.toilet': 'Inodoro',
+  'aesthetic.type.sink': 'Lavabo',
+  'aesthetic.type.wardrobe': 'Armario',
+  'aesthetic.type.stairs': 'Escalera',
+  'aesthetic.type.plant': 'Planta',
+  'aesthetic.type.rug': 'Alfombra',
+  'aesthetic.type.custom': 'Personalizado',
 
   // ── Editor: Door/Window/Entity properties ────────────────────────────────
   'editor.props.door': 'Puerta',

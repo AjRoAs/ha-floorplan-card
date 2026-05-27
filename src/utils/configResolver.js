@@ -43,6 +43,7 @@ export function resolveConfig(config) {
       windows: resolveWindows(f.windows),
       doors: resolveDoors(f.doors),
       entities: resolveEntities(buckets[i]),
+      aesthetics: resolveAesthetics(f.aesthetics),
     }));
   } else {
     // ── Single-floor ──
@@ -56,6 +57,7 @@ export function resolveConfig(config) {
         windows: resolveWindows(fp.windows),
         doors: resolveDoors(fp.doors),
         entities: resolveEntities(cardEntities),
+        aesthetics: resolveAesthetics(fp.aesthetics),
       },
     ];
   }
@@ -79,6 +81,7 @@ export function getFloorConfig(resolvedConfig, floorIndex) {
     windows: floor.windows,
     doors: floor.doors,
     entities: floor.entities,
+    aesthetics: floor.aesthetics ?? [],
   };
 }
 
@@ -255,6 +258,21 @@ export function resolveWindows(windows, wallLengths = {}) {
       wallLengths[win.wall_id] || DIMENSIONS.DEFAULT_WALL_LENGTH
     )
   );
+}
+
+/**
+ * Resolve aesthetic items with defaults
+ * @param {Array} aesthetics - Array of aesthetic configs
+ * @returns {Array} Array of resolved aesthetics
+ */
+export function resolveAesthetics(aesthetics) {
+  if (!aesthetics) return [];
+  return aesthetics.map(a => ({
+    ...a,
+    w: a.w ?? 100,
+    d: a.d ?? 100,
+    rot: a.rot ?? 0,
+  }));
 }
 
 /**
