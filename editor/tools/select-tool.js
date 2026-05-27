@@ -1,6 +1,6 @@
 import Konva from 'konva';
 import { store } from '../state/editor-store.js';
-import { hitAny, hitEntitiesInRect, hitDoorsInRect, hitWindowsInRect, hitRoomsInRect, hitVerticesInRect, hitWallsInRect } from '../utils/hit-test.js';
+import { hitAny, hitEntitiesInRect, hitDoorsInRect, hitWindowsInRect, hitRoomsInRect, hitVerticesInRect, hitWallsInRect, hitAestheticsInRect } from '../utils/hit-test.js';
 import { snapToGridIfEnabled } from '../utils/snap.js';
 
 export class SelectTool {
@@ -213,6 +213,13 @@ export class SelectTool {
       entity.x = Math.round(entity.x + dx);
       entity.z = Math.round(entity.z + dy);
       store.setConfig({ entities });
+    } else if (this.draggedSelection.type === 'aesthetic') {
+      const aesthetics = config.aesthetics.map(a =>
+        a.id === this.draggedSelection.id
+          ? { ...a, x: Math.round((a.x || 0) + dx), z: Math.round((a.z || 0) + dy) }
+          : a
+      );
+      store.setConfig({ aesthetics });
     }
 
     this.dragStart = { x: pos.x, y: pos.y };
@@ -257,6 +264,9 @@ export class SelectTool {
           }
           if (this._isLayerVisible('entities', ui) && !this._isLayerLocked('entities', ui)) {
             items.push(...hitEntitiesInRect(config.entities, config.rooms, rect));
+          }
+          if (this._isLayerVisible('aesthetics', ui) && !this._isLayerLocked('aesthetics', ui)) {
+            items.push(...hitAestheticsInRect(config.aesthetics, config.rooms, rect));
           }
 
           const additive = e.evt.ctrlKey || e.evt.shiftKey || e.evt.metaKey;
@@ -370,7 +380,7 @@ export class SelectTool {
     if (layer === 'structure') return hit.type === 'room';
     if (layer === 'openings') return hit.type === 'door' || hit.type === 'window';
     if (layer === 'entities') return hit.type === 'entity';
-    if (layer === 'aesthetics') return false;
+    if (layer === 'aesthetics') return hit.type === 'aesthetic';
     return true;
   }
 
@@ -378,6 +388,7 @@ export class SelectTool {
     if (hit.type === 'room') return 'structure';
     if (hit.type === 'door' || hit.type === 'window') return 'openings';
     if (hit.type === 'entity') return 'entities';
+    if (hit.type === 'aesthetic') return 'aesthetics';
     return null;
   }
 
@@ -433,6 +444,24 @@ export class SelectTool {
         const entities = [...config.entities];
         entities[sel.index] = { ...entity, x: Math.round(s.x - roomMinX), z: Math.round(s.y - roomMinZ) };
         store.setConfig({ entities });
+      }
+    } else if (sel.type === 'aesthetic') {
+      const aesthetic = config.aesthetics.find(a => a.id === sel.id);
+      if (aesthetic) {
+        const room = config.rooms.find(r => r.id === aesthetic.room);
+        if (room) {
+          const roomMinX = Math.min(...room.points.map(p => p[0]));
+          const roomMinZ = Math.min(...room.points.map(p => p[1]));
+          const absPos = { x: roomMinX + (aesthetic.x || 0), y: roomMinZ + (aesthetic.z || 0) };
+          const s = snapToGridIfEnabled(absPos, store);
+          store.setConfig({
+            aesthetics: config.aesthetics.map(a =>
+              a.id === sel.id
+                ? { ...a, x: Math.round(s.x - roomMinX), z: Math.round(s.y - roomMinZ) }
+                : a
+            )
+          });
+        }
       }
     }
   }

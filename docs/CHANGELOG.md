@@ -6,6 +6,15 @@ All notable changes to the project are documented here.
 
 ## [Unreleased] — 2026-05-27
 
+### Fix — Bugs en capa estética (post-review)
+
+- **`editor/state/editor-store.js`**: `layerLocked.aesthetics` corregido a `false` — los muebles ya no están bloqueados por defecto al abrir el editor.
+- **`editor/utils/hit-test.js`**: Nueva función `hitAesthetic()` (hit-test por punto con `pointInRotatedRect`) y `hitAestheticsInRect()` (para marquee). `hitAny()` incluye ahora aesthetics antes de entidades.
+- **`editor/tools/select-tool.js`**: `_layerKeyForHit` y `_hitMatchesLayer` reconocen `aesthetic`. Drag-move y snap post-drag añadidos para aesthetics. Marquee multi-selección incluye la capa aesthetics.
+- **`src/scene/SceneBuilder.js`**: Eliminada la división `/100` errónea en `_buildAesthetics()`. Coordenadas y dimensiones ahora en cm raw (igual que el resto de SceneBuilder). Añadida guardia `Math.max(h3d, 1)` para tipos con altura cero. Rug cambia de `0.02` hardcoded a `2` cm de espesor (consistente con el sistema de unidades).
+- **`editor/components/properties-panel.js`**: Color picker usa `typeInfo.color` del tipo seleccionado como fallback antes de `#607d8b`.
+- **`editor/canvas/layers/aesthetic-layer.js`**: Labels en canvas usan `t('aesthetic.type.*')` en lugar del string en inglés del objeto `AESTHETIC_TYPES`.
+
 ### Feature — Capa estética (muebles y elementos decorativos)
 
 - **`src/constants.js` — `AESTHETIC_TYPES`**: 13 tipos predefinidos (sofá, cama, mesa redonda/rect, silla, bañera, inodoro, lavabo, armario, escaleras, planta, alfombra, personalizado) con dimensiones default, color y altura 3D.

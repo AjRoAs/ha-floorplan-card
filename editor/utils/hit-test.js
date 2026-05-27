@@ -73,9 +73,32 @@ export function hitRoom(rooms, point) {
   return null;
 }
 
-/** Find any element at point (order: entity, door, window, room) */
+/** Find aesthetic element at point */
+export function hitAesthetic(aesthetics, rooms, point) {
+  const roomMap = new Map(rooms.map(r => {
+    const xs = r.points.map(p => p[0]);
+    const zs = r.points.map(p => p[1]);
+    return [r.id, { minX: Math.min(...xs), minZ: Math.min(...zs) }];
+  }));
+  for (let i = (aesthetics || []).length - 1; i >= 0; i--) {
+    const a = aesthetics[i];
+    const room = roomMap.get(a.room);
+    if (!room) continue;
+    const w = a.w || 100;
+    const d = a.d || 100;
+    const cx = room.minX + (a.x || 0) + w / 2;
+    const cz = room.minZ + (a.z || 0) + d / 2;
+    if (pointInRotatedRect(point.x, point.y, cx, cz, w, d, a.rot || 0)) {
+      return { type: 'aesthetic', id: a.id };
+    }
+  }
+  return null;
+}
+
+/** Find any element at point (order: aesthetic, entity, door, window, room) */
 export function hitAny(config, point) {
-  const hit = hitEntity(config.entities, config.rooms, point)
+  const hit = hitAesthetic(config.aesthetics, config.rooms, point)
+    || hitEntity(config.entities, config.rooms, point)
     || hitDoor(config.doors, point)
     || hitWindow(config.windows, point)
     || hitRoom(config.rooms, point);
@@ -233,6 +256,29 @@ export function hitRoomsInRect(rooms, rect) {
     const anyEdgeCrosses = !anyVertexInside && !anyCornerInside && polygonEdgesIntersectRect(room.points, rect);
     if (anyVertexInside || anyCornerInside || anyEdgeCrosses) {
       results.push({ type: 'room', id: room.id });
+    }
+  }
+  return results;
+}
+
+export function hitAestheticsInRect(aesthetics, rooms, rect) {
+  const results = [];
+  const roomMap = new Map(rooms.map(r => {
+    const xs = r.points.map(p => p[0]);
+    const zs = r.points.map(p => p[1]);
+    return [r.id, { minX: Math.min(...xs), minZ: Math.min(...zs) }];
+  }));
+  for (let i = (aesthetics || []).length - 1; i >= 0; i--) {
+    const a = aesthetics[i];
+    const room = roomMap.get(a.room);
+    if (!room) continue;
+    const w = a.w || 100;
+    const d = a.d || 100;
+    const cx = room.minX + (a.x || 0) + w / 2;
+    const cz = room.minZ + (a.z || 0) + d / 2;
+    const aabb = rotatedRectAabb(cx, cz, w, d, a.rot || 0);
+    if (rectIntersectsRect(aabb, rect)) {
+      results.push({ type: 'aesthetic', id: a.id });
     }
   }
   return results;

@@ -573,7 +573,7 @@ export class PropertiesPanel extends LitElement {
           </div>
           <div class="field">
             <label>${t('editor.props.color')}</label>
-            <input type="color" class="color-input" .value="${aesthetic.color || '#607d8b'}" @input="${e => this.updateAesthetic(aesthetic.id, { color: e.target.value })}" />
+            <input type="color" class="color-input" .value="${aesthetic.color || AESTHETIC_TYPES.find(typ => typ.id === aesthetic.type)?.color || '#607d8b'}" @input="${e => this.updateAesthetic(aesthetic.id, { color: e.target.value })}" />
           </div>
         </div>
       </div>

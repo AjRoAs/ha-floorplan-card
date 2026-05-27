@@ -1002,13 +1002,13 @@ function _buildAesthetics(view, floorConfig = null, yOffset = 0) {
     if (!room) return;
 
     const typeInfo = AESTHETIC_TYPE_MAP.get(aesthetic.type) || AESTHETIC_TYPE_MAP.get('custom');
-    const w = (aesthetic.w || 100) / 100;
-    const d = (aesthetic.d || 100) / 100;
-    const h3d = (typeInfo?.h3d ?? 80) / 100;
+    const w = aesthetic.w || 100;
+    const d = aesthetic.d || 100;
+    const h3d = typeInfo?.h3d ?? 80;
     const rot = ((aesthetic.rot || 0) * Math.PI) / 180;
 
-    const absX = (room.minX + (aesthetic.x || 0) + (aesthetic.w || 100) / 2) / 100;
-    const absZ = (room.minZ + (aesthetic.z || 0) + (aesthetic.d || 100) / 2) / 100;
+    const absX = room.minX + (aesthetic.x || 0) + w / 2;
+    const absZ = room.minZ + (aesthetic.z || 0) + d / 2;
 
     const colorHex = parseInt((aesthetic.color || typeInfo?.color || '#607d8b').replace('#', ''), 16);
     const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7, metalness: 0.05 });
@@ -1016,11 +1016,11 @@ function _buildAesthetics(view, floorConfig = null, yOffset = 0) {
     let mesh;
     if (aesthetic.type === 'table_round' || aesthetic.type === 'plant') {
       const radius = Math.min(w, d) / 2;
-      mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, h3d, 16), mat);
+      mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, Math.max(h3d, 1), 16), mat);
     } else if (aesthetic.type === 'rug') {
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), mat);
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 2, d), mat);
     } else {
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h3d, d), mat);
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(w, Math.max(h3d, 1), d), mat);
     }
 
     mesh.castShadow = true;

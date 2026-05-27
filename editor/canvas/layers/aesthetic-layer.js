@@ -1,6 +1,7 @@
 import Konva from 'konva';
 import { store } from '../../state/editor-store.js';
 import { AESTHETIC_TYPES } from '../../../src/constants.js';
+import { t } from '../../../src/i18n/index.js';
 
 const TYPE_MAP = new Map(AESTHETIC_TYPES.map(t => [t.id, t]));
 
@@ -86,7 +87,7 @@ export class AestheticLayer {
 
       this._addTypeDetail(itemGroup, aesthetic.type, w, d, color);
 
-      const labelText = aesthetic.name || (typeInfo?.label ?? aesthetic.type);
+      const labelText = aesthetic.name || t(`aesthetic.type.${aesthetic.type}`);
       if (labelText) {
         const fontSize = Math.max(8, Math.min(12, w / 10, d / 5));
         itemGroup.add(new Konva.Text({

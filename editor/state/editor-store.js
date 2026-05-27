@@ -63,7 +63,7 @@ export class EditorStore extends EventTarget {
           structure: false,
           openings: false,
           entities: false,
-          aesthetics: true
+          aesthetics: false
         },
         currentFloorIndex: 0,
         grid: { size: 10, snap: true, visible: true },
