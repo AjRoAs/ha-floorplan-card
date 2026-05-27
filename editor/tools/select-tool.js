@@ -214,11 +214,21 @@ export class SelectTool {
       entity.z = Math.round(entity.z + dy);
       store.setConfig({ entities });
     } else if (this.draggedSelection.type === 'aesthetic') {
-      const aesthetics = config.aesthetics.map(a =>
-        a.id === this.draggedSelection.id
-          ? { ...a, x: Math.round((a.x || 0) + dx), z: Math.round((a.z || 0) + dy) }
-          : a
-      );
+      const aesthetics = config.aesthetics.map(a => {
+        if (a.id !== this.draggedSelection.id) return a;
+        const room = config.rooms.find(r => r.id === a.room);
+        let newX = (a.x || 0) + dx;
+        let newZ = (a.z || 0) + dy;
+        if (room) {
+          const xs = room.points.map(p => p[0]);
+          const zs = room.points.map(p => p[1]);
+          const roomW = Math.max(...xs) - Math.min(...xs);
+          const roomD = Math.max(...zs) - Math.min(...zs);
+          newX = Math.max(0, Math.min(newX, roomW - (a.w || 100)));
+          newZ = Math.max(0, Math.min(newZ, roomD - (a.d || 100)));
+        }
+        return { ...a, x: Math.round(newX), z: Math.round(newZ) };
+      });
       store.setConfig({ aesthetics });
     }
 

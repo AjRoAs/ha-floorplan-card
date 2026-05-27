@@ -1013,24 +1013,44 @@ function _buildAesthetics(view, floorConfig = null, yOffset = 0) {
     const colorHex = parseInt((aesthetic.color || typeInfo?.color || '#607d8b').replace('#', ''), 16);
     const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7, metalness: 0.05 });
 
-    let mesh;
-    if (aesthetic.type === 'table_round' || aesthetic.type === 'plant') {
-      const radius = Math.min(w, d) / 2;
-      mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, Math.max(h3d, 1), 16), mat);
-    } else if (aesthetic.type === 'rug') {
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 2, d), mat);
-    } else {
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(w, Math.max(h3d, 1), d), mat);
-    }
-
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-
     const grp = new THREE.Group();
-    grp.position.set(absX, yOffset + h3d / 2, absZ);
+    grp.position.set(absX, yOffset, absZ);
     grp.rotation.y = -rot;
     grp.userData = { type: 'aesthetic', id: aesthetic.id };
-    grp.add(mesh);
+
+    if (aesthetic.type === 'stairs') {
+      const floorH = (floorConfig || view.config)?.height ?? 300;
+      const numSteps = Math.max(4, Math.round(d / 20));
+      const stepD = d / numSteps;
+      const stepH = floorH / numSteps;
+      for (let i = 0; i < numSteps; i++) {
+        const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(w, stepH, stepD), mat);
+        stepMesh.position.set(0, stepH * (i + 0.5), -d / 2 + stepD * (i + 0.5));
+        stepMesh.castShadow = true;
+        stepMesh.receiveShadow = true;
+        grp.add(stepMesh);
+      }
+    } else if (aesthetic.type === 'table_round' || aesthetic.type === 'plant') {
+      const radius = Math.min(w, d) / 2;
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, Math.max(h3d, 1), 16), mat);
+      mesh.position.y = h3d / 2;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      grp.add(mesh);
+    } else if (aesthetic.type === 'rug') {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 2, d), mat);
+      mesh.position.y = 1;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      grp.add(mesh);
+    } else {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, Math.max(h3d, 1), d), mat);
+      mesh.position.y = h3d / 2;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      grp.add(mesh);
+    }
+
     view.scene.add(grp);
   });
 }

@@ -6,6 +6,12 @@ All notable changes to the project are documented here.
 
 ## [Unreleased] — 2026-05-27
 
+### Improve — Mejoras a capa estética (post-review)
+
+- **`src/scene/SceneBuilder.js` — Escaleras escalonadas**: Las escaleras ya no se renderizan como un bloque plano. Se generan `n` peldaños individuales (BoxGeometry) que crecen en altura y profundidad usando la altura del piso (`floorConfig.height` o 300 cm por defecto). El número de peldaños se ajusta automáticamente al tamaño del elemento (`round(d / 20)`, mín. 4).
+- **`src/scene/SceneBuilder.js` — Rug shadow**: Las alfombras no emiten sombra (`castShadow = false`) — eliminada la sombra fantasma que proyectaban sobre las paredes.
+- **`editor/tools/select-tool.js` — Room-constraint clamping**: Al arrastrar un mueble, su posición queda limitada al bounding box de su habitación. El mueble no puede salirse de los límites de la habitación que lo contiene.
+
 ### Fix — Bugs en capa estética (post-review)
 
 - **`editor/state/editor-store.js`**: `layerLocked.aesthetics` corregido a `false` — los muebles ya no están bloqueados por defecto al abrir el editor.
