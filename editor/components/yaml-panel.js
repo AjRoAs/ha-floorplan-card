@@ -11,7 +11,8 @@ import { syntaxHighlighting, defaultHighlightStyle, bracketMatching } from '@cod
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { linter } from '@codemirror/lint';
 
-const DEBOUNCE_MS = 500;
+const DEBOUNCE_BASE_MS = 300;
+const DEBOUNCE_MAX_MS = 1200;
 
 const darkTheme = EditorView.theme({
   '&': {
@@ -180,9 +181,10 @@ export class YamlPanel extends LitElement {
     this._syncStatus = 'editing';
 
     if (this._debounceTimer) clearTimeout(this._debounceTimer);
+    const delay = Math.min(DEBOUNCE_MAX_MS, DEBOUNCE_BASE_MS + this._lineCount * 3);
     this._debounceTimer = setTimeout(() => {
       this._applyYamlToConfig(text);
-    }, DEBOUNCE_MS);
+    }, delay);
     
     // Dispatch after update cycle completes
     setTimeout(() => this._dispatchSyncStatus(), 0);

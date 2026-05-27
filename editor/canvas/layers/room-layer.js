@@ -14,9 +14,9 @@ export class RoomLayer {
 
     store.addEventListener('change', (e) => {
       if (this._isDraggingHandle) return;
-      if (e.detail.type === 'config' || e.detail.type === 'ui') {
-        this.render();
-      }
+      const { type, keys } = e.detail;
+      if (type === 'ui') { this.render(); return; }
+      if (type === 'config' && (!keys || keys.some(k => ['rooms', 'floors'].includes(k)))) this.render();
     });
 
     this.render();

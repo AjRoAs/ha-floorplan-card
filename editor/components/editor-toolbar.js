@@ -433,6 +433,7 @@ export class EditorToolbar extends LitElement {
         <div class="top-spacer"></div>
         <button class="quick-btn" @click="${this._importYaml}" title="${t('editor.toolbar.importTip')}">${t('editor.toolbar.import')}</button>
         <button class="quick-btn" @click="${this._exportYaml}" title="${t('editor.toolbar.exportTip')}">${t('editor.toolbar.export')}</button>
+        <button class="quick-btn" @click="${this._exportPng}" title="${t('editor.toolbar.exportPngTip')}">🖼</button>
         <button class="quick-btn" @click="${this._clearState}" title="${t('editor.toolbar.newTip')}">${t('editor.toolbar.new')}</button>
       </div>
 
@@ -863,6 +864,11 @@ export class EditorToolbar extends LitElement {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  }
+
+  _exportPng() {
+    const canvas = document.querySelector('editor-canvas');
+    canvas?.exportPng();
   }
 
   _importYaml() {

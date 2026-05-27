@@ -11,7 +11,9 @@ export class DoorLayer {
     this._lastHash = null;
 
     store.addEventListener('change', (e) => {
-      if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
+      const { type, keys } = e.detail;
+      if (type === 'ui') { this.render(); return; }
+      if (type === 'config' && (!keys || keys.some(k => ['doors', 'floors'].includes(k)))) this.render();
     });
 
     this.render();

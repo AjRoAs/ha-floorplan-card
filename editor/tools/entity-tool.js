@@ -4,6 +4,7 @@ import { snapToGridIfEnabled } from '../utils/snap.js';
 
 const ENTITY_TYPES = [
   { id: 'light', label: 'Light' },
+  { id: 'climate', label: 'Climate' },
   { id: 'sensor', label: 'Sensor' },
   { id: 'camera', label: 'Camera' },
   { id: 'switch', label: 'Switch' },

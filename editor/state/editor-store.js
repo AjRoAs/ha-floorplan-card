@@ -135,7 +135,7 @@ export class EditorStore extends EventTarget {
     }
 
     this._configRevision++;
-    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
+    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config', keys: Object.keys(updates) } }));
   }
 
   /**

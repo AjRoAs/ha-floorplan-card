@@ -3,7 +3,7 @@
  * Clasificación por type en config o por prefijo de entity_id.
  */
 
-export const FILTER_TYPES = ["light", "cover", "sensor", "switch", "camera", "other"];
+export const FILTER_TYPES = ["light", "cover", "climate", "sensor", "switch", "camera", "other"];
 
 /** Obtiene el tipo de filtro para una entidad de config */
 export function getEntityFilterType(entity) {
@@ -12,6 +12,7 @@ export function getEntityFilterType(entity) {
   const id = (entity.entity_id || "").toLowerCase();
   if (type === "light" || id.startsWith("light.")) return "light";
   if (type === "cover" || id.startsWith("cover.")) return "cover";
+  if (type === "climate" || id.startsWith("climate.")) return "climate";
   if (type === "sensor" || id.startsWith("sensor.")) return "sensor";
   if (type === "switch" || id.startsWith("switch.")) return "switch";
   if (type === "camera" || id.startsWith("camera.")) return "camera";

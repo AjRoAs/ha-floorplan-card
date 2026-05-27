@@ -2,8 +2,8 @@ import Konva from 'konva';
 import { store } from '../../state/editor-store.js';
 
 const ENTITY_COLORS = {
-  light: '#fbbf24', sensor: '#60a5fa', camera: '#a78bfa',
-  switch: '#34d399', other: '#9ca3af'
+  light: '#fbbf24', climate: '#03a9f4', sensor: '#60a5fa',
+  camera: '#a78bfa', switch: '#34d399', other: '#9ca3af'
 };
 
 export class EntityLayer {
@@ -14,7 +14,9 @@ export class EntityLayer {
     this._lastHash = null;
 
     store.addEventListener('change', (e) => {
-      if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
+      const { type, keys } = e.detail;
+      if (type === 'ui') { this.render(); return; }
+      if (type === 'config' && (!keys || keys.some(k => ['entities', 'rooms', 'floors'].includes(k)))) this.render();
     });
 
     this.render();

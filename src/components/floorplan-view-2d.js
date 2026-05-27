@@ -357,17 +357,41 @@ export class FloorplanView2D extends LitElement {
               />
               <!-- Room Label -->
               ${room.center ? svg`
-                 <text x="${room.center.x}" y="${room.center.z}" 
+                 <text x="${room.center.x}" y="${room.center.z}"
                        text-anchor="middle" fill="${COLORS.ROOM_LABEL}" font-size="${DIMENSIONS.FONT_SIZE_2D}" font-weight="bold" opacity="${DIMENSIONS.ROOM_LABEL_OPACITY}">
                    ${room.name}
                  </text>
                  ${isHeatmap && heatmapValue != null ? svg`
-                   <text x="${room.center.x}" y="${room.center.z + 24}" 
+                   <text x="${room.center.x}" y="${room.center.z + 24}"
                          text-anchor="middle" fill="${COLORS.ROOM_LABEL}" font-size="${DIMENSIONS.FONT_SIZE_2D * 0.9}" opacity="0.95">
                      ${heatmapValue}${heatmapUnit}
                    </text>
                  ` : ''}
               ` : ''}
+              <!-- Wall dimension labels (shown when room is selected) -->
+              ${isEditorSelectedRoom ? room.points.map((pt, i) => {
+                const next = room.points[(i + 1) % room.points.length];
+                const mx = (pt[0] + next[0]) / 2;
+                const mz = (pt[1] + next[1]) / 2;
+                const len = Math.round(Math.hypot(next[0] - pt[0], next[1] - pt[1]));
+                const dx = next[0] - pt[0];
+                const dz = next[1] - pt[1];
+                const angle = Math.atan2(dz, dx) * 180 / Math.PI;
+                const normA = ((angle % 360) + 360) % 360;
+                const flip = normA > 90 && normA < 270;
+                const labelAngle = flip ? angle + 180 : angle;
+                const perp = angle * Math.PI / 180 - Math.PI / 2;
+                const ox = Math.cos(perp) * 12;
+                const oz = Math.sin(perp) * 12;
+                return svg`
+                  <g transform="translate(${mx + ox}, ${mz + oz}) rotate(${labelAngle})">
+                    <text text-anchor="middle" dominant-baseline="middle"
+                          fill="#03a9f4" font-size="11" font-weight="600"
+                          stroke="rgba(0,0,0,0.5)" stroke-width="3" paint-order="stroke">
+                      ${len} cm
+                    </text>
+                  </g>`;
+              }) : ''}
              `;
     })}
         </g>
@@ -495,8 +519,14 @@ export class FloorplanView2D extends LitElement {
       const glowRadius = DIMENSIONS.LIGHT_GLOW_RADIUS ?? 80;
       const isEditorSelectedEntity = this.editorSelection?.type === 'entity' && this.editorSelection?.id === resolvedEnt.entity_id;
 
+      const tooltipLabel = resolvedEnt.name_override || resolvedEnt.entity_id;
+      const tooltipState = stateObj
+        ? `${stateObj.state}${stateObj.attributes?.unit_of_measurement ? ' ' + stateObj.attributes.unit_of_measurement : ''}`
+        : t('common.na');
+
        return svg`
                   <g cursor="pointer" @click="${(e) => { e.stopPropagation(); this._dispatchFloorplanSelect({ type: 'entity', id: resolvedEnt.entity_id }); }}">
+                  <title>${tooltipLabel}: ${tooltipState}</title>
                    ${showLightGlow ? svg`
                      <defs>
                        <radialGradient id="light-glow-${this._uid}-${resolvedEnt.entity_id.replace(/\./g, '-')}" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">

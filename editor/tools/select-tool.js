@@ -18,6 +18,9 @@ export class SelectTool {
     this._marqueeStart = null;  // { x, y } in content coords
     this._isMarquee = false;
 
+    // Alignment guides for aesthetic smart snap
+    this._alignGuideLines = [];
+
     this.handleMouseDown = this.handleMouseDown.bind(this);
     this.handleMouseMove = this.handleMouseMove.bind(this);
     this.handleMouseUp = this.handleMouseUp.bind(this);
@@ -227,7 +230,16 @@ export class SelectTool {
           newX = Math.max(0, Math.min(newX, roomW - (a.w || 100)));
           newZ = Math.max(0, Math.min(newZ, roomD - (a.d || 100)));
         }
-        return { ...a, x: Math.round(newX), z: Math.round(newZ) };
+
+        // Smart alignment snap
+        const snapped = this._snapAestheticAlignment(
+          { ...a, x: newX, z: newZ },
+          config.aesthetics,
+          config.rooms,
+          newX, newZ
+        );
+        this._drawAlignGuides(snapped.guides);
+        return { ...a, x: snapped.x, z: snapped.z };
       });
       store.setConfig({ aesthetics });
     }
@@ -305,6 +317,7 @@ export class SelectTool {
         this._snapDraggedSelection();
       }
     }
+    this._clearAlignGuides();
     this.isDragging = false;
     this.dragStart = null;
   }
@@ -474,6 +487,101 @@ export class SelectTool {
         }
       }
     }
+  }
+
+  // ─── Aesthetic alignment snap (smart guides) ────────────────────────────
+
+  _snapAestheticAlignment(aesthetic, allAesthetics, rooms, rawX, rawZ) {
+    const THRESHOLD = 15;
+    const w = aesthetic.w || 100;
+    const d = aesthetic.d || 100;
+
+    // Dragged edges in absolute coords
+    const room = rooms.find(r => r.id === aesthetic.room);
+    const roomMinX = room ? Math.min(...room.points.map(p => p[0])) : 0;
+    const roomMinZ = room ? Math.min(...room.points.map(p => p[1])) : 0;
+    const absX = roomMinX + rawX;
+    const absZ = roomMinZ + rawZ;
+
+    const drag = {
+      left: absX, right: absX + w, cx: absX + w / 2,
+      top: absZ, bottom: absZ + d, cz: absZ + d / 2
+    };
+
+    let snappedAbsX = absX;
+    let snappedAbsZ = absZ;
+    const guides = [];
+
+    // Collect candidate edges from all other aesthetics
+    for (const other of allAesthetics) {
+      if (other.id === aesthetic.id) continue;
+      const otherRoom = rooms.find(r => r.id === other.room);
+      if (!otherRoom) continue;
+      const orMinX = Math.min(...otherRoom.points.map(p => p[0]));
+      const orMinZ = Math.min(...otherRoom.points.map(p => p[1]));
+      const ox = orMinX + (other.x || 0);
+      const oz = orMinZ + (other.z || 0);
+      const ow = other.w || 100;
+      const od = other.d || 100;
+
+      const xEdges = [ox, ox + ow / 2, ox + ow];
+      const zEdges = [oz, oz + od / 2, oz + od];
+      const dragXEdges = [drag.left, drag.cx, drag.right];
+      const dragZEdges = [drag.top, drag.cz, drag.bottom];
+
+      // Check X-axis alignment
+      for (const de of dragXEdges) {
+        for (const oe of xEdges) {
+          if (Math.abs(de - oe) < THRESHOLD) {
+            const offset = de - absX; // de is which edge of the drag shape
+            snappedAbsX = oe - offset;
+            guides.push({ axis: 'x', value: oe });
+          }
+        }
+      }
+
+      // Check Z-axis alignment
+      for (const de of dragZEdges) {
+        for (const oe of zEdges) {
+          if (Math.abs(de - oe) < THRESHOLD) {
+            const offset = de - absZ;
+            snappedAbsZ = oe - offset;
+            guides.push({ axis: 'z', value: oe });
+          }
+        }
+      }
+    }
+
+    return {
+      x: Math.round(snappedAbsX - roomMinX),
+      z: Math.round(snappedAbsZ - roomMinZ),
+      guides
+    };
+  }
+
+  _drawAlignGuides(guides) {
+    this._clearAlignGuides();
+    for (const g of guides) {
+      const line = new Konva.Line({
+        points: g.axis === 'x'
+          ? [g.value, -99999, g.value, 99999]
+          : [-99999, g.value, 99999, g.value],
+        stroke: '#06b6d4',
+        strokeWidth: 1,
+        dash: [4, 4],
+        listening: false,
+        name: '_alignGuide'
+      });
+      this.marqueeLayer.add(line);
+      this._alignGuideLines.push(line);
+    }
+    this.marqueeLayer.batchDraw();
+  }
+
+  _clearAlignGuides() {
+    this._alignGuideLines.forEach(l => l.destroy());
+    this._alignGuideLines = [];
+    this.marqueeLayer.batchDraw();
   }
 
   _clearMarquee() {

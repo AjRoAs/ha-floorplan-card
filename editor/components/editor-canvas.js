@@ -299,6 +299,28 @@ export class EditorCanvas extends LitElement {
     this.stage.batchDraw();
   }
 
+  exportPng() {
+    if (!this.stage) return;
+    // Temporarily hide grid and calibration overlays
+    const gridVisible = this.gridLayer?.group?.visible();
+    this.gridLayer?.group?.visible(false);
+    this.calibrationLayer?.visible(false);
+    this.stage.batchDraw();
+
+    const dataUrl = this.stage.toDataURL({ pixelRatio: 2, mimeType: 'image/png' });
+
+    this.gridLayer?.group?.visible(gridVisible ?? true);
+    this.calibrationLayer?.visible(true);
+    this.stage.batchDraw();
+
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = 'floorplan.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
   recenterOrigin() {
     const config = store.getState().config;
     const allPts = config.rooms.flatMap(r => r.points);

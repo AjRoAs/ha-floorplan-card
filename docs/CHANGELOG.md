@@ -4,6 +4,27 @@ All notable changes to the project are documented here.
 
 ---
 
+## [Unreleased] — 2026-05-27 (batch 2)
+
+### Feature — 12 mejoras y optimizaciones
+
+1. **Rotation + resize handles en muebles** (`editor/canvas/layers/aesthetic-layer.js`): `Konva.Transformer` con 8 handles de escala y handle de rotación (snaps a 45°). Al soltar, el scale se hornea en `w`/`d` y la rotación queda en `rot`.
+2. **Smart alignment snap entre muebles** (`editor/tools/select-tool.js`): Mientras se arrastra un mueble, se comparan sus 3 bordes (izq/centro/der y arr/centro/abaj) con los de todos los demás muebles. En la zona de 15 cm el elemento se imanta a la línea y se dibujan guías cian en `marqueeLayer`. Las guías se borran al soltar.
+3. **Adaptive YAML debounce** (`editor/components/yaml-panel.js`): Antes fijo a 500 ms. Ahora `300 + nLineas×3` ms (máx 1200 ms) — configs grandes tardan menos en bloquearse, configs pequeñas siguen ágiles.
+4. **Tooltip de estado en entidades 2D** (`src/components/floorplan-view-2d.js`): Cada entidad en el SVG envuelve un `<title>` nativo con `nombre: estado unidad`. Se muestra al hacer hover sin JS adicional.
+5. **Wall dimension labels** (`src/components/floorplan-view-2d.js`): Cuando la habitación es la seleccionada en el editor, cada segmento de pared muestra su longitud en cm. Las etiquetas están orientadas paralelo a la pared con `paint-order: stroke` para legibilidad.
+6. **THREE.InstancedMesh para muebles 3D** (`src/scene/SceneBuilder.js`): Los muebles 3D se agrupan por geometría+color. Cada grupo se renderiza con un `InstancedMesh` (1 draw call por grupo). Las escaleras siguen con mallas individuales por su complejidad.
+7. **Disposal de geometrías y materiales 3D** (`src/scene/SceneBuilder.js`): Los aesthetics se añaden a `view.modelGroup` (antes `view.scene`). `modelGroup.traverse` en rebuild destruye todas las mallas, incluyendo muebles.
+8. **Lazy render de capas canvas** (`editor/canvas/layers/*.js` + `editor/state/editor-store.js`): El store emite `{ type:'config', keys:[...] }` con las claves modificadas. Cada layer filtra por sus claves relevantes y omite el repintado si no le afecta.
+9. **Exportar PNG desde el editor** (`editor/components/editor-canvas.js` + `editor-toolbar.js`): Botón 🖼 en toolbar. Oculta la grid y la capa de calibración, llama `stage.toDataURL({ pixelRatio:2 })` y descarga `floorplan.png`.
+10. **Entidad `climate.*`** (`src/utils/filterUtils.js`, `editor/tools/entity-tool.js`, `src/scene/SceneBuilder.js`, `src/components/floorplan-view-3d.js`, `src/utils/icons.js`, `src/i18n/*.js`): Nuevo tipo climate completo. Panel mural + dial 3D. El dial cambia de color según el estado de HA (heat/cool/heat_cool/auto/fan_only/dry/idle/off).
+
+### Fix — Actualización de test
+
+- `src/utils/filterUtils.test.js`: Añade `'climate'` al array esperado de `FILTER_TYPES`.
+
+---
+
 ## [Unreleased] — 2026-05-27
 
 ### Improve — Mejoras a capa estética (post-review)

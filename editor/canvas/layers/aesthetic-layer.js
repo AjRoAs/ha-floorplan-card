@@ -11,9 +11,29 @@ export class AestheticLayer {
     this._layer = parentLayer;
     parentLayer.add(this.group);
     this._lastHash = null;
+    this._selectedNode = null;
+
+    this._transformer = new Konva.Transformer({
+      rotateEnabled: true,
+      resizeEnabled: true,
+      keepRatio: false,
+      borderStroke: '#03a9f4',
+      borderStrokeWidth: 1.5,
+      anchorFill: '#ffffff',
+      anchorStroke: '#03a9f4',
+      anchorSize: 9,
+      anchorCornerRadius: 2,
+      rotationSnaps: [0, 45, 90, 135, 180, 225, 270, 315],
+      rotationSnapTolerance: 8,
+      padding: 4,
+    });
+    parentLayer.add(this._transformer);
+    this._transformer.on('transformend', () => this._commitTransform());
 
     store.addEventListener('change', (e) => {
-      if (e.detail.type === 'config' || e.detail.type === 'ui') this.render();
+      const { type, keys } = e.detail;
+      if (type === 'ui') { this.render(); return; }
+      if (type === 'config' && (!keys || keys.some(k => ['aesthetics', 'rooms', 'floors'].includes(k)))) this.render();
     });
 
     this.render();
@@ -27,6 +47,7 @@ export class AestheticLayer {
     this.group.visible(isVisible);
     if (!isVisible) {
       this._lastHash = null;
+      this._transformer.nodes([]);
       this._layer.batchDraw();
       return;
     }
@@ -38,6 +59,7 @@ export class AestheticLayer {
     this._lastHash = hash;
 
     this.group.destroyChildren();
+    this._selectedNode = null;
 
     const roomMap = new Map(rooms.map(r => {
       const xs = r.points.map(p => p[0]);
@@ -63,8 +85,9 @@ export class AestheticLayer {
         y: absZ + d / 2,
         rotation: rot,
       });
+      itemGroup._aestheticId = aesthetic.id;
 
-      // Base shape — circle for round types, rect for others
+      // Base shape
       const isRound = aesthetic.type === 'table_round' || aesthetic.type === 'plant';
       if (isRound) {
         const r = Math.min(w, d) / 2;
@@ -103,9 +126,54 @@ export class AestheticLayer {
       }
 
       this.group.add(itemGroup);
+
+      if (isSelected) this._selectedNode = itemGroup;
     });
 
+    if (this._selectedNode) {
+      this._transformer.nodes([this._selectedNode]);
+    } else {
+      this._transformer.nodes([]);
+    }
+
     this._layer.batchDraw();
+  }
+
+  _commitTransform() {
+    const node = this._transformer.nodes()[0];
+    if (!node) return;
+
+    const config = store.getState().config;
+    const aesthetic = (config.aesthetics || []).find(a => a.id === node._aestheticId);
+    if (!aesthetic) return;
+
+    const room = config.rooms.find(r => r.id === aesthetic.room);
+    if (!room) return;
+
+    const xs = room.points.map(p => p[0]);
+    const zs = room.points.map(p => p[1]);
+    const roomMinX = Math.min(...xs);
+    const roomMinZ = Math.min(...zs);
+
+    // Bake scale into w/d
+    const newW = Math.max(10, Math.round((aesthetic.w || 100) * Math.abs(node.scaleX())));
+    const newD = Math.max(10, Math.round((aesthetic.d || 100) * Math.abs(node.scaleY())));
+    const newRot = Math.round(((node.rotation() % 360) + 360) % 360);
+
+    // node.x/y is the center in layer coords
+    const newX = Math.round(node.x() - roomMinX - newW / 2);
+    const newZ = Math.round(node.y() - roomMinZ - newD / 2);
+
+    // Reset scale so next render starts clean
+    node.scaleX(1);
+    node.scaleY(1);
+
+    store.pushHistory();
+    store.setConfig({
+      aesthetics: (config.aesthetics || []).map(a =>
+        a.id === aesthetic.id ? { ...a, w: newW, d: newD, rot: newRot, x: Math.max(0, newX), z: Math.max(0, newZ) } : a
+      )
+    });
   }
 
   _addTypeDetail(group, type, w, d) {

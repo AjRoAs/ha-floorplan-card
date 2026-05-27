@@ -30,6 +30,7 @@ export const en = {
 
   // ── Common: Entity types ─────────────────────────────────────────────────
   'common.entityType.light': 'Light',
+  'common.entityType.climate': 'Climate',
   'common.entityType.sensor': 'Sensor',
   'common.entityType.camera': 'Camera',
   'common.entityType.switch': 'Switch',
@@ -73,6 +74,8 @@ export const en = {
   'editor.toolbar.importTip': 'Import YAML',
   'editor.toolbar.export': 'Export',
   'editor.toolbar.exportTip': 'Export YAML',
+  'editor.toolbar.exportPng': 'PNG',
+  'editor.toolbar.exportPngTip': 'Export canvas as PNG image',
   'editor.toolbar.new': 'New',
   'editor.toolbar.newTip': 'New project',
 

@@ -127,6 +127,9 @@ export class FloorplanView3D extends LitElement {
         this.targetCameraPosition = null;
         this._zoomTransitioning = false;
 
+        this._heatmapTextureCache = new Map(); // key: `${roomId}:${roomVal}:${extVal}:${sensorType}`
+        this._lastShowLights = undefined;
+
         this._boundAnimate = this.animate.bind(this);
         this._handleResize = this._handleResize.bind(this);
         this._handleClick = this._handleClick.bind(this);
@@ -507,30 +510,36 @@ export class FloorplanView3D extends LitElement {
 
                     const roomVal = parseFloat(tempState);
                     if (!isNaN(roomVal) && !isNaN(extVal)) {
-                        const cvs = document.createElement('canvas');
-                        const gs = DIMENSIONS.ENTITIES_3D.CLIMATE_GRADIENT_SIZE;
-                        cvs.width = gs;
-                        cvs.height = gs;
-                        const ctx = cvs.getContext('2d');
+                        const sensorType = this.heatmapSensorType || 'temperature';
+                        const cacheKey = `${room.id}:${roomVal.toFixed(1)}:${extVal.toFixed(1)}:${sensorType}`;
 
-                        const { centerColor: cCenter, edgeColor: cEdge } = calculateHeatmapGradientColors(roomVal, extVal, this.heatmapSensorType);
+                        if (floorMesh.userData._heatmapKey !== cacheKey) {
+                            const cvs = document.createElement('canvas');
+                            const gs = DIMENSIONS.ENTITIES_3D.CLIMATE_GRADIENT_SIZE;
+                            cvs.width = gs;
+                            cvs.height = gs;
+                            const ctx = cvs.getContext('2d');
 
-                        const g = DIMENSIONS.ENTITIES_3D.CLIMATE_GRADIENT_RADII;
-                        const grd = ctx.createRadialGradient(gs / 2, gs / 2, g.inner, gs / 2, gs / 2, g.outer);
-                        grd.addColorStop(0, cCenter);
-                        grd.addColorStop(1, cEdge);
+                            const { centerColor: cCenter, edgeColor: cEdge } = calculateHeatmapGradientColors(roomVal, extVal, sensorType);
 
-                        ctx.fillStyle = grd;
-                        ctx.fillRect(0, 0, gs, gs);
+                            const g = DIMENSIONS.ENTITIES_3D.CLIMATE_GRADIENT_RADII;
+                            const grd = ctx.createRadialGradient(gs / 2, gs / 2, g.inner, gs / 2, gs / 2, g.outer);
+                            grd.addColorStop(0, cCenter);
+                            grd.addColorStop(1, cEdge);
 
-                        // Dispose previous texture to prevent GPU memory leak
-                        if (floorMesh.material.map) {
-                            floorMesh.material.map.dispose();
+                            ctx.fillStyle = grd;
+                            ctx.fillRect(0, 0, gs, gs);
+
+                            // Dispose previous texture to prevent GPU memory leak
+                            if (floorMesh.material.map) {
+                                floorMesh.material.map.dispose();
+                            }
+                            const tex = new THREE.CanvasTexture(cvs);
+                            floorMesh.material.map = tex;
+                            floorMesh.material.color.set(COLORS.WALL);
+                            floorMesh.material.needsUpdate = true;
+                            floorMesh.userData._heatmapKey = cacheKey;
                         }
-                        const tex = new THREE.CanvasTexture(cvs);
-                        floorMesh.material.map = tex;
-                        floorMesh.material.color.set(COLORS.WALL);
-                        floorMesh.material.needsUpdate = true;
                     }
 
                 } else {
@@ -546,7 +555,12 @@ export class FloorplanView3D extends LitElement {
             }
 
             if (!isHeatmap) {
-                floorMesh.material.map = null; // Clear texture
+                if (floorMesh.material.map) {
+                    floorMesh.material.map.dispose();
+                    floorMesh.material.map = null;
+                    floorMesh.userData._heatmapKey = null;
+                    floorMesh.material.needsUpdate = true;
+                }
                 floorMesh.material.color.copy(baseColor);
             }
 
@@ -566,11 +580,14 @@ export class FloorplanView3D extends LitElement {
             }
         });
 
-        Object.values(this.lightsMap).forEach(l => {
-            l.light.visible = showLights;
-            l.bulbMesh.visible = showLights;
-            if (l.mesh) l.mesh.visible = showLights;
-        });
+        if (showLights !== this._lastShowLights) {
+            Object.values(this.lightsMap).forEach(l => {
+                l.light.visible = showLights;
+                l.bulbMesh.visible = showLights;
+                if (l.mesh) l.mesh.visible = showLights;
+            });
+            this._lastShowLights = showLights;
+        }
 
         this.updateEntityMeshesVisibility();
     }
@@ -583,7 +600,20 @@ export class FloorplanView3D extends LitElement {
             const eid = m.userData?.entityId;
             if (!eid) return;
             const ent = this._entityById?.get(eid);
-            if (ent) m.visible = passesDeviceFilter(ent, this.deviceFilters);
+            if (!ent) return;
+            m.visible = passesDeviceFilter(ent, this.deviceFilters);
+            if (m.userData?.type === 'climate' && this.entities?.[eid]) {
+                const state = this.entities[eid].state;
+                const climateColors = {
+                    heat: 0xff6b35, cool: 0x03a9f4, heat_cool: 0xab47bc,
+                    auto: 0x66bb6a, fan_only: 0x26a69a, dry: 0xffb300,
+                    idle: 0x9e9e9e, off: 0x607d8b
+                };
+                const dial = m.children.find(c => c.userData?.type === 'climate-dial');
+                if (dial?.material) {
+                    dial.material.color.setHex(climateColors[state] ?? 0x607d8b);
+                }
+            }
         });
     }
 

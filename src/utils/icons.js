@@ -17,6 +17,8 @@ import closeRaw from '../assets/icons/close.svg?raw';
 import menuRaw from '../assets/icons/menu.svg?raw';
 import defaultRaw from '../assets/icons/default.svg?raw';
 import defaultOffRaw from '../assets/icons/default_off.svg?raw';
+import climateRaw from '../assets/icons/climate.svg?raw';
+import climateOffRaw from '../assets/icons/climate_off.svg?raw';
 
 /** @type {Record<string, import('lit').TemplateResult>} */
 export const icons = {
@@ -26,6 +28,8 @@ export const icons = {
   cover_off: svg`${unsafeSVG(coverOffRaw)}`,
   thermometer: svg`${unsafeSVG(thermometerRaw)}`,
   thermometer_off: svg`${unsafeSVG(thermometerOffRaw)}`,
+  climate: svg`${unsafeSVG(climateRaw)}`,
+  climate_off: svg`${unsafeSVG(climateOffRaw)}`,
   video: svg`${unsafeSVG(videoRaw)}`,
   video_off: svg`${unsafeSVG(videoOffRaw)}`,
   shield: svg`${unsafeSVG(shieldRaw)}`,
@@ -42,7 +46,8 @@ export function getIcon(name, isActive = true) {
     const key = (n) => {
       if (n?.includes('light')) return 'lightbulb';
       if (n?.includes('cover') || n?.includes('blind') || n?.includes('curtain')) return 'cover';
-      if (n?.includes('temp') || n?.includes('climate')) return 'thermometer';
+      if (n?.includes('climate')) return 'climate';
+      if (n?.includes('temp')) return 'thermometer';
       if (n?.includes('cam')) return 'video';
       if (n?.includes('lock') || n?.includes('security')) return 'shield';
       return 'default';
