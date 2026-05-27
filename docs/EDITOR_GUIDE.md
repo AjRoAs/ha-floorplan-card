@@ -72,8 +72,10 @@ Selecciona **Puerta** (tecla `3`) o **Ventana** (tecla `4`).
 Selecciona la herramienta **Entidad** (tecla `5`).
 
 - Haz clic dentro de una habitación.
-- Aparece un picker para elegir el tipo (luz, sensor, cámara, interruptor).
+- Aparece un picker para elegir el tipo: **Luz, Clima, Persiana, Sensor, Cámara, Interruptor, Otro**.
 - La entidad queda posicionada en la habitación y aparece en el panel de propiedades para configurar `entity_id` y parámetros específicos.
+- En la vista 2D cada tipo tiene su color identificativo: luz=amarillo, clima=cian, persiana=naranja, sensor=azul, cámara=violeta, interruptor=verde, otro=gris.
+- Al hacer hover sobre una entidad en la tarjeta 2D se muestra un tooltip nativo con `nombre: estado unidad`.
 
 ### 4. Colocar muebles y elementos decorativos
 
@@ -85,6 +87,21 @@ Selecciona la herramienta **Muebles** (tecla `6`).
 - En el panel **Propiedades** puedes cambiar tipo, dimensiones (ancho/profundidad), rotación y color.
 - Los muebles se renderizan en 2D (semitransparentes) y en 3D (geometría extruida con la altura del tipo).
 - No tienen `entity_id` ni estado HA — son puramente decorativos.
+
+**Redimensionar y rotar muebles**
+
+Al seleccionar un mueble en el canvas aparecen 8 handles de escala y un handle de rotación (Konva Transformer):
+- Arrastra un handle de esquina/borde para cambiar ancho y/o profundidad.
+- Arrastra el handle de rotación (encima del elemento) para girarlo; hace snap a 0°, 45°, 90°, 135°, 180°, 225°, 270° y 315°.
+- Al soltar, las dimensiones y la rotación se guardan en `w`, `d`, `rot`.
+
+**Smart snap entre muebles**
+
+Al arrastrar un mueble, sus bordes (izquierdo, centro, derecho; arriba, centro, abajo) se comparan con los bordes de todos los demás muebles. Cuando la distancia es menor de 15 cm, el elemento se imanta a la línea de alineación y aparecen guías cian en el canvas. Las guías desaparecen al soltar.
+
+### 5. Exportar PNG del canvas
+
+Pulsa el botón **🖼 PNG** en la toolbar para descargar `floorplan.png` con el plano actual a resolución ×2 (alta densidad). La grid y la capa de calibración se ocultan automáticamente en la imagen exportada.
 
 ### 6. Revisar el YAML
 
@@ -135,6 +152,18 @@ En la toolbar hay un selector de pisos. Puedes:
 - Editar nombre, elevación y altura de cada piso en el panel **Propiedades**
 
 Las entidades siempre van al nivel raíz del YAML exportado; el editor las distribuye automáticamente al piso que contiene su habitación.
+
+---
+
+## Paredes abiertas
+
+Una pared marcada como abierta (`open_walls`) representa un vano sin puerta (paso entre habitaciones). Se visualiza de forma discontinua tanto en el canvas del editor como en la tarjeta 2D. Para marcarla:
+
+1. Selecciona una habitación y activa **Editar vértices** (tecla `E` o botón en toolbar).
+2. Haz clic en el handle de pared (rombo azul en el centro del segmento).
+3. En el panel de Propiedades aparece la sección **Segmento de pared** con un toggle **Abierta**.
+
+Las paredes abiertas afectan al mapa de clima (heatmap): si una habitación tiene al menos una pared abierta y no tiene sensor de temperatura propio, hereda el color del exterior.
 
 ---
 

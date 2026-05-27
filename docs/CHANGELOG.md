@@ -4,6 +4,51 @@ All notable changes to the project are documented here.
 
 ---
 
+## [Unreleased] — 2026-05-27 (batch 3)
+
+### Fix — Auditoría de consistencia (18 correcciones)
+
+**Crítico**
+- `floorplan-view-2d.js`: import `t` faltante → `ReferenceError` en tooltips de entidades sin estado
+- `floorplan-view-2d.js`: `open_walls` ignorados en SVG — paredes abiertas ahora se renderizan con línea discontinua (igual que en el canvas del editor)
+
+**Undo/Redo** — `pushHistory()` faltaba en casi todos los flujos de mutación:
+- `select-tool.js`: push al inicio de cada drag (una vez por arrastre); push al borrar con `Delete`
+- `room-layer.js`: push en `dragstart` de vertex y wall, y en `dblclick` (eliminar/insertar vértice)
+- `entity-tool.js`: push al colocar entidad
+- `room-tool.js`: push al cerrar polígono
+- `editor-toolbar.js`: push en `_deleteSelection`
+- `editor-store.duplicateMultiSelection`: push propio; aesthetics ahora en batch único con el resto
+
+**Cobertura del tipo `cover`**
+- `entity-layer.js`: color `cover: '#fb923c'` añadido a `ENTITY_COLORS`
+- `entity-tool.js`: tipo `cover` añadido al picker; labels usan `t()` en lugar de strings EN hardcodeados
+- `editor-toolbar.js`: leyenda de tipos incluye `climate` (#03a9f4) y `cover` (#fb923c)
+
+**Aesthetic layer**
+- Dirty-flag incluye `multiSelection` de aesthetics → la selección múltiple ahora resalta en amarillo (#f59e0b)
+
+**Hit-test**
+- `hitAnyInRect` incluye aesthetics (misma prioridad que `hitAny` por punto)
+
+**Schema round-trip**
+- `yaml-parser.js`: parsea `scale_factor` (número, default 1) y `door.offset`
+- `yaml-serializer.js`: serializa `scale_factor` (si ≠ 1) en card YAML y floorplan YAML; serializa `door.offset`
+
+**Estado del editor**
+- `_clearState` (nuevo proyecto) reinicia `aesthetics: []`
+- `duplicateMultiSelection`: una sola llamada `setConfig` para todos los tipos (no N llamadas separadas para aesthetics)
+
+**3D — sombras**
+- Ceiling slab: `castShadow = true` (antes solo `receiveShadow`)
+- Sensor, climate panel/dial, camera body/lens, light fixtures: `castShadow + receiveShadow = true`
+
+**Limpieza**
+- `room-tool.js`: eliminados imports muertos (`findSharedEdgePoints`, `areSegmentsColinear`, `isPointOnSegment`)
+- `hit-test.js`: `hitAnyInRect` incluye aesthetics (consistente con `hitAny`)
+
+---
+
 ## [Unreleased] — 2026-05-27 (batch 2)
 
 ### Feature — 12 mejoras y optimizaciones

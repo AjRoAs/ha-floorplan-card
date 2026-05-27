@@ -112,6 +112,7 @@ interface FloorplanCardConfig {
   type: string;
   title?: string;
   north_offset?: number;
+  scale_factor?: number;   // 1 unidad del editor = scale_factor cm (lo fija la calibración)
   floorplan: {
     rooms?: RoomConfig[];
     doors?: DoorConfig[];
@@ -175,6 +176,7 @@ interface DoorConfig {
   rot?: number;
   swing?: 'in' | 'out';
   door_type?: DoorType;    // default: 'single'
+  offset?: number;         // desplazamiento lateral respecto al punto x,z (cm)
   entity_id?: string;   // legacy, preferir entities
   entities?: string[];  // sensores de estado (abierto/cerrado)
 }
@@ -190,16 +192,20 @@ type DoorType =
 interface EntityConfig {
   entity_id: string;
   room: string | null;
-  type: 'light' | 'cover' | 'camera' | 'sensor' | 'switch';
+  type: 'light' | 'climate' | 'cover' | 'camera' | 'sensor' | 'switch' | 'other';
   x?: number;
   z?: number;
-  height_offset?: number;
-  rot?: number;
+  height_offset?: number;  // fracción de la altura del muro (0-1, default 0.8)
+  rot?: number;            // rotación en grados
+  name_override?: string;  // nombre visible en tooltip 2D (default: entity_id)
+  icon?: string;           // id de icono personalizado
+  // Luces
   light_type?: 'bulb' | 'spot' | 'strip';
-  fov?: number;       // Spot y Cámara: ángulo del cono en grados (ej. 90)
-  fov_range?: number; // Cámara: alcance del cono FOV en cm (ej. 300)
+  fov?: number;            // Spot: ángulo del cono en grados (ej. 90)
+  fov_range?: number;      // Cámara: alcance del cono FOV en cm (ej. 300)
   target_offset?: { x?: number; z?: number }; // Spot y Cámara: dirección de foco
-  length?: number;
+  length?: number;         // Strip: longitud de la tira en cm
+  angle?: number;          // Strip: ángulo en grados
 }
 
 interface AestheticConfig {
