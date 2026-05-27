@@ -512,9 +512,11 @@ export class EditorStore extends EventTarget {
     const doors = [...config.doors];
     const windows = [...config.windows];
     const entities = [...config.entities];
+    const aesthetics = [...(config.aesthetics || [])];
 
     const roomIds = new Set(rooms.map(r => r.id));
     const entityIds = new Set(entities.map(e => e.entity_id));
+    const aestheticIds = new Set(aesthetics.map(a => a.id));
 
     const newSelections = [];
 
@@ -557,19 +559,19 @@ export class EditorStore extends EventTarget {
         newSelections.push({ type: 'entity', index: entities.length - 1, id: newId });
       } else if (sel.type === 'aesthetic') {
         if (locked.aesthetics) continue;
-        const aesthetics = config.aesthetics || [];
         const item = aesthetics.find(a => a.id === sel.id);
         if (!item) continue;
         const baseId = `${item.id}_copy`;
-        const newId = this._uniqueId(baseId, new Set(aesthetics.map(a => a.id)));
-        const newItem = { ...item, id: newId, x: item.x + dx, z: item.z + dy };
-        this.setConfig({ aesthetics: [...aesthetics, newItem] });
+        const newId = this._uniqueId(baseId, aestheticIds);
+        aestheticIds.add(newId);
+        aesthetics.push({ ...item, id: newId, x: item.x + dx, z: item.z + dy });
         newSelections.push({ type: 'aesthetic', id: newId });
       }
     }
 
     if (newSelections.length === 0) return;
-    this.setConfig({ rooms, doors, windows, entities });
+    this.pushHistory();
+    this.setConfig({ rooms, doors, windows, entities, aesthetics });
     this.setUI({ selection: newSelections[0] || null, multiSelection: newSelections });
   }
 

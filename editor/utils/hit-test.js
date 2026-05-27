@@ -284,8 +284,10 @@ export function hitAestheticsInRect(aesthetics, rooms, rect) {
   return results;
 }
 
-/** Find any element inside a rectangle (order: entity, door, window, room) */
+/** Find any element inside a rectangle (order: aesthetic, entity, door, window, room) */
 export function hitAnyInRect(config, rect) {
+  const aesthetics = hitAestheticsInRect(config.aesthetics, config.rooms, rect);
+  if (aesthetics.length > 0) return aesthetics[0];
   const entities = hitEntitiesInRect(config.entities, config.rooms, rect);
   if (entities.length > 0) return entities[0];
   const doors = hitDoorsInRect(config.doors, rect);

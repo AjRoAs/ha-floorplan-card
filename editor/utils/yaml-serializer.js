@@ -29,6 +29,7 @@ function serializeDoors(doors, sf = 1) {
     rot: door.rot,
     ...(door.swing && door.swing !== 'in' ? { swing: door.swing } : {}),
     ...(door.door_type && door.door_type !== 'single' ? { door_type: door.door_type } : {}),
+    ...(door.offset != null ? { offset: scale(door.offset, sf) } : {}),
     ...(door.entities?.length > 0 ? { entities: door.entities } : {})
   }));
 }
@@ -135,6 +136,7 @@ function buildFloorplanSection(config, sf) {
 export function configToFloorplanYaml(config) {
   const sf = config.scale_factor ?? 1;
   const fp = buildFloorplanSection(config, sf);
+  if (sf && sf !== 1) fp.scale_factor = sf;
   return yaml.dump(fp, { lineWidth: -1, noRefs: true, sortKeys: false });
 }
 
@@ -150,6 +152,7 @@ export function configToYaml(config) {
     type: 'custom:floorplan-card',
     title: config.title || '',
     north_offset: config.north_offset || 0,
+    ...(config.scale_factor && config.scale_factor !== 1 ? { scale_factor: config.scale_factor } : {})
   };
 
   // ── floorplan: block (rooms, doors, windows) ──

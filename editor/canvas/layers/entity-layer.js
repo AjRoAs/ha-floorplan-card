@@ -2,8 +2,8 @@ import Konva from 'konva';
 import { store } from '../../state/editor-store.js';
 
 const ENTITY_COLORS = {
-  light: '#fbbf24', climate: '#03a9f4', sensor: '#60a5fa',
-  camera: '#a78bfa', switch: '#34d399', other: '#9ca3af'
+  light: '#fbbf24', climate: '#03a9f4', cover: '#fb923c',
+  sensor: '#60a5fa', camera: '#a78bfa', switch: '#34d399', other: '#9ca3af'
 };
 
 export class EntityLayer {

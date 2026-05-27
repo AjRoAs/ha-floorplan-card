@@ -49,7 +49,8 @@ function parseDoors(rawDoors) {
     rot: door.rot || 0,
     swing: door.swing || 'in',
     door_type: door.door_type || 'single',
-    entities: door.entities || []
+    entities: door.entities || [],
+    ...(door.offset != null ? { offset: door.offset } : {})
   }));
 }
 
@@ -168,6 +169,7 @@ export function yamlToConfig(yamlString) {
     const config = {
       title: parsed.title || '',
       north_offset: parsed.north_offset || 0,
+      scale_factor: typeof parsed.scale_factor === 'number' ? parsed.scale_factor : 1,
       levels: 1,
       floors: [],
       rooms: [],

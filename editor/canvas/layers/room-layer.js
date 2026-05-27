@@ -167,6 +167,7 @@ export class RoomLayer {
 
       handle.on('dragstart', () => {
         this._isDraggingHandle = true;
+        store.pushHistory();
         store.setUI({ subSelection: { kind: 'vertex', roomId: room.id, index: i } });
       });
 
@@ -233,6 +234,7 @@ export class RoomLayer {
 
       handle.on('dblclick', () => {
         if (room.points.length <= 3) return;
+        store.pushHistory();
         const config = store.getState().config;
         store.setConfig({
           rooms: config.rooms.map(r =>
@@ -287,6 +289,7 @@ export class RoomLayer {
 
       handle.on('dragstart', () => {
         this._isDraggingHandle = true;
+        store.pushHistory();
         store.setUI({ subSelection: { kind: 'wall', roomId: room.id, index: i } });
       });
 
@@ -350,6 +353,7 @@ export class RoomLayer {
       });
 
       handle.on('dblclick', () => {
+        store.pushHistory();
         const config = store.getState().config;
         const currentRoom = config.rooms.find(r => r.id === room.id);
         if (!currentRoom) return;

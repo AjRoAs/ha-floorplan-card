@@ -93,6 +93,7 @@ function _buildCeilingSlab(view, rooms, yPos, opacity) {
     });
     const mesh = new THREE.Mesh(geom, mat);
     mesh.position.y = yPos;
+    mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData = { type: 'ceiling', id: room.id };
     view.modelGroup.add(mesh);
@@ -256,6 +257,8 @@ function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
     simpleFixture.rotation.set(0, 0, 0);
     simpleFixture.lookAt(tx, 0, tz);
     simpleFixture.rotateX(Math.PI / 2);
+    simpleFixture.castShadow = true;
+    simpleFixture.receiveShadow = true;
     view.modelGroup.add(simpleFixture);
     mesh = simpleFixture;
 
@@ -279,6 +282,8 @@ function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
     const stripMesh = new THREE.Mesh(geom, mat);
     stripMesh.position.set(x, y, z);
     stripMesh.rotation.y = (resolvedEnt.rot || 0) * Math.PI / 180;
+    stripMesh.castShadow = true;
+    stripMesh.receiveShadow = true;
     view.modelGroup.add(stripMesh);
     mesh = stripMesh;
     bulbMesh = stripMesh;
@@ -292,6 +297,8 @@ function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
     const mat = new THREE.MeshStandardMaterial({ color: THEME.DARK.BACKGROUND, emissive: COLORS.BLACK });
     const bMesh = new THREE.Mesh(geom, mat);
     bMesh.position.copy(light.position);
+    bMesh.castShadow = true;
+    bMesh.receiveShadow = true;
     view.modelGroup.add(bMesh);
     mesh = bMesh;
     bulbMesh = bMesh;
@@ -360,6 +367,8 @@ function _buildCamera(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
     new THREE.BoxGeometry(b.w, b.h, b.d),
     new THREE.MeshStandardMaterial({ color: THEME.DARK.BACKGROUND })
   );
+  body.castShadow = true;
+  body.receiveShadow = true;
   camGroup.add(body);
 
   const l = DIMENSIONS.ENTITIES_3D.CAMERA_LENS;
@@ -367,6 +376,8 @@ function _buildCamera(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
     new THREE.CylinderGeometry(l.r, l.r, l.h, 16),
     new THREE.MeshStandardMaterial({ color: COLORS.CAMERA_LENS_DARK })
   );
+  lens.castShadow = true;
+  lens.receiveShadow = true;
   lens.rotation.x = Math.PI / 2;
   lens.position.z = 6;
   camGroup.add(lens);
@@ -399,6 +410,8 @@ function _buildSensor(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
   const geom = new THREE.CylinderGeometry(DIMENSIONS.SENSOR_SIZE / 2, DIMENSIONS.SENSOR_SIZE / 2, E.SENSOR_CYLINDER_HEIGHT, E.SENSOR_CYLINDER_SEGMENTS);
   geom.rotateX(Math.PI / 2);
   const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ color }));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   sGroup.add(mesh);
 
   view.modelGroup.add(sGroup);
@@ -419,6 +432,8 @@ function _buildClimate(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
     new THREE.BoxGeometry(22, 30, 4),
     new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.4 })
   );
+  panel.castShadow = true;
+  panel.receiveShadow = true;
   panel.userData = { type: 'climate-panel' };
   grp.add(panel);
 
@@ -427,6 +442,8 @@ function _buildClimate(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
     new THREE.CylinderGeometry(8, 8, 2, 24),
     new THREE.MeshStandardMaterial({ color: 0x607d8b, roughness: 0.3 })
   );
+  dial.castShadow = true;
+  dial.receiveShadow = true;
   dial.rotation.x = Math.PI / 2;
   dial.position.z = 3;
   dial.userData = { type: 'climate-dial' };

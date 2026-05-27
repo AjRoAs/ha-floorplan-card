@@ -1,15 +1,9 @@
 import { store } from '../state/editor-store.js';
 import { findContainingRoom } from '../utils/geometry.js';
 import { snapToGridIfEnabled } from '../utils/snap.js';
+import { t } from '../../src/i18n/index.js';
 
-const ENTITY_TYPES = [
-  { id: 'light', label: 'Light' },
-  { id: 'climate', label: 'Climate' },
-  { id: 'sensor', label: 'Sensor' },
-  { id: 'camera', label: 'Camera' },
-  { id: 'switch', label: 'Switch' },
-  { id: 'other', label: 'Other' }
-];
+const ENTITY_TYPE_IDS = ['light', 'climate', 'cover', 'sensor', 'camera', 'switch', 'other'];
 
 export class EntityTool {
   constructor(stage, layer) {
@@ -64,16 +58,16 @@ export class EntityTool {
       padding: 8px; z-index: 1000; box-shadow: 0 4px 12px rgba(0,0,0,0.5);
     `;
     
-    ENTITY_TYPES.forEach(type => {
+    ENTITY_TYPE_IDS.forEach(typeId => {
       const btn = document.createElement('button');
-      btn.textContent = type.label;
+      btn.textContent = t(`common.entityType.${typeId}`);
       btn.style.cssText = `
         display: block; width: 100%; padding: 8px 16px; margin: 4px 0;
         background: #333; border: none; border-radius: 4px;
         color: white; cursor: pointer; text-align: left;
       `;
       btn.onclick = () => {
-        this.placeEntity(pos, room, type.id);
+        this.placeEntity(pos, room, typeId);
         picker.remove();
       };
       picker.appendChild(btn);
@@ -109,6 +103,7 @@ export class EntityTool {
     
     if (type === 'light') entity.light_type = 'bulb';
     
+    store.pushHistory();
     const entities = [...store.getState().config.entities, entity];
     store.setConfig({ entities });
     store.setActiveTool('select');

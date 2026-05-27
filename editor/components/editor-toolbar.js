@@ -766,6 +766,8 @@ export class EditorToolbar extends LitElement {
       <div class="group">
         <div class="group-content" style="gap:8px;">
           <span class="info-text" style="color:#fbbf24;">● ${t('common.entityType.light')}</span>
+          <span class="info-text" style="color:#03a9f4;">● ${t('common.entityType.climate')}</span>
+          <span class="info-text" style="color:#fb923c;">● ${t('common.entityType.cover')}</span>
           <span class="info-text" style="color:#60a5fa;">● ${t('common.entityType.sensor')}</span>
           <span class="info-text" style="color:#a78bfa;">● ${t('common.entityType.camera')}</span>
           <span class="info-text" style="color:#34d399;">● ${t('common.entityType.switch')}</span>
@@ -797,14 +799,15 @@ export class EditorToolbar extends LitElement {
   _duplicateSelection() {
     const multi = store.getState().ui.multiSelection || [];
     if (multi.length > 0) {
-      store.duplicateMultiSelection();
+      store.duplicateMultiSelection(); // pushes its own history
     } else {
-      store.duplicateSelection();
+      store.duplicateSelection(); // pushes its own history via duplicateMultiSelection
     }
   }
 
   _deleteSelection() {
     const multi = store.getState().ui.multiSelection || [];
+    store.pushHistory();
     if (multi.length > 0) {
       store.deleteMultiSelection();
     } else {
@@ -823,7 +826,7 @@ export class EditorToolbar extends LitElement {
   _clearState() {
     if (!confirm(t('editor.file.clearConfirm'))) return;
     autoSave.clear();
-    store.setConfig({ title: '', north_offset: 0, levels: 1, floors: [], rooms: [], doors: [], windows: [], entities: [] });
+    store.setConfig({ title: '', north_offset: 0, levels: 1, floors: [], rooms: [], doors: [], windows: [], entities: [], aesthetics: [] });
     store.setUI({ selection: null, currentFloorIndex: 0 });
   }
 

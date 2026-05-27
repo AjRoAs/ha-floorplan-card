@@ -1,4 +1,5 @@
 import { LitElement, html, svg, css } from 'lit';
+import { t } from '../i18n/index.js';
 import { getProjectedDist } from '../utils/helpers';
 import { getIcon } from '../utils/icons';
 import { DIMENSIONS, COLORS } from '../constants';
@@ -256,11 +257,20 @@ export class FloorplanView2D extends LitElement {
 
       // Generate wall lines path with door cutouts
       const wallSegments = [];
+      const openWallSegments = [];
       const wallIndices = room.walls || [...Array(room.points.length).keys()];
+      const openWallSet = new Set(room.open_walls || []);
 
       wallIndices.forEach(i => {
         const a = room.points[i];
         const b = room.points[(i + 1) % room.points.length];
+        const isOpen = openWallSet.has(i);
+
+        // Open walls render dashed without door cutouts
+        if (isOpen) {
+          openWallSegments.push(`M ${a[0]} ${a[1]} L ${b[0]} ${b[1]}`);
+          return;
+        }
 
         // Find doors on this wall segment
         const doorsOnWall = [];
@@ -314,6 +324,7 @@ export class FloorplanView2D extends LitElement {
       });
 
       const wallPathData = wallSegments.join(' ');
+      const openWallPathData = openWallSegments.join(' ');
 
        let fillColor = room.color;
        let heatmapValue = null;
@@ -346,7 +357,7 @@ export class FloorplanView2D extends LitElement {
                 @click="${() => this._handleRoomClick(room)}"
               />
               <!-- Room walls -->
-              <path 
+              <path
                 class="room-walls ${isEditorSelectedRoom ? 'editor-selected' : ''}"
                 d="${wallPathData}"
                 fill="none"
@@ -355,6 +366,16 @@ export class FloorplanView2D extends LitElement {
                 opacity="${roomOpacity}"
                 @click="${() => this._handleRoomClick(room)}"
               />
+              ${openWallPathData ? svg`
+              <path
+                d="${openWallPathData}"
+                fill="none"
+                stroke="${isEditorSelectedRoom ? '#03a9f4' : COLORS.WALL_2D}"
+                stroke-width="${isEditorSelectedRoom ? 3 : DIMENSIONS.LINE_WIDTH_2D}"
+                stroke-dasharray="8 8"
+                opacity="${roomOpacity * 0.45}"
+                pointer-events="none"
+              />` : ''}
               <!-- Room Label -->
               ${room.center ? svg`
                  <text x="${room.center.x}" y="${room.center.z}"

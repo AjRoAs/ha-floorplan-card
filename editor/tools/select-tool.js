@@ -20,6 +20,8 @@ export class SelectTool {
 
     // Alignment guides for aesthetic smart snap
     this._alignGuideLines = [];
+    // Track whether history was pushed for the current drag (push once per drag)
+    this._didPushHistory = false;
 
     this.handleMouseDown = this.handleMouseDown.bind(this);
     this.handleMouseMove = this.handleMouseMove.bind(this);
@@ -171,6 +173,12 @@ export class SelectTool {
     const dx = pos.x - this.dragStart.x;
     const dy = pos.y - this.dragStart.y;
     const config = store.getState().config;
+
+    // Push history once at the start of a drag so it can be undone in one step
+    if (!this._didPushHistory) {
+      store.pushHistory();
+      this._didPushHistory = true;
+    }
     const ui = store.getState().ui;
 
     // Multi-vertex drag
@@ -318,6 +326,7 @@ export class SelectTool {
       }
     }
     this._clearAlignGuides();
+    this._didPushHistory = false;
     this.isDragging = false;
     this.dragStart = null;
   }
@@ -614,10 +623,12 @@ export class SelectTool {
     const multi = store.getState().ui.multiSubSelection;
     const multiElements = store.getState().ui.multiSelection || [];
     if (multi.length > 0) {
-      store.deleteMultiSubSelection();
+      store.deleteMultiSubSelection(); // pushes its own history
     } else if (multiElements.length > 0) {
+      store.pushHistory();
       store.deleteMultiSelection();
     } else {
+      store.pushHistory();
       store.deleteSelection();
     }
     this.draggedSelection = null;

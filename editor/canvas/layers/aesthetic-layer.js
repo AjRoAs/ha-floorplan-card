@@ -41,7 +41,7 @@ export class AestheticLayer {
 
   render() {
     const { aesthetics = [], rooms } = store.getState().config;
-    const { selection, layerVisibility } = store.getState().ui;
+    const { selection, multiSelection, layerVisibility } = store.getState().ui;
 
     const isVisible = layerVisibility?.aesthetics !== false;
     this.group.visible(isVisible);
@@ -54,7 +54,8 @@ export class AestheticLayer {
 
     const rev = store.configRevision;
     const selHash = selection?.type === 'aesthetic' ? selection.id : '';
-    const hash = `${rev}|${selHash}`;
+    const multiHash = (multiSelection || []).filter(s => s.type === 'aesthetic').map(s => s.id).join(',');
+    const hash = `${rev}|${selHash}|${multiHash}`;
     if (this._lastHash === hash) return;
     this._lastHash = hash;
 
@@ -79,6 +80,7 @@ export class AestheticLayer {
       const typeInfo = TYPE_MAP.get(aesthetic.type) || TYPE_MAP.get('custom');
       const color = aesthetic.color || typeInfo?.color || '#607d8b';
       const isSelected = selection?.type === 'aesthetic' && selection?.id === aesthetic.id;
+      const isMulti = !isSelected && (multiSelection || []).some(s => s.type === 'aesthetic' && s.id === aesthetic.id);
 
       const itemGroup = new Konva.Group({
         x: absX + w / 2,
@@ -89,21 +91,23 @@ export class AestheticLayer {
 
       // Base shape
       const isRound = aesthetic.type === 'table_round' || aesthetic.type === 'plant';
+      const stroke = isSelected ? '#03a9f4' : isMulti ? '#f59e0b' : color;
+      const strokeWidth = isSelected ? 3 : isMulti ? 2.5 : 1.5;
       if (isRound) {
         const r = Math.min(w, d) / 2;
         itemGroup.add(new Konva.Circle({
           radius: r,
           fill: color + 'aa',
-          stroke: isSelected ? '#03a9f4' : color,
-          strokeWidth: isSelected ? 3 : 1.5,
+          stroke,
+          strokeWidth,
         }));
       } else {
         itemGroup.add(new Konva.Rect({
           x: -w / 2, y: -d / 2,
           width: w, height: d,
           fill: color + 'aa',
-          stroke: isSelected ? '#03a9f4' : color,
-          strokeWidth: isSelected ? 3 : 1.5,
+          stroke,
+          strokeWidth,
           cornerRadius: aesthetic.type === 'rug' ? 6 : 3,
         }));
       }

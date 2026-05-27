@@ -1,7 +1,6 @@
 import Konva from 'konva';
 import { store } from '../state/editor-store.js';
 import { snapToGridIfEnabled, smartSnapToWalls, findNearbySharedVertices } from '../utils/snap.js';
-import { findSharedEdgePoints, areSegmentsColinear, isPointOnSegment } from '../utils/geometry.js';
 
 /** Constrain point to angle from last vertex (degrees: 15, 45, 90) */
 function snapPointToAngle(last, cursor, angleStepDeg) {
@@ -348,6 +347,7 @@ export class RoomTool {
       open_walls: []
     };
     
+    store.pushHistory();
     const rooms = [...store.getState().config.rooms, room];
     store.setConfig({ rooms });
     
