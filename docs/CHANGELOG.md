@@ -4,6 +4,42 @@ All notable changes to the project are documented here.
 
 ---
 
+## [Unreleased] — 2026-05-27 (batch 4)
+
+### Refactor — Reorganización de assets (`src/assets/`)
+
+Todos los assets visuales extraídos de `src/utils/` y `src/scene/` a carpetas independientes y editables:
+
+**`src/assets/icons/`**
+- `index.js`: registro de iconos SVG (movido desde `src/utils/icons.js`)
+- `*.svg`: archivos SVG sin cambios
+
+**`src/assets/models2d/`**
+- `doors.js`: definiciones `ShapePrimitive[]` de 6 tipos de puerta (extraídas de `graphics.js`)
+- `windows.js`: definiciones `ShapePrimitive[]` de 9 tipos de ventana (extraídas de `graphics.js`)
+- `renderer.js`: renderizador SVG con Lit (movido desde `graphics-svg.js`)
+- `index.js`: re-exporta todo lo anterior
+
+**`src/assets/models3d/`**
+- `rooms.js`: `buildRoom`, `buildCeilingSlab`
+- `entities.js`: `buildEntities` + builders privados de luz, cámara, sensor, clima
+- `windows.js`: `buildWindows` + 8 tipos de ventana 3D
+- `doors.js`: `buildDoors` + 5 tipos de puerta 3D
+- `aesthetics.js`: `buildAesthetics` con InstancedMesh batching y escaleras
+- `index.js`: re-exporta todos los builders
+
+**`src/assets/index.js`**: índice maestro de todos los assets
+
+**Compatibilidad** — archivos originales convertidos en re-exports sin lógica propia:
+- `src/utils/icons.js` → re-export de `assets/icons/index.js`
+- `src/utils/graphics.js` → re-export de `assets/models2d/`
+- `src/utils/graphics-svg.js` → re-export de `assets/models2d/renderer.js`
+- `src/scene/SceneBuilder.js` → orquestador delgado (~70 líneas) que importa de `assets/models3d/`
+
+Ningún consumidor externo requirió cambio en sus imports. 723 tests: ✓
+
+---
+
 ## [Unreleased] — 2026-05-27 (batch 3)
 
 ### Fix — Auditoría de consistencia (18 correcciones)
