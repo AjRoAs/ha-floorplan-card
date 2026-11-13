@@ -102,7 +102,9 @@ export class EditorStatusbar extends LitElement {
   }
 
   _getCanvas() {
-    return document.querySelector('editor-canvas');
+    // editor-canvas is a sibling inside editor-app's shadow root, so it isn't
+    // reachable via document.querySelector (which only sees the light DOM).
+    return this.getRootNode().querySelector('editor-canvas');
   }
 
   render() {

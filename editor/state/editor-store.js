@@ -689,6 +689,16 @@ export class EditorStore extends EventTarget {
   pushHistory() {
     history.pushState(this.state.config);
     this.updateHistoryUI();
+    // Signal that the imminent setConfig is already recorded, so the canvas's
+    // auto-history listener doesn't record the same edit a second time.
+    this._historyCheckpointed = true;
+  }
+
+  /** Read-and-clear the checkpoint flag set by pushHistory(). */
+  consumeHistoryCheckpoint() {
+    const was = this._historyCheckpointed;
+    this._historyCheckpointed = false;
+    return !!was;
   }
   
   /**
@@ -700,7 +710,7 @@ export class EditorStore extends EventTarget {
       this.state.config = previousConfig;
       this.updateHistoryUI();
       this._configRevision++;
-      this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
+      this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config', fromHistory: true } }));
     }
   }
   
@@ -713,7 +723,7 @@ export class EditorStore extends EventTarget {
       this.state.config = nextConfig;
       this.updateHistoryUI();
       this._configRevision++;
-      this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
+      this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config', fromHistory: true } }));
     }
   }
   

@@ -103,8 +103,24 @@ export class EditorCanvas extends LitElement {
     store.addEventListener('change', (e) => {
       if (e.detail.type === 'config') {
         const newConfig = JSON.stringify(store.getState().config);
+        // undo/redo manage the stacks themselves — re-pushing here would wipe the
+        // redo stack (pushState clears it). Just resync our baseline and skip.
+        if (e.detail.fromHistory) {
+          lastConfig = newConfig;
+          return;
+        }
+        // Edits made through store.pushHistory() (tools, etc.) already recorded the
+        // pre-change snapshot, so don't record it twice.
+        if (store.consumeHistoryCheckpoint()) {
+          lastConfig = newConfig;
+          return;
+        }
         if (newConfig !== lastConfig) {
-          history.pushState(store.getState().config);
+          // Record the snapshot from *before* this change so the first undo reverts
+          // it (the post-change state is already live on screen).
+          history.pushState(JSON.parse(lastConfig));
+          // Refresh undo/redo button state so they enable after an edit.
+          store.updateHistoryUI();
           lastConfig = newConfig;
         }
       }
@@ -188,6 +204,9 @@ export class EditorCanvas extends LitElement {
     this._resizeObserver = new ResizeObserver(() => {
       this.stage.width(container.clientWidth);
       this.stage.height(container.clientHeight);
+      // Grid lines span the visible area, which depends on stage size — regenerate
+      // them so the grid keeps filling the canvas after a resize.
+      this.gridLayer.draw();
       this.stage.batchDraw();
     });
     this._resizeObserver.observe(container);

@@ -50,7 +50,6 @@ export class PreviewPanel extends LitElement {
   `;
 
   static properties = {
-    _viewMode: { state: true },
     _cardLoaded: { state: true },
     _entityOverrides: { state: true },
     _toggleables: { state: true },
@@ -60,7 +59,6 @@ export class PreviewPanel extends LitElement {
 
   constructor() {
     super();
-    this._viewMode = '2D';
     this._cardLoaded = false;
     this._entityOverrides = {};
     this._toggleables = [];
@@ -215,10 +213,6 @@ export class PreviewPanel extends LitElement {
   render() {
     return html`
       <div class="toolbar">
-        <button class="${this._viewMode === '2D' ? 'active' : ''}"
-                @click="${() => this._viewMode = '2D'}">2D</button>
-        <button class="${this._viewMode === '3D' ? 'active' : ''}"
-                @click="${() => this._viewMode = '3D'}">3D</button>
         <span style="flex:1"></span>
         <button @click="${() => this._pushConfigToCard()}" title="${t('editor.preview.refreshTip')}">⟳ ${t('editor.preview.refresh')}</button>
       </div>

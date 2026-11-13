@@ -142,6 +142,8 @@ export class EditorToolbar extends LitElement {
       height: 72px;
       padding: 0 8px;
       gap: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
     }
 
     /* ── Ribbon group ── */
@@ -150,6 +152,7 @@ export class EditorToolbar extends LitElement {
       flex-direction: column;
       border-right: 1px solid #333;
       padding: 0 10px;
+      flex: none;
     }
     .group:last-child { border-right: none; }
     .group-content {
@@ -275,6 +278,7 @@ export class EditorToolbar extends LitElement {
       padding: 0 8px;
       display: flex;
       align-items: center;
+      white-space: nowrap;
     }
 
     /* ── Opacity slider ── */
@@ -395,6 +399,8 @@ export class EditorToolbar extends LitElement {
   render() {
     const pending = this.importPending;
     const hasSelection = !!this.selection || (this.multiSelection?.length ?? 0) > 0;
+    // YAML/Preview replace the canvas, so the canvas-editing ribbon doesn't apply there.
+    const isPanel = this.sidebarTab === 'yaml' || this.sidebarTab === 'preview';
     return html`
       ${pending ? html`
       <div class="import-overlay" @click="${this._cancelImport}">
@@ -457,12 +463,14 @@ export class EditorToolbar extends LitElement {
         </div>
       </div>
 
-      <!-- Ribbon content per tab -->
-      <div class="ribbon">
-        ${this.activeTab === 'piso' ? this._renderPiso() : ''}
-        ${this.activeTab === 'habitacion' ? this._renderHabitacion() : ''}
-        ${this.activeTab === 'entidades' ? this._renderEntidades() : ''}
-      </div>
+      <!-- Ribbon content per tab (hidden for full-area YAML/Preview views) -->
+      ${isPanel ? '' : html`
+        <div class="ribbon">
+          ${this.activeTab === 'piso' ? this._renderPiso() : ''}
+          ${this.activeTab === 'habitacion' ? this._renderHabitacion() : ''}
+          ${this.activeTab === 'entidades' ? this._renderEntidades() : ''}
+        </div>
+      `}
     `;
   }
 
