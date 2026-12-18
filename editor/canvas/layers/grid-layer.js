@@ -11,9 +11,15 @@ export class GridLayer {
 
     this._lastDrawState = null;
 
-    store.addEventListener('change', (e) => {
-      if (e.detail.type === 'ui') {
-        // Only redraw when grid-relevant state changes (not mousePos, selection, etc.)
+    // Single lightweight Konva.Shape draws entire adaptive grid + origin axes in one pass
+    this._shape = new Konva.Shape({
+      listening: false,
+      sceneFunc: (ctx) => this._drawScene(ctx),
+    });
+    this.group.add(this._shape);
+
+    this._onStoreChange = (e) => {
+      if (e.detail?.type === 'ui') {
         const ui = store.getState().ui;
         const key = `${ui.grid.visible}_${ui.grid.size}_${ui.zoom}_${stage.x()}_${stage.y()}`;
         if (key !== this._lastDrawState) {
@@ -21,28 +27,20 @@ export class GridLayer {
           this.draw();
         }
       }
-    });
+    };
+    store.addEventListener('change', this._onStoreChange);
 
     this.draw();
   }
 
-  draw() {
+  _drawScene(ctx) {
     const { grid } = store.getState().ui;
+    if (!grid?.visible) return;
 
-    if (!grid.visible) {
-      this.group.visible(false);
-      this.layer.batchDraw();
-      return;
-    }
-
-    this.group.visible(true);
-    this.group.destroyChildren();
-
-    // Misma coordenadas que el contenido (cm): área visible según stage scale/position
-    const scaleX = this.stage.scaleX();
-    const scaleY = this.stage.scaleY();
-    const stageX = this.stage.x();
-    const stageY = this.stage.y();
+    const scaleX = Math.max(0.01, this.stage.scaleX() || 1);
+    const scaleY = Math.max(0.01, this.stage.scaleY() || 1);
+    const stageX = this.stage.x() || 0;
+    const stageY = this.stage.y() || 0;
     const width = this.stage.width();
     const height = this.stage.height();
 
@@ -51,30 +49,79 @@ export class GridLayer {
     const yMin = -stageY / scaleY;
     const yMax = (-stageY + height) / scaleY;
 
-    const gridSize = grid.size; // paso en cm
-    const xStart = Math.floor(xMin / gridSize) * gridSize;
-    const xEnd = Math.ceil(xMax / gridSize) * gridSize;
-    const yStart = Math.floor(yMin / gridSize) * gridSize;
-    const yEnd = Math.ceil(yMax / gridSize) * gridSize;
-
-    for (let x = xStart; x <= xEnd; x += gridSize) {
-      const isMajor = Math.round(x / gridSize) % 5 === 0;
-      this.group.add(new Konva.Line({
-        points: [x, yStart, x, yEnd],
-        stroke: isMajor ? '#444' : '#333',
-        strokeWidth: 1
-      }));
+    // Guard against invalid/negative gridSize and apply LOD when zoomed out
+    let step = Math.max(1, Number(grid.size) || 10);
+    while (step * scaleX < 8 && step < 10000) {
+      step *= step < 50 ? 2 : 5;
     }
+    const majorStep = step * 5;
 
-    for (let y = yStart; y <= yEnd; y += gridSize) {
-      const isMajor = Math.round(y / gridSize) % 5 === 0;
-      this.group.add(new Konva.Line({
-        points: [xStart, y, xEnd, y],
-        stroke: isMajor ? '#444' : '#333',
-        strokeWidth: 1
-      }));
+    const xStart = Math.floor(xMin / step) * step;
+    const xEnd = Math.ceil(xMax / step) * step;
+    const yStart = Math.floor(yMin / step) * step;
+    const yEnd = Math.ceil(yMax / step) * step;
+
+    const invScale = 1 / scaleX;
+
+    // Minor lines
+    ctx.beginPath();
+    ctx.strokeStyle = '#2b2b2b';
+    ctx.lineWidth = invScale;
+    for (let x = xStart; x <= xEnd; x += step) {
+      if (Math.abs(x % majorStep) < 0.001) continue;
+      ctx.moveTo(x, yStart);
+      ctx.lineTo(x, yEnd);
     }
+    for (let y = yStart; y <= yEnd; y += step) {
+      if (Math.abs(y % majorStep) < 0.001) continue;
+      ctx.moveTo(xStart, y);
+      ctx.lineTo(xEnd, y);
+    }
+    ctx.stroke();
 
+    // Major lines
+    ctx.beginPath();
+    ctx.strokeStyle = '#3f3f46';
+    ctx.lineWidth = invScale;
+    for (let x = Math.floor(xMin / majorStep) * majorStep; x <= xEnd; x += majorStep) {
+      if (Math.abs(x) < 0.001) continue;
+      ctx.moveTo(x, yStart);
+      ctx.lineTo(x, yEnd);
+    }
+    for (let y = Math.floor(yMin / majorStep) * majorStep; y <= yEnd; y += majorStep) {
+      if (Math.abs(y) < 0.001) continue;
+      ctx.moveTo(xStart, y);
+      ctx.lineTo(xEnd, y);
+    }
+    ctx.stroke();
+
+    // Origin axes (X=0, Z=0) for spatial orientation
+    if (0 >= xStart && 0 <= xEnd) {
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.45)';
+      ctx.lineWidth = 1.5 * invScale;
+      ctx.moveTo(0, yStart);
+      ctx.lineTo(0, yEnd);
+      ctx.stroke();
+    }
+    if (0 >= yStart && 0 <= yEnd) {
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
+      ctx.lineWidth = 1.5 * invScale;
+      ctx.moveTo(xStart, 0);
+      ctx.lineTo(xEnd, 0);
+      ctx.stroke();
+    }
+  }
+
+  draw() {
+    const { grid } = store.getState().ui;
+    this.group.visible(Boolean(grid?.visible));
     this.layer.batchDraw();
+  }
+
+  destroy() {
+    store.removeEventListener('change', this._onStoreChange);
+    this.layer.destroy();
   }
 }

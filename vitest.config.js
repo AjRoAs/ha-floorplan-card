@@ -12,7 +12,6 @@ export default defineConfig({
         'node_modules/**',
         'dist/**',
         '**/*.test.js',
-        'dev/**',
         'vite.config.js',
         'vitest.config.js'
       ]

@@ -1,13 +1,71 @@
 import * as THREE from 'three';
 import { DIMENSIONS, COLORS } from '../../constants.js';
 import { resolveWindowConfig } from '../../utils/configResolver.js';
+import { getProjectedDist } from '../../utils/helpers.js';
 
-export function buildWindows(view, WALL_THICKNESS, floorConfig = null, yOffset = 0) {
-  const windows = (floorConfig || view.config).windows;
-  if (!windows) return;
+function _findHostWallLength(win, rooms) {
+  if (!rooms?.length) return DIMENSIONS.DEFAULT_WALL_LENGTH;
+  for (const room of rooms) {
+    const pts = room.points || [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      if (getProjectedDist(win.x, win.z, a[0], a[1], b[0], b[1]) !== null) {
+        return Math.hypot(b[0] - a[0], b[1] - a[1]);
+      }
+    }
+  }
+  return DIMENSIONS.DEFAULT_WALL_LENGTH;
+}
 
-  windows.forEach(win => {
-    const resolvedWin = resolveWindowConfig(win, DIMENSIONS.DEFAULT_WALL_LENGTH, DIMENSIONS.WALL_HEIGHT);
+function _addOuterFrame(group, width, height, frameThick, frameDepth, frameMat, castShadow) {
+  const top = new THREE.Mesh(new THREE.BoxGeometry(width + frameThick * 2, frameThick, frameDepth), frameMat);
+  top.position.y = height / 2 + frameThick / 2;
+  top.castShadow = castShadow;
+  top.receiveShadow = true;
+  group.add(top);
+
+  const bot = top.clone();
+  bot.position.y = -height / 2 - frameThick / 2;
+  group.add(bot);
+
+  const sideGeom = new THREE.BoxGeometry(frameThick, height, frameDepth);
+  const left = new THREE.Mesh(sideGeom, frameMat);
+  left.position.x = -width / 2 - frameThick / 2;
+  left.castShadow = castShadow;
+  left.receiveShadow = true;
+  group.add(left);
+
+  const right = left.clone();
+  right.position.x = width / 2 + frameThick / 2;
+  group.add(right);
+}
+
+export function buildWindows(view, WALL_THICKNESS, floorConfig = null, yOffset = 0, opacity = 1.0) {
+  const cfg = floorConfig || view.config;
+  const windows = cfg.windows;
+  if (!windows?.length) return;
+
+  const castShadow = opacity >= 1;
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: COLORS.WINDOW_GLASS,
+    transparent: true,
+    opacity: DIMENSIONS.ENTITIES_3D.WINDOW_GLASS_OPACITY * opacity,
+    roughness: 0.12,
+    metalness: 0.25,
+    side: THREE.DoubleSide,
+  });
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: COLORS.WINDOW_FRAME,
+    roughness: 0.5,
+    metalness: 0.2,
+    transparent: opacity < 1,
+    opacity,
+  });
+
+  windows.forEach((win) => {
+    const wallLen = _findHostWallLength(win, cfg.rooms);
+    const resolvedWin = resolveWindowConfig(win, wallLen, DIMENSIONS.WALL_HEIGHT);
     const width = resolvedWin.w;
     const height = resolvedWin.h;
     const glassThickness = 2;
@@ -21,15 +79,33 @@ export function buildWindows(view, WALL_THICKNESS, floorConfig = null, yOffset =
 
     const winType = resolvedWin.window_type || 'standard';
     switch (winType) {
-      case 'sliding':        _buildWindowSliding(group, width, height, glassThickness, frameThick, frameDepth); break;
-      case 'picture':        _buildWindowPicture(group, width, height, glassThickness, frameThick, frameDepth); break;
-      case 'picture-double': _buildWindowPictureDouble(group, width, height, glassThickness, frameThick, frameDepth); break;
-      case 'picture-triple': _buildWindowPictureTriple(group, width, height, glassThickness, frameThick, frameDepth); break;
-      case 'french':         _buildWindowFrench(group, width, height, glassThickness, frameThick, frameDepth); break;
-      case 'full-wall':      _buildWindowFullWall(group, width, height, glassThickness, frameThick, frameDepth); break;
-      case 'casement':       _buildWindowCasement(group, width, height, glassThickness, frameThick, frameDepth); break;
-      case 'custom':         _buildWindowCustom(group, width, height, glassThickness); break;
-      default:               _buildWindowStandard(group, width, height, glassThickness, frameThick, frameDepth); break;
+      case 'sliding':
+        _buildWindowSliding(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow);
+        break;
+      case 'picture':
+        _buildWindowPicture(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow);
+        break;
+      case 'picture-double':
+        _buildWindowMultiPane(group, width, height, glassThickness, frameThick, frameDepth, 2, glassMat, frameMat, castShadow);
+        break;
+      case 'picture-triple':
+        _buildWindowMultiPane(group, width, height, glassThickness, frameThick, frameDepth, 3, glassMat, frameMat, castShadow);
+        break;
+      case 'french':
+        _buildWindowFrench(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow);
+        break;
+      case 'full-wall':
+        _buildWindowFullWall(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow);
+        break;
+      case 'casement':
+        _buildWindowCasement(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow);
+        break;
+      case 'custom':
+        _buildWindowCustom(group, width, height, glassThickness, glassMat);
+        break;
+      default:
+        _buildWindowStandard(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow);
+        break;
     }
 
     view.modelGroup.add(group);
@@ -37,50 +113,14 @@ export function buildWindows(view, WALL_THICKNESS, floorConfig = null, yOffset =
   });
 }
 
-function _buildWindowStandard(group, width, height, glassThickness, frameThick, frameDepth) {
-  const pane = new THREE.Mesh(
-    new THREE.BoxGeometry(width, height, glassThickness),
-    new THREE.MeshPhysicalMaterial({
-      color: COLORS.WINDOW_GLASS, transparent: true,
-      opacity: DIMENSIONS.ENTITIES_3D.WINDOW_GLASS_OPACITY,
-      roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide
-    })
-  );
-  pane.castShadow = false;
+function _buildWindowStandard(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow) {
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(width, height, glassThickness), glassMat);
   pane.receiveShadow = true;
   group.add(pane);
-
-  const frameMat = new THREE.MeshStandardMaterial({ color: COLORS.WINDOW_FRAME });
-
-  const top = new THREE.Mesh(new THREE.BoxGeometry(width + frameThick * 2, frameThick, frameDepth), frameMat);
-  top.position.y = height / 2 + frameThick / 2;
-  top.castShadow = true;
-  top.receiveShadow = true;
-  group.add(top);
-
-  const bot = top.clone();
-  bot.position.y = -height / 2 - frameThick / 2;
-  group.add(bot);
-
-  const sideGeom = new THREE.BoxGeometry(frameThick, height, frameDepth);
-  const left = new THREE.Mesh(sideGeom, frameMat);
-  left.position.x = -width / 2 - frameThick / 2;
-  left.castShadow = true;
-  left.receiveShadow = true;
-  group.add(left);
-
-  const right = left.clone();
-  right.position.x = width / 2 + frameThick / 2;
-  group.add(right);
+  _addOuterFrame(group, width, height, frameThick, frameDepth, frameMat, castShadow);
 }
 
-function _buildWindowSliding(group, width, height, glassThickness, frameThick, frameDepth) {
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: COLORS.WINDOW_GLASS, transparent: true,
-    opacity: DIMENSIONS.ENTITIES_3D.WINDOW_GLASS_OPACITY,
-    roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide
-  });
-  const frameMat = new THREE.MeshStandardMaterial({ color: COLORS.WINDOW_FRAME });
+function _buildWindowSliding(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow) {
   const halfW = width / 2;
   const mullionW = 3;
 
@@ -90,283 +130,88 @@ function _buildWindowSliding(group, width, height, glassThickness, frameThick, f
   group.add(leftPane);
 
   const rightPane = new THREE.Mesh(new THREE.BoxGeometry(halfW - mullionW / 2, height, glassThickness), glassMat);
-  rightPane.position.x = halfW / 2;
-  rightPane.position.z = glassThickness;
+  rightPane.position.set(halfW / 2, 0, glassThickness);
   rightPane.receiveShadow = true;
   group.add(rightPane);
 
   const mullion = new THREE.Mesh(new THREE.BoxGeometry(mullionW, height, frameDepth), frameMat);
-  mullion.castShadow = true;
+  mullion.castShadow = castShadow;
   mullion.receiveShadow = true;
   group.add(mullion);
 
-  const top = new THREE.Mesh(new THREE.BoxGeometry(width + frameThick * 2, frameThick, frameDepth), frameMat);
-  top.position.y = height / 2 + frameThick / 2;
-  top.castShadow = true;
-  top.receiveShadow = true;
-  group.add(top);
-
-  const bot = top.clone();
-  bot.position.y = -height / 2 - frameThick / 2;
-  group.add(bot);
-
-  const sideGeom = new THREE.BoxGeometry(frameThick, height, frameDepth);
-  const left = new THREE.Mesh(sideGeom, frameMat);
-  left.position.x = -width / 2 - frameThick / 2;
-  left.castShadow = true;
-  left.receiveShadow = true;
-  group.add(left);
-
-  const right = left.clone();
-  right.position.x = width / 2 + frameThick / 2;
-  group.add(right);
+  _addOuterFrame(group, width, height, frameThick, frameDepth, frameMat, castShadow);
 }
 
-function _buildWindowPicture(group, width, height, glassThickness, frameThick, frameDepth) {
-  const thickFrame = frameThick * 1.5;
+function _buildWindowPicture(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow) {
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(width, height, glassThickness), glassMat);
+  pane.receiveShadow = true;
+  group.add(pane);
+  _addOuterFrame(group, width, height, frameThick * 0.6, frameDepth, frameMat, castShadow);
+}
 
-  const pane = new THREE.Mesh(
-    new THREE.BoxGeometry(width, height, glassThickness),
-    new THREE.MeshPhysicalMaterial({
-      color: COLORS.WINDOW_GLASS, transparent: true,
-      opacity: DIMENSIONS.ENTITIES_3D.WINDOW_GLASS_OPACITY,
-      roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide
-    })
-  );
+function _buildWindowMultiPane(group, width, height, glassThickness, frameThick, frameDepth, panes, glassMat, frameMat, castShadow) {
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(width, height, glassThickness), glassMat);
   pane.receiveShadow = true;
   group.add(pane);
 
-  const frameMat = new THREE.MeshStandardMaterial({ color: COLORS.WINDOW_FRAME });
-
-  const top = new THREE.Mesh(new THREE.BoxGeometry(width + thickFrame * 2, thickFrame, frameDepth), frameMat);
-  top.position.y = height / 2 + thickFrame / 2;
-  top.castShadow = true;
-  top.receiveShadow = true;
-  group.add(top);
-
-  const bot = top.clone();
-  bot.position.y = -height / 2 - thickFrame / 2;
-  group.add(bot);
-
-  const sideGeom = new THREE.BoxGeometry(thickFrame, height, frameDepth);
-  const left = new THREE.Mesh(sideGeom, frameMat);
-  left.position.x = -width / 2 - thickFrame / 2;
-  left.castShadow = true;
-  left.receiveShadow = true;
-  group.add(left);
-
-  const right = left.clone();
-  right.position.x = width / 2 + thickFrame / 2;
-  group.add(right);
+  const mullionW = 3;
+  const step = width / panes;
+  for (let i = 1; i < panes; i++) {
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(mullionW, height, frameDepth * 0.8), frameMat);
+    mullion.position.x = -width / 2 + i * step;
+    mullion.castShadow = castShadow;
+    mullion.receiveShadow = true;
+    group.add(mullion);
+  }
+  _addOuterFrame(group, width, height, frameThick * 0.7, frameDepth, frameMat, castShadow);
 }
 
-function _buildWindowPictureDouble(group, width, height, glassThickness, frameThick, frameDepth) {
-  const thickFrame = frameThick * 1.5;
-  const mullionW = 4;
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: COLORS.WINDOW_GLASS, transparent: true,
-    opacity: DIMENSIONS.ENTITIES_3D.WINDOW_GLASS_OPACITY,
-    roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide
-  });
-  const frameMat = new THREE.MeshStandardMaterial({ color: COLORS.WINDOW_FRAME });
-
-  const halfW = (width - mullionW) / 2;
-  const leftPane = new THREE.Mesh(new THREE.BoxGeometry(halfW, height, glassThickness), glassMat);
-  leftPane.position.x = -(halfW + mullionW) / 2;
-  leftPane.receiveShadow = true;
-  group.add(leftPane);
-
-  const rightPane = new THREE.Mesh(new THREE.BoxGeometry(halfW, height, glassThickness), glassMat);
-  rightPane.position.x = (halfW + mullionW) / 2;
-  rightPane.receiveShadow = true;
-  group.add(rightPane);
-
-  const mullion = new THREE.Mesh(new THREE.BoxGeometry(mullionW, height, frameDepth), frameMat);
-  mullion.castShadow = true;
-  mullion.receiveShadow = true;
-  group.add(mullion);
-
-  const top = new THREE.Mesh(new THREE.BoxGeometry(width + thickFrame * 2, thickFrame, frameDepth), frameMat);
-  top.position.y = height / 2 + thickFrame / 2;
-  top.castShadow = true;
-  top.receiveShadow = true;
-  group.add(top);
-
-  const bot = top.clone();
-  bot.position.y = -height / 2 - thickFrame / 2;
-  group.add(bot);
-
-  const sideGeom = new THREE.BoxGeometry(thickFrame, height, frameDepth);
-  const left = new THREE.Mesh(sideGeom, frameMat);
-  left.position.x = -width / 2 - thickFrame / 2;
-  left.castShadow = true;
-  left.receiveShadow = true;
-  group.add(left);
-
-  const right = left.clone();
-  right.position.x = width / 2 + thickFrame / 2;
-  group.add(right);
-}
-
-function _buildWindowPictureTriple(group, width, height, glassThickness, frameThick, frameDepth) {
-  const thickFrame = frameThick * 1.5;
-  const mullionW = 4;
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: COLORS.WINDOW_GLASS, transparent: true,
-    opacity: DIMENSIONS.ENTITIES_3D.WINDOW_GLASS_OPACITY,
-    roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide
-  });
-  const frameMat = new THREE.MeshStandardMaterial({ color: COLORS.WINDOW_FRAME });
-
-  const paneW = (width - mullionW * 2) / 3;
-
-  const leftPane = new THREE.Mesh(new THREE.BoxGeometry(paneW, height, glassThickness), glassMat);
-  leftPane.position.x = -paneW - mullionW;
-  leftPane.receiveShadow = true;
-  group.add(leftPane);
-
-  const centerPane = new THREE.Mesh(new THREE.BoxGeometry(paneW, height, glassThickness), glassMat);
-  centerPane.receiveShadow = true;
-  group.add(centerPane);
-
-  const rightPane = new THREE.Mesh(new THREE.BoxGeometry(paneW, height, glassThickness), glassMat);
-  rightPane.position.x = paneW + mullionW;
-  rightPane.receiveShadow = true;
-  group.add(rightPane);
-
-  const m1 = new THREE.Mesh(new THREE.BoxGeometry(mullionW, height, frameDepth), frameMat);
-  m1.position.x = -(paneW / 2 + mullionW / 2);
-  m1.castShadow = true;
-  m1.receiveShadow = true;
-  group.add(m1);
-
-  const m2 = m1.clone();
-  m2.position.x = paneW / 2 + mullionW / 2;
-  group.add(m2);
-
-  const top = new THREE.Mesh(new THREE.BoxGeometry(width + thickFrame * 2, thickFrame, frameDepth), frameMat);
-  top.position.y = height / 2 + thickFrame / 2;
-  top.castShadow = true;
-  top.receiveShadow = true;
-  group.add(top);
-
-  const bot = top.clone();
-  bot.position.y = -height / 2 - thickFrame / 2;
-  group.add(bot);
-
-  const sideGeom = new THREE.BoxGeometry(thickFrame, height, frameDepth);
-  const left = new THREE.Mesh(sideGeom, frameMat);
-  left.position.x = -width / 2 - thickFrame / 2;
-  left.castShadow = true;
-  left.receiveShadow = true;
-  group.add(left);
-
-  const right = left.clone();
-  right.position.x = width / 2 + thickFrame / 2;
-  group.add(right);
-}
-
-function _buildWindowFrench(group, width, height, glassThickness, frameThick, frameDepth) {
-  const mullionW = 4;
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: COLORS.WINDOW_GLASS, transparent: true,
-    opacity: DIMENSIONS.ENTITIES_3D.WINDOW_GLASS_OPACITY,
-    roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide
-  });
-  const frameMat = new THREE.MeshStandardMaterial({ color: COLORS.WINDOW_FRAME });
-
-  const halfW = (width - mullionW) / 2;
-  const leftPane = new THREE.Mesh(new THREE.BoxGeometry(halfW, height, glassThickness), glassMat);
-  leftPane.position.x = -(halfW + mullionW) / 2;
-  leftPane.receiveShadow = true;
-  group.add(leftPane);
-
-  const rightPane = new THREE.Mesh(new THREE.BoxGeometry(halfW, height, glassThickness), glassMat);
-  rightPane.position.x = (halfW + mullionW) / 2;
-  rightPane.receiveShadow = true;
-  group.add(rightPane);
-
-  const mullion = new THREE.Mesh(new THREE.BoxGeometry(mullionW, height, frameDepth), frameMat);
-  mullion.castShadow = true;
-  mullion.receiveShadow = true;
-  group.add(mullion);
-
-  const top = new THREE.Mesh(new THREE.BoxGeometry(width + frameThick * 2, frameThick, frameDepth), frameMat);
-  top.position.y = height / 2 + frameThick / 2;
-  top.castShadow = true;
-  top.receiveShadow = true;
-  group.add(top);
-
-  const botThick = frameThick * 2;
-  const bot = new THREE.Mesh(new THREE.BoxGeometry(width + frameThick * 2, botThick, frameDepth), frameMat);
-  bot.position.y = -height / 2 - botThick / 2;
-  bot.castShadow = true;
-  bot.receiveShadow = true;
-  group.add(bot);
-
-  const sideGeom = new THREE.BoxGeometry(frameThick, height, frameDepth);
-  const left = new THREE.Mesh(sideGeom, frameMat);
-  left.position.x = -width / 2 - frameThick / 2;
-  left.castShadow = true;
-  left.receiveShadow = true;
-  group.add(left);
-
-  const right = left.clone();
-  right.position.x = width / 2 + frameThick / 2;
-  group.add(right);
-}
-
-function _buildWindowFullWall(group, width, height, glassThickness, frameThick, frameDepth) {
-  const thinFrame = frameThick * 0.5;
-
-  const pane = new THREE.Mesh(
-    new THREE.BoxGeometry(width, height, glassThickness),
-    new THREE.MeshPhysicalMaterial({
-      color: COLORS.WINDOW_GLASS, transparent: true,
-      opacity: DIMENSIONS.ENTITIES_3D.WINDOW_GLASS_OPACITY,
-      roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide
-    })
-  );
+function _buildWindowFrench(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow) {
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(width, height, glassThickness), glassMat);
   pane.receiveShadow = true;
   group.add(pane);
 
-  const frameMat = new THREE.MeshStandardMaterial({ color: COLORS.WINDOW_FRAME });
+  const mullionW = 3;
+  const centerMullion = new THREE.Mesh(new THREE.BoxGeometry(mullionW, height, frameDepth), frameMat);
+  centerMullion.castShadow = castShadow;
+  group.add(centerMullion);
 
-  const top = new THREE.Mesh(new THREE.BoxGeometry(width + thinFrame * 2, thinFrame, frameDepth), frameMat);
-  top.position.y = height / 2 + thinFrame / 2;
-  top.castShadow = true;
-  top.receiveShadow = true;
-  group.add(top);
+  const transom = new THREE.Mesh(new THREE.BoxGeometry(width, mullionW, frameDepth * 0.7), frameMat);
+  transom.position.y = height * 0.2;
+  transom.castShadow = castShadow;
+  group.add(transom);
 
-  const bot = top.clone();
-  bot.position.y = -height / 2 - thinFrame / 2;
-  group.add(bot);
-
-  const sideGeom = new THREE.BoxGeometry(thinFrame, height, frameDepth);
-  const left = new THREE.Mesh(sideGeom, frameMat);
-  left.position.x = -width / 2 - thinFrame / 2;
-  left.castShadow = true;
-  left.receiveShadow = true;
-  group.add(left);
-
-  const right = left.clone();
-  right.position.x = width / 2 + thinFrame / 2;
-  group.add(right);
+  _addOuterFrame(group, width, height, frameThick, frameDepth, frameMat, castShadow);
 }
 
-function _buildWindowCasement(group, width, height, glassThickness, frameThick, frameDepth) {
-  _buildWindowStandard(group, width, height, glassThickness, frameThick, frameDepth);
+function _buildWindowFullWall(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow) {
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(width, height, glassThickness), glassMat);
+  pane.receiveShadow = true;
+  group.add(pane);
+  _addOuterFrame(group, width, height, frameThick * 0.4, frameDepth, frameMat, castShadow);
 }
 
-function _buildWindowCustom(group, width, height, glassThickness) {
-  const pane = new THREE.Mesh(
-    new THREE.BoxGeometry(width, height, glassThickness),
-    new THREE.MeshPhysicalMaterial({
-      color: COLORS.WINDOW_GLASS, transparent: true,
-      opacity: DIMENSIONS.ENTITIES_3D.WINDOW_GLASS_OPACITY * 0.7,
-      roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide
-    })
-  );
+function _buildWindowCasement(group, width, height, glassThickness, frameThick, frameDepth, glassMat, frameMat, castShadow) {
+  const pivot = new THREE.Group();
+  pivot.position.set(-width / 2, 0, 0);
+  pivot.rotation.y = Math.PI / 8;
+
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(width, height, glassThickness), glassMat);
+  pane.position.x = width / 2;
+  pane.receiveShadow = true;
+  pivot.add(pane);
+
+  const sash = new THREE.Mesh(new THREE.BoxGeometry(3, height, 4), frameMat);
+  sash.position.x = width;
+  sash.castShadow = castShadow;
+  pivot.add(sash);
+
+  group.add(pivot);
+  _addOuterFrame(group, width, height, frameThick, frameDepth, frameMat, castShadow);
+}
+
+function _buildWindowCustom(group, width, height, glassThickness, glassMat) {
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(width, height, glassThickness), glassMat);
   pane.receiveShadow = true;
   group.add(pane);
 }

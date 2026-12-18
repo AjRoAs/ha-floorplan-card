@@ -1,5 +1,16 @@
 import { store } from '../state/editor-store.js';
-import { history } from '../state/history.js';
+
+function isEditableTarget(e) {
+  const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+  for (const el of path) {
+    if (!el || el === window || el === document) continue;
+    const tag = el.tagName?.toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (el.isContentEditable) return true;
+    if (el.classList?.contains('cm-editor') || el.classList?.contains('cm-content')) return true;
+  }
+  return false;
+}
 
 export class ShortcutManager {
   constructor() {
@@ -15,14 +26,13 @@ export class ShortcutManager {
   }
 
   handleKeyDown(e) {
-    // Don't trigger shortcuts when typing in inputs
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
-      return;
-    }
+    // Respect inputs, textareas, selects, and CodeMirror inside Shadow DOM
+    if (isEditableTarget(e)) return;
 
     const key = e.key.toLowerCase();
     const ctrl = e.ctrlKey || e.metaKey;
     const shift = e.shiftKey;
+    const alt = e.altKey;
 
     // Undo: Ctrl+Z
     if (ctrl && key === 'z' && !shift) {
@@ -31,19 +41,19 @@ export class ShortcutManager {
       return;
     }
 
-    // Redo: Ctrl+Shift+Z
-    if (ctrl && key === 'z' && shift) {
+    // Redo: Ctrl+Shift+Z or Ctrl+Y
+    if ((ctrl && key === 'z' && shift) || (ctrl && key === 'y')) {
       e.preventDefault();
       store.redo();
       return;
     }
 
-    // Ctrl+A: select all vertices in active room
+    // Ctrl+A: select all vertices/walls in active room (editPoints mode)
     if (ctrl && key === 'a') {
-      e.preventDefault();
       const ui = store.getState().ui;
       if (ui.editPoints && ui.selection?.type === 'room') {
-        const room = store.getState().config.rooms.find(r => r.id === ui.selection.id);
+        e.preventDefault();
+        const room = store.getState().config.rooms.find((r) => r.id === ui.selection.id);
         if (room) {
           const items = [];
           for (let i = 0; i < room.points.length; i++) {
@@ -58,12 +68,22 @@ export class ShortcutManager {
       return;
     }
 
-    // Ctrl+D: deselect multi-selection
+    // Ctrl+D: duplicate selected element(s) or clear multi-sub-selection
     if (ctrl && key === 'd') {
       e.preventDefault();
-      store.clearMultiSubSelection();
+      const ui = store.getState().ui;
+      if (ui.multiSubSelection?.length > 0) {
+        store.clearMultiSubSelection();
+      } else if (ui.multiSelection?.length > 0) {
+        store.duplicateMultiSelection();
+      } else if (ui.selection) {
+        store.duplicateSelection?.();
+      }
       return;
     }
+
+    // Do not intercept browser shortcuts (Ctrl+S, Ctrl+G, Ctrl+1..6, Alt+...)
+    if (ctrl || alt) return;
 
     // Delete: Delete or Backspace
     if (key === 'delete' || key === 'backspace') {
@@ -78,6 +98,8 @@ export class ShortcutManager {
       const ui = store.getState().ui;
       if (ui.multiSubSelection?.length > 0) {
         store.clearMultiSubSelection();
+      } else if (ui.multiSelection?.length > 0) {
+        store.clearMultiSelection();
       } else if (ui.editPoints) {
         store.setUI({ editPoints: false, subSelection: null, selection: null });
       } else if (ui.selection) {
@@ -87,22 +109,22 @@ export class ShortcutManager {
       return;
     }
 
-    // G: Toggle grid
+    // G: Toggle grid visibility
     if (key === 'g') {
       e.preventDefault();
       const grid = store.getState().ui.grid;
       store.setUI({
-        grid: { ...grid, visible: !grid.visible }
+        grid: { ...grid, visible: !grid.visible },
       });
       return;
     }
 
-    // S: Toggle snap
+    // S: Toggle grid snap
     if (key === 's') {
       e.preventDefault();
       const grid = store.getState().ui.grid;
       store.setUI({
-        grid: { ...grid, snap: !grid.snap }
+        grid: { ...grid, snap: !grid.snap },
       });
       return;
     }
@@ -137,9 +159,11 @@ export class ShortcutManager {
   }
 
   handleDelete() {
-    const multi = store.getState().ui.multiSubSelection;
-    if (multi?.length > 0) {
+    const ui = store.getState().ui;
+    if (ui.multiSubSelection?.length > 0) {
       store.deleteMultiSubSelection();
+    } else if (ui.multiSelection?.length > 0) {
+      store.deleteMultiSelection();
     } else {
       store.deleteSelection();
     }

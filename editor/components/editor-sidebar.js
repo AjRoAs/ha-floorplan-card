@@ -2,8 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { t } from '../../src/i18n/index.js';
 import './properties-panel.js';
 import './layers-elements-panel.js';
-import './yaml-panel.js';
-import './preview-panel.js';
+import './sprites-panel.js';
 
 const HEADER_H = 30;
 const MIN_FLEX = 0.5;
@@ -39,7 +38,7 @@ export class EditorSidebar extends LitElement {
       color: #777; cursor: pointer; padding: 0 4px;
     }
     .acc-toggle {
-      width: 26px; height: 100;
+      width: 26px; height: 100%;
       display: flex; align-items: center; justify-content: center;
       cursor: pointer; color: #555; font-size: 9px; flex-shrink: 0;
     }
@@ -71,8 +70,9 @@ export class EditorSidebar extends LitElement {
   constructor() {
     super();
     this._panels = [
-      { id: 'layers-elements', flex: 1.6, collapsed: false },
-      { id: 'properties',      flex: 2.4, collapsed: false },
+      { id: 'sprites',         flex: 1.7, collapsed: false },
+      { id: 'layers-elements', flex: 1.3, collapsed: false },
+      { id: 'properties',      flex: 2.0, collapsed: false },
     ];
     this._dragSourceIdx = null;
     this._dragOverIdx = null;
@@ -82,7 +82,14 @@ export class EditorSidebar extends LitElement {
     this._onMouseUp   = this._onMouseUp.bind(this);
   }
 
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    document.removeEventListener('mousemove', this._onMouseMove);
+    document.removeEventListener('mouseup', this._onMouseUp);
+  }
+
   _label(id) {
+    if (id === 'sprites')         return t('editor.sidebar.sprites');
     if (id === 'properties')      return t('editor.sidebar.properties');
     if (id === 'layers-elements') return t('editor.sidebar.layersElements');
     return id;
@@ -164,6 +171,7 @@ export class EditorSidebar extends LitElement {
 
   /* ── Content ── */
   _renderBody(id) {
+    if (id === 'sprites')         return html`<sprites-panel></sprites-panel>`;
     if (id === 'properties')      return html`<properties-panel></properties-panel>`;
     if (id === 'layers-elements') return html`<layers-elements-panel></layers-elements-panel>`;
     return '';

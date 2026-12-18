@@ -7,7 +7,7 @@
 
 import { DIMENSIONS } from '../constants.js';
 import { resolveEntityPosition, getItemEntities } from './configResolver.js';
-import { getHeatmapColor } from './luts.js';
+import { getHeatmapColor, inferSensorType } from './luts.js';
 
 // ─── Room Geometry ──────────────────────────────────────────────────────────
 
@@ -57,9 +57,8 @@ export function resolveEntityWorldPosition(entity, roomMap) {
   const { minX, minZ } = getRoomMinBounds(room);
 
   const defaults = DIMENSIONS.ENTITY_POSITION_DEFAULTS[resolvedEnt.type];
-  const isDefaultPosition = defaults
-    && !entity.x && !entity.z
-    && resolvedEnt.x === defaults.x;
+  const isDefaultPosition = Boolean(entity._defaultPos || resolvedEnt._defaultPos)
+    || (defaults && !entity.x && !entity.z && resolvedEnt.x === defaults.x);
 
   let x, z;
 
@@ -91,15 +90,41 @@ export function resolveEntityWorldPosition(entity, roomMap) {
  * @param {object} entitiesState - HA entity states keyed by entity_id
  * @returns {{ sensor: object|null, value: number }} value is NaN if unavailable
  */
-export function findExteriorSensorValue(configEntities, entitiesState) {
-  const sensor = configEntities.find(
+export function findExteriorSensorValue(configEntities, entitiesState, sensorType = null) {
+  const candidates = (configEntities || []).filter(
     e => e.type === 'sensor'
       && (e.entity_id.includes('exterior') || e.entity_id.includes('outdoor'))
   );
-  if (!sensor || !entitiesState?.[sensor.entity_id]) {
+  if (!candidates.length || !entitiesState) {
+    return { sensor: null, value: NaN };
+  }
+  let sensor = null;
+  if (sensorType) {
+    sensor = candidates.find(e => {
+      const st = entitiesState[e.entity_id];
+      const detected = inferSensorType(e.entity_id, st?.attributes?.device_class);
+      return detected === sensorType;
+    }) || null;
+  } else {
+    sensor = candidates[0];
+  }
+  if (!sensor || !entitiesState[sensor.entity_id]) {
     return { sensor: null, value: NaN };
   }
   return { sensor, value: parseFloat(entitiesState[sensor.entity_id].state) };
+}
+
+const INACTIVE_STATES = new Set(['off', 'closed', 'unavailable', 'unknown', 'idle', 'standby', 'locked', 'not_home', 'disarmed']);
+
+/**
+ * Determine if a Home Assistant entity state object represents an active state.
+ * Handles covers ('closed'), climate ('idle'/'off'), unavailable and unknown states.
+ * @param {object|null|undefined} stateObj
+ * @returns {boolean}
+ */
+export function isEntityActive(stateObj) {
+  if (!stateObj || typeof stateObj.state !== 'string') return false;
+  return !INACTIVE_STATES.has(stateObj.state.toLowerCase());
 }
 
 // ─── Heatmap ────────────────────────────────────────────────────────────────

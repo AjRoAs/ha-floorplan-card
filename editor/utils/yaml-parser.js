@@ -1,4 +1,4 @@
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 import { t } from '../../src/i18n/index.js';
 import { FLOOR_DEFAULTS, DOOR_WIDTH, DOOR_HEIGHT, WINDOW_HEIGHT, WINDOW_WIDTH, WINDOW_ELEVATION } from '../constants.js';
 
@@ -42,14 +42,14 @@ function parseRooms(rawRooms, errors, prefix = '') {
 function parseDoors(rawDoors) {
   if (!rawDoors || !Array.isArray(rawDoors)) return [];
   return rawDoors.map(door => ({
-    x: door.x || 0,
-    z: door.z || 0,
-    w: door.w || DOOR_WIDTH,
-    h: door.h || DOOR_HEIGHT,
-    rot: door.rot || 0,
+    x: door.x ?? 0,
+    z: door.z ?? 0,
+    w: door.w ?? DOOR_WIDTH,
+    h: door.h ?? DOOR_HEIGHT,
+    rot: door.rot ?? 0,
     swing: door.swing || 'in',
     door_type: door.door_type || 'single',
-    entities: door.entities || [],
+    entities: door.entities || (door.entity_id ? [door.entity_id] : []),
     ...(door.offset != null ? { offset: door.offset } : {})
   }));
 }
@@ -57,21 +57,21 @@ function parseDoors(rawDoors) {
 function parseWindows(rawWindows) {
   if (!rawWindows || !Array.isArray(rawWindows)) return [];
   return rawWindows.map(w => {
+    const windowType = w.window_type || 'standard';
+    const defaultY = windowType === 'french' ? 0 : WINDOW_ELEVATION;
+    const defaultH = windowType === 'french' ? DOOR_HEIGHT : WINDOW_HEIGHT;
     const result = {
-      x: w.x || 0,
-      z: w.z || 0,
-      w: w.w || WINDOW_WIDTH,
-      h: w.h || WINDOW_HEIGHT,
-      y: w.y || WINDOW_ELEVATION,
-      rot: w.rot || 0,
-      window_type: w.window_type || 'standard',
-      entities: w.entities || []
+      x: w.x ?? 0,
+      z: w.z ?? 0,
+      w: w.w ?? WINDOW_WIDTH,
+      h: w.h ?? defaultH,
+      y: w.y ?? defaultY,
+      rot: w.rot ?? 0,
+      window_type: windowType,
+      entities: w.entities || (w.entity_id ? [w.entity_id] : []),
+      ...(w.width_percent != null ? { width_percent: w.width_percent } : {}),
+      ...(w.height_percent != null ? { height_percent: w.height_percent } : {})
     };
-    // Match card's configResolver french window behavior
-    if (result.window_type === 'french') {
-      result.y = w.y != null ? w.y : 0;
-      result.h = w.h || DOOR_HEIGHT;
-    }
     return result;
   });
 }
@@ -83,11 +83,11 @@ function parseAesthetics(rawAesthetics) {
     type: a.type || 'custom',
     name: a.name || '',
     room: a.room || null,
-    x: a.x || 0,
-    z: a.z || 0,
-    w: a.w || 100,
-    d: a.d || 100,
-    rot: a.rot || 0,
+    x: a.x ?? 0,
+    z: a.z ?? 0,
+    w: a.w ?? 100,
+    d: a.d ?? 100,
+    rot: a.rot ?? 0,
     ...(a.color ? { color: a.color } : {})
   }));
 }
@@ -98,12 +98,12 @@ function parseEntities(rawEntities, roomIds) {
     entity_id: entity.entity_id || 'unknown.entity',
     room: entity.room,
     type: entity.type || 'other',
-    x: entity.x || 0,
-    z: entity.z || 0,
+    x: entity.x ?? 0,
+    z: entity.z ?? 0,
     height_offset: entity.height_offset ?? 0.8,
     ...(entity.light_type ? { light_type: entity.light_type } : {}),
-    ...(entity.fov ? { fov: entity.fov } : {}),
-    ...(entity.fov_range ? { fov_range: entity.fov_range } : {}),
+    ...(entity.fov != null ? { fov: entity.fov } : {}),
+    ...(entity.fov_range != null ? { fov_range: entity.fov_range } : {}),
     ...(entity.target_offset ? { target_offset: entity.target_offset } : {}),
     ...(entity.icon ? { icon: entity.icon } : {}),
     ...(entity.name_override ? { name_override: entity.name_override } : {}),
@@ -158,6 +158,10 @@ function validateFloorData(rooms, doors, windows, entities, errors, prefix = '')
  */
 export function yamlToConfig(yamlString) {
   const errors = [];
+
+  if (!yamlString || typeof yamlString !== 'string' || !yamlString.trim()) {
+    return { config: null, errors: ['Invalid YAML structure'] };
+  }
 
   try {
     const parsed = yaml.load(yamlString);

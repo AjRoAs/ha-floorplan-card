@@ -26,8 +26,8 @@ const INSUNITS_TO_CM = {
   2: 30.48, // Feet
   4: 0.1,   // mm
   5: 1,     // cm (native)
-  6: 10,    // m
-  14: 0.1,  // mm (duplicate)
+  6: 100,   // m (1 m = 100 cm)
+  14: 10,   // dm (1 dm = 10 cm)
 };
 
 /**

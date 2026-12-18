@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { configToYaml } from './yaml-serializer.js';
 import { yamlToConfig } from './yaml-parser.js';
 import { resolveConfig } from '../../src/utils/configResolver.js';
-import jsYaml from 'js-yaml';
+import * as jsYaml from 'js-yaml';
 
 /** Run full roundtrip: editor config → YAML → parsed config */
 function roundtrip(config) {

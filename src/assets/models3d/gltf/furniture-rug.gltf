@@ -17,41 +17,14 @@
       "mesh": 0,
       "translation": [
         0,
-        0,
+        1,
         0
-      ],
-      "rotation": [
-        0,
-        0,
-        0,
-        1
-      ],
-      "scale": [
-        1,
-        1,
-        1
       ]
     },
     {
       "name": "furniture-rug",
       "children": [
         0
-      ],
-      "translation": [
-        0,
-        0,
-        0
-      ],
-      "rotation": [
-        0,
-        0,
-        0,
-        1
-      ],
-      "scale": [
-        1,
-        1,
-        1
       ]
     }
   ],

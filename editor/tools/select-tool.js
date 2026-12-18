@@ -2,6 +2,7 @@ import Konva from 'konva';
 import { store } from '../state/editor-store.js';
 import { hitAny, hitEntitiesInRect, hitDoorsInRect, hitWindowsInRect, hitRoomsInRect, hitVerticesInRect, hitWallsInRect, hitAestheticsInRect } from '../utils/hit-test.js';
 import { snapToGridIfEnabled } from '../utils/snap.js';
+import { stageToContent } from '../utils/geometry.js';
 
 export class SelectTool {
   constructor(stage, layer, marqueeLayer = null) {
@@ -26,7 +27,6 @@ export class SelectTool {
     this.handleMouseDown = this.handleMouseDown.bind(this);
     this.handleMouseMove = this.handleMouseMove.bind(this);
     this.handleMouseUp = this.handleMouseUp.bind(this);
-    this.handleKeyDown = this.handleKeyDown.bind(this);
   }
 
   activate() {
@@ -34,7 +34,6 @@ export class SelectTool {
     this.stage.on('mousedown', this.handleMouseDown);
     this.stage.on('mousemove', this.handleMouseMove);
     this.stage.on('mouseup', this.handleMouseUp);
-    document.addEventListener('keydown', this.handleKeyDown);
   }
 
   deactivate() {
@@ -42,23 +41,28 @@ export class SelectTool {
     this.stage.off('mousedown', this.handleMouseDown);
     this.stage.off('mousemove', this.handleMouseMove);
     this.stage.off('mouseup', this.handleMouseUp);
-    document.removeEventListener('keydown', this.handleKeyDown);
     this._clearMarquee();
+    this._clearAlignGuides();
+    if (this._didPushHistory) {
+      store.endTransaction();
+      this._didPushHistory = false;
+    }
+    this.isDragging = false;
   }
 
   handleMouseDown(e) {
     if (!this.isActive || e.evt.button !== 0) return;
 
-    const pos = this.stage.getPointerPosition();
-    // Convert screen coords → content/cm space (accounts for zoom and pan)
-    const contentPos = {
-      x: (pos.x - this.stage.x()) / this.stage.scaleX(),
-      y: (pos.y - this.stage.y()) / this.stage.scaleY()
-    };
+    // Ignore clicks on Konva.Transformer anchors so rotating/resizing never triggers marquee
+    if (e.target && (e.target.getClassName?.() === 'Transformer' || e.target.getParent?.()?.getClassName?.() === 'Transformer')) {
+      return;
+    }
+
+    const contentPos = stageToContent(this.stage);
+    if (!contentPos) return;
     const uiState = store.getState().ui;
     const additive = e.evt.ctrlKey || e.evt.shiftKey || e.evt.metaKey;
 
-    // Calibration mode: capture two points in content space
     if (uiState.calibrationMode) {
       const points = [...(uiState.calibrationPoints || []), { x: contentPos.x, y: contentPos.y }];
       store.setUI({ calibrationPoints: points.slice(0, 2) });
@@ -66,14 +70,12 @@ export class SelectTool {
     }
 
     const config = store.getState().config;
-    let hit = hitAny(config, contentPos);
-
-    // Filter by visibility/lock of the hit element's own layer only
-    if (hit) {
-      const hitLayer = this._layerKeyForHit(hit);
-      if (hitLayer && !this._isLayerVisible(hitLayer, uiState)) hit = null;
-      if (hit && hitLayer && this._isLayerLocked(hitLayer, uiState)) hit = null;
-    }
+    // Filter hidden/locked layers directly inside hitAny so they never block layers underneath
+    const hit = hitAny(config, contentPos, {
+      visible: uiState.layerVisibility,
+      locked: uiState.layerLocked,
+      zoom: this.stage.scaleX(),
+    });
 
     if (hit) {
       if (hit.type === 'room' && uiState.editPoints) {
@@ -97,27 +99,23 @@ export class SelectTool {
       if (multi.length > 1 && store.isInMultiSelection(hit)) {
         this.draggedSelection = null;
         this.isDragging = true;
-        this.dragStart = { ...pos };
+        this.dragStart = { ...contentPos };
         store.setUI({ selection: hit });
         return;
       }
 
-      // Normal mode: select + start drag
+      // Normal mode: select + start drag in content space
       this.draggedSelection = hit;
       this.isDragging = true;
-      this.dragStart = { ...pos };
+      this.dragStart = { ...contentPos };
       store.setUI({ selection: hit });
       store.clearMultiSubSelection();
       store.clearMultiSelection();
       return;
     }
 
-    // Empty area click → start marquee (for elements or room points)
-    // Store in content-space coords so the rect renders correctly at any zoom/pan
-    this._marqueeStart = {
-      x: (pos.x - this.stage.x()) / this.stage.scaleX(),
-      y: (pos.y - this.stage.y()) / this.stage.scaleY()
-    };
+    // Empty area click → start marquee in content space
+    this._marqueeStart = { ...contentPos };
     this._isMarquee = true;
 
     // If no modifier, clear existing multi-selection
@@ -166,17 +164,19 @@ export class SelectTool {
       return;
     }
 
-    // Normal drag
+    // Normal drag (in content/cm coordinates — accurate at any zoom level)
     if (!this.isDragging || !this.dragStart) return;
 
-    const pos = this.stage.getPointerPosition();
-    const dx = pos.x - this.dragStart.x;
-    const dy = pos.y - this.dragStart.y;
+    const contentPos = stageToContent(this.stage);
+    if (!contentPos) return;
+    const dx = contentPos.x - this.dragStart.x;
+    const dy = contentPos.y - this.dragStart.y;
+    if (dx === 0 && dy === 0) return;
     const config = store.getState().config;
 
-    // Push history once at the start of a drag so it can be undone in one step
+    // Start single atomic history transaction for the entire drag
     if (!this._didPushHistory) {
-      store.pushHistory();
+      store.beginTransaction();
       this._didPushHistory = true;
     }
     const ui = store.getState().ui;
@@ -185,15 +185,15 @@ export class SelectTool {
     const multi = store.getState().ui.multiSubSelection;
     if (multi.length > 0 && this.draggedSelection === null) {
       this._moveMultiSelection(dx, dy, config, multi);
-      this.dragStart = { x: pos.x, y: pos.y };
+      this.dragStart = { ...contentPos };
       return;
     }
 
-    // Multi-element drag (rooms/doors/windows/entities)
+    // Multi-element drag (rooms/doors/windows/entities/aesthetics)
     const multiElements = ui.multiSelection || [];
     if (!ui.editPoints && multiElements.length > 0 && this.draggedSelection === null) {
       this._moveMultiSelectionElements(dx, dy, config, multiElements, ui);
-      this.dragStart = { x: pos.x, y: pos.y };
+      this.dragStart = { ...contentPos };
       return;
     }
 
@@ -209,20 +209,21 @@ export class SelectTool {
     } else if (this.draggedSelection.type === 'door') {
       const doors = [...config.doors];
       const d = doors[this.draggedSelection.index];
+      if (!d) return;
       doors[this.draggedSelection.index] = { ...d, x: d.x + dx, z: d.z + dy };
       store.setConfig({ doors });
     } else if (this.draggedSelection.type === 'window') {
       const windows = [...config.windows];
       const w = windows[this.draggedSelection.index];
+      if (!w) return;
       windows[this.draggedSelection.index] = { ...w, x: w.x + dx, z: w.z + dy };
       store.setConfig({ windows });
     } else if (this.draggedSelection.type === 'entity') {
-      const entities = [...config.entities];
-      const entity = entities[this.draggedSelection.index];
-      const room = config.rooms.find(r => r.id === entity.room);
-      if (!room) return;
-      entity.x = Math.round(entity.x + dx);
-      entity.z = Math.round(entity.z + dy);
+      const entities = config.entities.map((ent, idx) =>
+        idx === this.draggedSelection.index
+          ? { ...ent, x: (ent.x || 0) + dx, z: (ent.z || 0) + dy }
+          : ent
+      );
       store.setConfig({ entities });
     } else if (this.draggedSelection.type === 'aesthetic') {
       const aesthetics = config.aesthetics.map(a => {
@@ -230,16 +231,15 @@ export class SelectTool {
         const room = config.rooms.find(r => r.id === a.room);
         let newX = (a.x || 0) + dx;
         let newZ = (a.z || 0) + dy;
-        if (room) {
+        if (room && room.points?.length) {
           const xs = room.points.map(p => p[0]);
           const zs = room.points.map(p => p[1]);
           const roomW = Math.max(...xs) - Math.min(...xs);
           const roomD = Math.max(...zs) - Math.min(...zs);
-          newX = Math.max(0, Math.min(newX, roomW - (a.w || 100)));
-          newZ = Math.max(0, Math.min(newZ, roomD - (a.d || 100)));
+          newX = Math.max(0, Math.min(newX, Math.max(0, roomW - (a.w || 100))));
+          newZ = Math.max(0, Math.min(newZ, Math.max(0, roomD - (a.d || 100))));
         }
 
-        // Smart alignment snap
         const snapped = this._snapAestheticAlignment(
           { ...a, x: newX, z: newZ },
           config.aesthetics,
@@ -252,7 +252,7 @@ export class SelectTool {
       store.setConfig({ aesthetics });
     }
 
-    this.dragStart = { x: pos.x, y: pos.y };
+    this.dragStart = { ...contentPos };
   }
 
   handleMouseUp(e) {
@@ -323,10 +323,21 @@ export class SelectTool {
       const { grid } = store.getState().ui;
       if (grid.snap) {
         this._snapDraggedSelection();
+      } else if (this.draggedSelection.type === 'entity') {
+        const config = store.getState().config;
+        const entities = config.entities.map((ent, idx) =>
+          idx === this.draggedSelection.index
+            ? { ...ent, x: Math.round(ent.x), z: Math.round(ent.z) }
+            : ent
+        );
+        store.setConfig({ entities });
       }
     }
     this._clearAlignGuides();
-    this._didPushHistory = false;
+    if (this._didPushHistory) {
+      store.endTransaction();
+      this._didPushHistory = false;
+    }
     this.isDragging = false;
     this.dragStart = null;
   }
@@ -372,10 +383,12 @@ export class SelectTool {
     const doorIdx = new Set(multi.filter(m => m.type === 'door').map(m => m.index));
     const windowIdx = new Set(multi.filter(m => m.type === 'window').map(m => m.index));
     const entityIdx = new Set(multi.filter(m => m.type === 'entity').map(m => m.index));
+    const aestheticIds = new Set(multi.filter(m => m.type === 'aesthetic').map(m => m.id));
 
     if (locked.structure) roomIds.clear();
     if (locked.openings) { doorIdx.clear(); windowIdx.clear(); }
     if (locked.entities) entityIdx.clear();
+    if (locked.aesthetics) aestheticIds.clear();
 
     const rooms = config.rooms.map(r =>
       roomIds.has(r.id)
@@ -397,7 +410,13 @@ export class SelectTool {
       return { ...e, x: e.x + dx, z: e.z + dy };
     });
 
-    store.setConfig({ rooms, doors, windows, entities });
+    const aesthetics = (config.aesthetics || []).map(a => {
+      if (!aestheticIds.has(a.id)) return a;
+      if (roomIds.has(a.room)) return a;
+      return { ...a, x: (a.x || 0) + dx, z: (a.z || 0) + dy };
+    });
+
+    store.setConfig({ rooms, doors, windows, entities, aesthetics });
   }
 
   startMultiDrag(pos) {
@@ -601,36 +620,5 @@ export class SelectTool {
     }
     this._marqueeStart = null;
     this._isMarquee = false;
-  }
-
-  handleKeyDown(e) {
-    const key = e.key.toLowerCase();
-    const isDelete = e.key === 'Delete' || e.key === 'Backspace';
-    const isDuplicate = (e.ctrlKey || e.metaKey) && key === 'd';
-
-    if (isDuplicate) {
-      e.preventDefault();
-      const multiElements = store.getState().ui.multiSelection || [];
-      if (multiElements.length > 0) {
-        store.duplicateMultiSelection();
-      } else {
-        store.duplicateSelection();
-      }
-      return;
-    }
-
-    if (!isDelete) return;
-    const multi = store.getState().ui.multiSubSelection;
-    const multiElements = store.getState().ui.multiSelection || [];
-    if (multi.length > 0) {
-      store.deleteMultiSubSelection(); // pushes its own history
-    } else if (multiElements.length > 0) {
-      store.pushHistory();
-      store.deleteMultiSelection();
-    } else {
-      store.pushHistory();
-      store.deleteSelection();
-    }
-    this.draggedSelection = null;
   }
 }

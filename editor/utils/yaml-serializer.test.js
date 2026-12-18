@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { configToYaml, configToFloorplanYaml } from './yaml-serializer.js';
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 
 describe('configToYaml', () => {
   it('should serialize minimal config', () => {

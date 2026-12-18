@@ -102,11 +102,16 @@ export class YamlPanel extends LitElement {
     this._updatingFromYaml = false;
     this._debounceTimer = null;
 
-    store.addEventListener('change', (e) => {
+    this._onStoreChange = (e) => {
       if (e.detail.type === 'config' && !this._updatingFromYaml) {
         this._updateEditorFromConfig();
       }
-    });
+    };
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    store.addEventListener('change', this._onStoreChange);
   }
 
   firstUpdated() {
@@ -152,8 +157,19 @@ export class YamlPanel extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    if (this._debounceTimer) clearTimeout(this._debounceTimer);
-    if (this._editorView) this._editorView.destroy();
+    store.removeEventListener('change', this._onStoreChange);
+    // Flush pending YAML edits so switching tabs quickly never loses work
+    if (this._debounceTimer) {
+      clearTimeout(this._debounceTimer);
+      this._debounceTimer = null;
+      if (this._editorView) {
+        this._applyYamlToConfig(this._editorView.state.doc.toString());
+      }
+    }
+    if (this._editorView) {
+      this._editorView.destroy();
+      this._editorView = null;
+    }
   }
 
   _updateEditorFromConfig() {
@@ -203,27 +219,29 @@ export class YamlPanel extends LitElement {
           });
         }
       }
-      // Config-level validation
+      // Config-level validation (single-floor and multi-floor)
       if (result.config) {
         const c = result.config;
-        for (const room of (c.rooms || [])) {
+        const allRooms = c.floors?.length > 1 ? c.floors.flatMap((f) => f.rooms || []) : (c.rooms || []);
+        const allEntities = c.floors?.length > 1 ? c.floors.flatMap((f) => f.entities || []) : (c.entities || []);
+        for (const room of allRooms) {
           if (room.points?.length < 3) {
-            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: t('editor.lint.fewVertices', { id: room.id }) });
+            diagnostics.push({ from: 0, to: Math.min(text.length, 1), severity: 'warning', message: t('editor.lint.fewVertices', { id: room.id }) });
           }
         }
         const roomIds = new Set();
-        for (const room of (c.rooms || [])) {
+        for (const room of allRooms) {
           if (roomIds.has(room.id)) {
-            diagnostics.push({ from: 0, to: 1, severity: 'error', message: t('editor.lint.dupRoomId', { id: room.id }) });
+            diagnostics.push({ from: 0, to: Math.min(text.length, 1), severity: 'error', message: t('editor.lint.dupRoomId', { id: room.id }) });
           }
           roomIds.add(room.id);
         }
-        for (const ent of (c.entities || [])) {
+        for (const ent of allEntities) {
           if (ent.room && !roomIds.has(ent.room)) {
-            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: t('editor.lint.unknownRoom', { entityId: ent.entity_id, room: ent.room }) });
+            diagnostics.push({ from: 0, to: Math.min(text.length, 1), severity: 'warning', message: t('editor.lint.unknownRoom', { entityId: ent.entity_id, room: ent.room }) });
           }
           if (ent.entity_id && !ent.entity_id.includes('.')) {
-            diagnostics.push({ from: 0, to: 1, severity: 'warning', message: t('editor.lint.badEntityId', { entityId: ent.entity_id }) });
+            diagnostics.push({ from: 0, to: Math.min(text.length, 1), severity: 'warning', message: t('editor.lint.badEntityId', { entityId: ent.entity_id }) });
           }
         }
       }

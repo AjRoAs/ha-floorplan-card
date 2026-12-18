@@ -51,11 +51,13 @@ export function evalCondition(condition, state) {
  * @param {number} [opts.strokeWidth] - Fallback stroke width
  */
 export function renderDoorKonva(group, doorType, w, h, opts = {}) {
-  const { swing = 'in', stroke = '#654321', strokeWidth = 1 } = opts;
-  const state = { isOpen: false, swingOut: swing === 'out' };
+  const { swing = 'in', stroke, strokeWidth } = opts;
+  const isArchitecturalSwing = doorType === 'single' || doorType === 'double' || doorType === 'swing-both' || !doorType;
+  const state = { isOpen: opts.isOpen ?? isArchitecturalSwing, swingOut: swing === 'out' };
+  const isHighlighted = Boolean(stroke && stroke !== '#654321' && stroke !== '#8B4513');
   const shapes = getDoorSymbol(doorType, w, h);
   const filtered = shapes.filter(s => evalCondition(s.condition, state));
-  filtered.forEach(s => _addShape(group, s, DOOR_COLORS, stroke, strokeWidth));
+  filtered.forEach(s => _addShape(group, s, DOOR_COLORS, stroke || '#654321', strokeWidth ?? 1, isHighlighted));
 }
 
 /**
@@ -70,25 +72,24 @@ export function renderDoorKonva(group, doorType, w, h, opts = {}) {
  * @param {number} [opts.strokeWidth] - Fallback stroke width
  */
 export function renderWindowKonva(group, windowType, w, h, opts = {}) {
-  const { stroke = '#5f9ea0', strokeWidth = 1 } = opts;
+  const { stroke, strokeWidth } = opts;
+  const isHighlighted = Boolean(stroke && stroke !== '#5f9ea0');
   const shapes = getWindowSymbol(windowType, w, h);
   // Windows have no conditions, render all shapes
-  shapes.forEach(s => _addShape(group, s, WINDOW_COLORS, stroke, strokeWidth));
+  shapes.forEach(s => _addShape(group, s, WINDOW_COLORS, stroke || '#5f9ea0', strokeWidth ?? 1, isHighlighted));
 }
 
 /**
  * Converts a ShapePrimitive into a Konva node and adds it to the group.
- *
- * @param {Konva.Group} group
- * @param {import('../../src/utils/graphics.js').ShapePrimitive} shape
- * @param {Object} colorMap - Token→color mapping
- * @param {string} selStroke - Fallback stroke color
- * @param {number} selStrokeWidth - Fallback stroke width
  */
-function _addShape(group, shape, colorMap, selStroke, selStrokeWidth) {
+function _addShape(group, shape, colorMap, selStroke, selStrokeWidth, overrideStroke = false) {
   const fill = resolveColor(shape.fill, colorMap);
-  const stroke = resolveColor(shape.stroke, colorMap) || selStroke;
-  const sw = shape.strokeWidth ?? selStrokeWidth;
+  const stroke = overrideStroke
+    ? selStroke
+    : (resolveColor(shape.stroke, colorMap) || selStroke);
+  const sw = overrideStroke
+    ? Math.max(shape.strokeWidth ?? 1, selStrokeWidth)
+    : (shape.strokeWidth ?? selStrokeWidth);
   const opacity = shape.opacity;
 
   switch (shape.type) {

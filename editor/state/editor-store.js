@@ -32,6 +32,7 @@ export class EditorStore extends EventTarget {
   constructor() {
     super();
     this._configRevision = 0;
+    this._inTransaction = false;
     this.state = {
       config: {
         title: '',
@@ -47,6 +48,7 @@ export class EditorStore extends EventTarget {
       },
       ui: {
         activeTool: null,
+        pendingPreset: null, // { kind: 'aesthetic'|'entity', type: string }
         sidebarTab: 'properties', // properties | yaml | preview
         selection: null,
         subSelection: null, // { kind: 'vertex'|'wall', roomId, index }
@@ -198,7 +200,13 @@ export class EditorStore extends EventTarget {
   }
   
   setActiveTool(tool) {
-    this.setUI({ activeTool: tool });
+    const preset = this.state.ui.pendingPreset;
+    const keepPreset = preset && preset.kind === tool;
+    this.setUI({ activeTool: tool, pendingPreset: keepPreset ? preset : null });
+  }
+
+  setActivePreset(kind, type) {
+    this.setUI({ activeTool: kind, pendingPreset: { kind, type } });
   }
 
   // ── Multi-Floor ─────────────────────────────────────────────────────────
@@ -246,17 +254,16 @@ export class EditorStore extends EventTarget {
     if (index === this.state.ui.currentFloorIndex) return;
 
     this._syncWorkingSetToFloor();
-    // Persist current floor's background image
     const currentIdx = this.state.ui.currentFloorIndex;
     const floor = config.floors[currentIdx];
     if (floor) floor.backgroundImage = { ...this.state.ui.backgroundImage };
     this._loadFloorToWorkingSet(index);
     this.state.ui.currentFloorIndex = index;
-    // Load new floor's background image into ui
     const newFloor = config.floors[index];
-    if (newFloor?.backgroundImage) {
-      this.state.ui.backgroundImage = { ...DEFAULT_BACKGROUND_IMAGE, ...newFloor.backgroundImage };
-    }
+    this.state.ui.backgroundImage = newFloor?.backgroundImage
+      ? { ...DEFAULT_BACKGROUND_IMAGE, ...newFloor.backgroundImage }
+      : { ...DEFAULT_BACKGROUND_IMAGE };
+    this._configRevision++;
     this.setUI({ currentFloorIndex: index, selection: null, subSelection: null, multiSubSelection: [], multiSelection: [] });
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
@@ -287,12 +294,16 @@ export class EditorStore extends EventTarget {
     this.pushHistory();
     this._ensureMultiFloor();
     const { config } = this.state;
+    const prevFloor = config.floors[this.state.ui.currentFloorIndex];
+    if (prevFloor) prevFloor.backgroundImage = { ...this.state.ui.backgroundImage };
     const newId = config.floors.length;
     const newFloor = _emptyFloor(newId, t('common.floor.name', { index: newId }));
     config.floors.push(newFloor);
     config.levels = config.floors.length;
     this._loadFloorToWorkingSet(newId);
     this.state.ui.currentFloorIndex = newId;
+    this.state.ui.backgroundImage = { ...DEFAULT_BACKGROUND_IMAGE };
+    this._configRevision++;
     this.setUI({ currentFloorIndex: newId, selection: null, subSelection: null, multiSubSelection: [], multiSelection: [] });
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
@@ -311,7 +322,6 @@ export class EditorStore extends EventTarget {
     config.floors.splice(index, 1);
     config.levels = config.floors.length;
 
-    // Re-index floor ids
     config.floors.forEach((f, i) => { f.id = i; });
 
     let newIndex = this.state.ui.currentFloorIndex;
@@ -320,16 +330,19 @@ export class EditorStore extends EventTarget {
     this._loadFloorToWorkingSet(newIndex);
     this.state.ui.currentFloorIndex = newIndex;
 
-    // If only one floor left, collapse back to single-floor mode
+    const activeFloor = config.floors[newIndex];
+    this.state.ui.backgroundImage = activeFloor?.backgroundImage
+      ? { ...DEFAULT_BACKGROUND_IMAGE, ...activeFloor.backgroundImage }
+      : { ...DEFAULT_BACKGROUND_IMAGE };
+
     if (config.floors.length === 1) {
       this._loadFloorToWorkingSet(0);
-      const last = config.floors[0];
-      if (last?.backgroundImage) this.state.ui.backgroundImage = { ...DEFAULT_BACKGROUND_IMAGE, ...last.backgroundImage };
       config.floors = [];
       config.levels = 1;
       this.state.ui.currentFloorIndex = 0;
     }
 
+    this._configRevision++;
     this.setUI({ currentFloorIndex: this.state.ui.currentFloorIndex, selection: null, subSelection: null, multiSubSelection: [], multiSelection: [] });
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
@@ -339,10 +352,10 @@ export class EditorStore extends EventTarget {
    */
   duplicateFloor(index) {
     const { config } = this.state;
+    this.pushHistory();
     this._ensureMultiFloor();
     if (index < 0 || index >= config.floors.length) return;
 
-    this.pushHistory();
     this._syncWorkingSetToFloor();
     const source = config.floors[index];
     const newId = config.floors.length;
@@ -356,7 +369,7 @@ export class EditorStore extends EventTarget {
       backgroundImage: { ...DEFAULT_BACKGROUND_IMAGE, ...source.backgroundImage }
     };
 
-    // Re-generate room IDs to avoid duplicates
+    // Re-generate room IDs and keep entity & aesthetic room references in sync
     const suffix = `_f${newId}`;
     for (const room of dup.rooms) {
       room.id = room.id + suffix;
@@ -365,11 +378,17 @@ export class EditorStore extends EventTarget {
     for (const ent of dup.entities) {
       if (ent.room) ent.room = ent.room + suffix;
     }
+    for (const item of dup.aesthetics) {
+      if (item.room) item.room = item.room + suffix;
+      if (item.id) item.id = item.id + suffix;
+    }
 
     config.floors.push(dup);
     config.levels = config.floors.length;
     this._loadFloorToWorkingSet(newId);
     this.state.ui.currentFloorIndex = newId;
+    this.state.ui.backgroundImage = { ...DEFAULT_BACKGROUND_IMAGE, ...dup.backgroundImage };
+    this._configRevision++;
     this.setUI({ currentFloorIndex: newId, selection: null, subSelection: null, multiSubSelection: [], multiSelection: [] });
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
@@ -384,6 +403,7 @@ export class EditorStore extends EventTarget {
     if (updates.name !== undefined) floor.name = updates.name;
     if (updates.elevation !== undefined) floor.elevation = updates.elevation;
     if (updates.height !== undefined) floor.height = updates.height;
+    this._configRevision++;
     this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config' } }));
   }
 
@@ -532,7 +552,8 @@ export class EditorStore extends EventTarget {
           ...room,
           id: newId,
           name: room.name ? `${room.name} (${t('common.copy')})` : newId,
-          points: room.points.map(p => [p[0] + dx, p[1] + dy])
+          points: room.points.map(p => [p[0] + dx, p[1] + dy]),
+          open_walls: [...(room.open_walls || [])]
         };
         rooms.push(newRoom);
         newSelections.push({ type: 'room', id: newId });
@@ -683,24 +704,60 @@ export class EditorStore extends EventTarget {
     this.setUI({ selection: null, subSelection: null });
   }
   
+  /** Start a continuous edit transaction (e.g. dragging): records one snapshot and suppresses intermediate auto-pushes. */
+  beginTransaction() {
+    if (!this._inTransaction) {
+      this.pushHistory();
+      this._inTransaction = true;
+    }
+  }
+
+  /** End a continuous edit transaction. */
+  endTransaction() {
+    this._inTransaction = false;
+    this._historyCheckpointed = false;
+  }
+
+  get inTransaction() {
+    return this._inTransaction;
+  }
+
   /**
    * Push current config to history (call after meaningful actions)
    */
   pushHistory() {
     history.pushState(this.state.config);
     this.updateHistoryUI();
-    // Signal that the imminent setConfig is already recorded, so the canvas's
-    // auto-history listener doesn't record the same edit a second time.
     this._historyCheckpointed = true;
   }
 
   /** Read-and-clear the checkpoint flag set by pushHistory(). */
   consumeHistoryCheckpoint() {
+    if (this._inTransaction) return true;
     const was = this._historyCheckpointed;
     this._historyCheckpointed = false;
     return !!was;
   }
-  
+
+  _syncUIAfterHistoryRestore() {
+    const floors = this.state.config.floors || [];
+    let floorIdx = this.state.ui.currentFloorIndex ?? 0;
+    if (floors.length > 0) {
+      floorIdx = Math.max(0, Math.min(floorIdx, floors.length - 1));
+      const f = floors[floorIdx];
+      if (f?.backgroundImage) {
+        this.state.ui.backgroundImage = { ...DEFAULT_BACKGROUND_IMAGE, ...f.backgroundImage };
+      }
+    } else {
+      floorIdx = 0;
+    }
+    this.state.ui.currentFloorIndex = floorIdx;
+    this.state.ui.selection = null;
+    this.state.ui.subSelection = null;
+    this.state.ui.multiSelection = [];
+    this.state.ui.multiSubSelection = [];
+  }
+
   /**
    * Undo last action
    */
@@ -708,12 +765,13 @@ export class EditorStore extends EventTarget {
     const previousConfig = history.undo(this.state.config);
     if (previousConfig) {
       this.state.config = previousConfig;
+      this._syncUIAfterHistoryRestore();
       this.updateHistoryUI();
       this._configRevision++;
       this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config', fromHistory: true } }));
     }
   }
-  
+
   /**
    * Redo last undone action
    */
@@ -721,6 +779,7 @@ export class EditorStore extends EventTarget {
     const nextConfig = history.redo(this.state.config);
     if (nextConfig) {
       this.state.config = nextConfig;
+      this._syncUIAfterHistoryRestore();
       this.updateHistoryUI();
       this._configRevision++;
       this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config', fromHistory: true } }));

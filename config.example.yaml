@@ -1,70 +1,79 @@
 # Configuración demo — Floorplan Card
 # Copia este bloque en tu dashboard de Lovelace o úsalo como referencia.
-# En Lovelace, el objeto se pasa a la tarjeta vía setConfig(); Home Assistant
-# parsea el YAML a un objeto JavaScript. Ver docs/CONFIG_FORMAT.md
+# Ver documentación completa en docs/CONFIG_FORMAT.md
 
 type: custom:floorplan-card
 title: "Plano de Casa"
 north_offset: 90  # 0 = Norte arriba, 90 = Norte a la derecha
 
-# levels: 1  # Por defecto. Para varios pisos, usar "floors" (ver ejemplo abajo)
+floorplan:
+  rooms:
+    - id: living
+      name: Living Comedor
+      color: "#e2e8f0"
+      points: [[0, 0], [400, 0], [400, 300], [0, 300]]
 
-rooms:
-  - id: living
-    name: Living Comedor
-    color: "#e2e8f0"
-    points: [[0, 0], [400, 0], [400, 300], [0, 300]]
+    - id: kitchen
+      name: Cocina
+      color: "#d0d3cc"
+      points: [[400, 0], [600, 0], [600, 200], [400, 200]]
 
-  - id: kitchen
-    name: Cocina
-    color: "#d0d3cc"
-    points: [[400, 0], [600, 0], [600, 200], [400, 200]]
+    - id: bedroom
+      name: Dormitorio
+      color: "#bebe9e"
+      points: [[0, 300], [200, 300], [200, 500], [0, 500]]
 
-  - id: bedroom
-    name: Dormitorio
-    color: "#bebe9e"
-    points: [[0, 300], [200, 300], [200, 500], [0, 500]]
+    - id: terrace
+      name: Terraza
+      color: "#d0d3cc"
+      points: [[600, 0], [800, 0], [800, 150], [600, 150]]
+      open_walls: [2]  # Segmento 2 abierto (sin muro)
 
-  - id: terrace
-    name: Terraza
-    color: "#d0d3cc"
-    points: [[600, 0], [800, 0], [800, 150], [600, 150]]
-    open_walls: [2]  # Segmento 2 abierto (sin muro)
+  windows:
+    - x: 400
+      z: 150
+      w: 120
+      h: 100
+      y: 90
+      rot: 90
 
-windows:
-  - x: 400
-    z: 150
-    w: 120
-    h: 100
-    y: 90
-    rot: 90
+    - x: 200
+      z: 500
+      w: 100
+      rot: 0
+      entities:
+        - cover.bedroom_blinds
+        - binary_sensor.bedroom_window
 
-  - x: 200
-    z: 500
-    w: 100
-    width_percent: 50
-    rot: 0
-    entities:
-      - cover.bedroom_blinds
-      - binary_sensor.bedroom_window
+  doors:
+    - x: 200
+      z: 300
+      w: 90
+      h: 210
+      rot: 0
+      swing: "in"
+      entities:
+        - binary_sensor.door_bedroom
 
-doors:
-  - x: 200
-    z: 300
-    w: 90
-    h: 210
-    rot: 0
-    swing: "in"
-    entities:
-      - binary_sensor.door_bedroom
+    - x: 400
+      z: 100
+      w: 90
+      h: 210
+      rot: 90
+      swing: "out"
+      entities:
+        - binary_sensor.door_kitchen
 
-  - x: 400
-    z: 100
-    w: 90
-    h: 210
-    rot: 90
-    swing: "out"
-    entity_id: binary_sensor.door_kitchen  # legacy: también acepta entity_id
+  aesthetics:
+    - id: sofa_living
+      type: sofa
+      name: Sofá
+      room: living
+      x: 100
+      z: 160
+      w: 200
+      d: 90
+      rot: 0
 
 entities:
   - entity_id: light.living_main
@@ -90,18 +99,23 @@ entities:
     room: null
     type: sensor
 
-# --- Ejemplo multi-piso (levels > 1) ---
-# levels: 2
-# floors:
-#   - id: 0
-#     name: "Planta Baja"
-#     rooms: [...]
-#     windows: [...]
-#     doors: [...]
-#     entities: [...]
-#   - id: 1
-#     name: "Piso 1"
-#     rooms: [...]
-#     windows: [...]
-#     doors: [...]
-#     entities: [...]
+# --- Ejemplo multi-piso ---
+# floorplan:
+#   floors:
+#     - id: 0
+#       name: "Planta Baja"
+#       elevation: 0
+#       height: 300
+#       rooms: [...]
+#       windows: [...]
+#       doors: [...]
+#       aesthetics: [...]
+#     - id: 1
+#       name: "Piso 1"
+#       elevation: 300
+#       height: 300
+#       rooms: [...]
+#       windows: [...]
+#       doors: [...]
+#       aesthetics: [...]
+# entities: [...]  # Las entidades siempre van en la raíz y se asignan por room ID

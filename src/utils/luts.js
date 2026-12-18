@@ -125,9 +125,18 @@ const HEATMAP_LUTS = {
 
 /** Obtiene color según tipo de sensor y valor */
 export function getHeatmapColor(sensorType, val, min, max) {
-  const lut = HEATMAP_LUTS[sensorType] || lutGeneric;
-  return lut(val, min, max);
+  const lut = HEATMAP_LUTS[sensorType];
+  if (lut) return lut(val, min, max);
+  return lutGeneric(val, undefined, min, max);
 }
+
+/** Leyendas de referencia para UI de heatmap (2D y 3D) */
+export const HEATMAP_LEGENDS = {
+  temperature: { min: 15, max: 35, unit: '°C', gradient: 'linear-gradient(90deg, #3b82f6 0%, #10b981 40%, #f59e0b 65%, #ef4444 100%)' },
+  humidity:    { min: 20, max: 95, unit: '%',  gradient: 'linear-gradient(90deg, #fbbf24 0%, #84cc16 35%, #22c55e 60%, #0ea5e9 85%, #3b82f6 100%)' },
+  air_quality: { min: 0,  max: 300, unit: 'AQI', gradient: 'linear-gradient(90deg, #22c55e 0%, #eab308 35%, #f97316 55%, #ef4444 80%, #7f1d1d 100%)' },
+  co2:         { min: 400, max: 2000, unit: 'ppm', gradient: 'linear-gradient(90deg, #22c55e 0%, #eab308 35%, #f97316 65%, #ef4444 100%)' },
+};
 
 /** Detecta tipo de sensor desde entity_id o device_class */
 export function inferSensorType(entityId, deviceClass) {

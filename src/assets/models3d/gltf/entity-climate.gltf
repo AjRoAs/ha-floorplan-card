@@ -14,23 +14,7 @@
   "nodes": [
     {
       "name": "panel",
-      "mesh": 0,
-      "translation": [
-        0,
-        0,
-        0
-      ],
-      "rotation": [
-        0,
-        0,
-        0,
-        1
-      ],
-      "scale": [
-        1,
-        1,
-        1
-      ]
+      "mesh": 0
     },
     {
       "name": "dial",
@@ -45,33 +29,12 @@
         0,
         0,
         0.7071067811865476
-      ],
-      "scale": [
-        1,
-        1,
-        1
       ]
     },
     {
       "name": "entity-climate",
       "children": [
         0,
-        1
-      ],
-      "translation": [
-        0,
-        0,
-        0
-      ],
-      "rotation": [
-        0,
-        0,
-        0,
-        1
-      ],
-      "scale": [
-        1,
-        1,
         1
       ]
     }
@@ -95,8 +58,8 @@
       "primitives": [
         {
           "attributes": {
-            "POSITION": 1,
-            "NORMAL": 3
+            "POSITION": 3,
+            "NORMAL": 4
           },
           "indices": 5,
           "material": 1
@@ -154,6 +117,18 @@
     {
       "bufferView": 1,
       "componentType": 5126,
+      "count": 24,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5123,
+      "count": 36,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
       "count": 148,
       "type": "VEC3",
       "min": [
@@ -168,22 +143,10 @@
       ]
     },
     {
-      "bufferView": 2,
-      "componentType": 5126,
-      "count": 24,
-      "type": "VEC3"
-    },
-    {
-      "bufferView": 3,
+      "bufferView": 4,
       "componentType": 5126,
       "count": 148,
       "type": "VEC3"
-    },
-    {
-      "bufferView": 4,
-      "componentType": 5123,
-      "count": 36,
-      "type": "SCALAR"
     },
     {
       "bufferView": 5,
@@ -201,20 +164,8 @@
     },
     {
       "buffer": 0,
-      "byteOffset": 648,
-      "byteLength": 1776,
-      "target": 34962
-    },
-    {
-      "buffer": 0,
       "byteOffset": 288,
       "byteLength": 288,
-      "target": 34962
-    },
-    {
-      "buffer": 0,
-      "byteOffset": 2424,
-      "byteLength": 1776,
       "target": 34962
     },
     {
@@ -222,6 +173,18 @@
       "byteOffset": 576,
       "byteLength": 72,
       "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 648,
+      "byteLength": 1776,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 2424,
+      "byteLength": 1776,
+      "target": 34962
     },
     {
       "buffer": 0,

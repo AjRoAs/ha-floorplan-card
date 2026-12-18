@@ -1,12 +1,6 @@
 import Konva from 'konva';
 import { store } from '../../state/editor-store.js';
 
-/**
- * BackgroundImageLayer — Renders a reference image behind the floorplan content.
- *
- * Sits between GridLayer and ContentLayer. Non-interactive when locked.
- * When unlocked, the image can be dragged and resized via corner handles.
- */
 export class BackgroundImageLayer {
   constructor(stage) {
     this.stage = stage;
@@ -15,22 +9,20 @@ export class BackgroundImageLayer {
     this.layer.add(this.group);
     stage.add(this.layer);
 
-    this._imageNode = null;    // Konva.Image
-    this._nativeImage = null;  // HTMLImageElement
-    this._handles = [];        // Corner resize handles
+    this._imageNode = null;
+    this._nativeImage = null;
+    this._loadedUrl = null;
+    this._handles = [];
     this._lastHash = null;
 
-    store.addEventListener('change', (e) => {
-      if (e.detail.type === 'ui') {
+    this._onStoreChange = (e) => {
+      if (e.detail?.type === 'ui') {
         this._update();
       }
-    });
+    };
+    store.addEventListener('change', this._onStoreChange);
   }
 
-  /**
-   * Load an image from a URL (blob URL, data URL, or http).
-   * Calculates initial scale to fit ~80% of the visible viewport.
-   */
   setImage(url) {
     if (!url) {
       this.clear();
@@ -40,18 +32,17 @@ export class BackgroundImageLayer {
     const img = new Image();
     img.onload = () => {
       this._nativeImage = img;
+      this._loadedUrl = url;
 
-      // Calculate initial scale so image fits nicely in the viewport
       const stageScale = this.stage.scaleX() || 1;
       const viewW = this.stage.width() / stageScale;
       const viewH = this.stage.height() / stageScale;
       const fitScale = Math.min((viewW * 0.8) / img.width, (viewH * 0.8) / img.height, 1);
 
-      // Center the image in the current viewport
       const stageX = this.stage.x() || 0;
       const stageY = this.stage.y() || 0;
-      const centerX = (-stageX / stageScale) + viewW / 2 - (img.width * fitScale) / 2;
-      const centerY = (-stageY / stageScale) + viewH / 2 - (img.height * fitScale) / 2;
+      const centerX = -stageX / stageScale + viewW / 2 - (img.width * fitScale) / 2;
+      const centerY = -stageY / stageScale + viewH / 2 - (img.height * fitScale) / 2;
 
       store.setBackgroundImage({
         url,
@@ -60,7 +51,7 @@ export class BackgroundImageLayer {
         scaleX: fitScale,
         scaleY: fitScale,
         rotation: 0,
-        visible: true
+        visible: true,
       });
 
       this._buildImageNode();
@@ -75,6 +66,7 @@ export class BackgroundImageLayer {
     this.group.destroyChildren();
     this._imageNode = null;
     this._nativeImage = null;
+    this._loadedUrl = null;
     this._handles = [];
     store.setBackgroundImage({ url: null });
     this.layer.batchDraw();
@@ -87,6 +79,7 @@ export class BackgroundImageLayer {
     if (!this._nativeImage) return;
 
     const bg = store.getState().ui.backgroundImage;
+    this.layer.listening(!bg.locked);
 
     this._imageNode = new Konva.Image({
       image: this._nativeImage,
@@ -97,15 +90,16 @@ export class BackgroundImageLayer {
       rotation: bg.rotation,
       opacity: bg.opacity,
       listening: !bg.locked,
-      draggable: !bg.locked
+      draggable: !bg.locked,
     });
 
     if (!bg.locked) {
       this._imageNode.on('dragend', () => {
         store.setBackgroundImage({
           x: Math.round(this._imageNode.x()),
-          y: Math.round(this._imageNode.y())
+          y: Math.round(this._imageNode.y()),
         });
+        this._buildImageNode();
       });
     }
 
@@ -121,52 +115,55 @@ export class BackgroundImageLayer {
 
     const w = this._nativeImage.width * bg.scaleX;
     const h = this._nativeImage.height * bg.scaleY;
-    const corners = [
+    const rad = ((bg.rotation || 0) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const invScale = 1 / Math.max(this.stage.scaleX(), 0.2);
+
+    const localCorners = [
       { cx: 0, cy: 0 },
       { cx: w, cy: 0 },
       { cx: w, cy: h },
-      { cx: 0, cy: h }
+      { cx: 0, cy: h },
     ];
+    const worldCorners = localCorners.map((c) => ({
+      x: bg.x + c.cx * cos - c.cy * sin,
+      y: bg.y + c.cx * sin + c.cy * cos,
+    }));
 
-    corners.forEach((corner, idx) => {
+    worldCorners.forEach((corner, idx) => {
       const handle = new Konva.Circle({
-        x: bg.x + corner.cx,
-        y: bg.y + corner.cy,
-        radius: 6,
+        x: corner.x,
+        y: corner.y,
+        radius: 6 * invScale,
         fill: '#4A90D9',
         stroke: '#fff',
-        strokeWidth: 1.5,
+        strokeWidth: 1.5 * invScale,
         draggable: true,
-        listening: true
+        listening: true,
       });
 
       handle.on('dragmove', () => {
+        const latestBg = store.getState().ui.backgroundImage;
         const oppositeIdx = (idx + 2) % 4;
-        const anchor = corners[oppositeIdx];
-        const anchorX = bg.x + anchor.cx;
-        const anchorY = bg.y + anchor.cy;
-
-        const dx = handle.x() - anchorX;
-        const dy = handle.y() - anchorY;
+        const anchor = worldCorners[oppositeIdx];
+        const dx = handle.x() - anchor.x;
+        const dy = handle.y() - anchor.y;
 
         const newW = Math.abs(dx);
         const newH = Math.abs(dy);
         if (newW < 10 || newH < 10) return;
 
-        const newScaleX = newW / this._nativeImage.width;
-        const newScaleY = newH / this._nativeImage.height;
-
-        // Maintain aspect ratio (use average of X and Y scales)
-        const avgScale = (newScaleX + newScaleY) / 2;
-
-        const newX = Math.min(handle.x(), anchorX);
-        const newY = Math.min(handle.y(), anchorY);
+        const avgScale = (newW / this._nativeImage.width + newH / this._nativeImage.height) / 2;
+        const newX = Math.min(handle.x(), anchor.x);
+        const newY = Math.min(handle.y(), anchor.y);
 
         store.setBackgroundImage({
           x: Math.round(newX),
           y: Math.round(newY),
           scaleX: avgScale,
-          scaleY: avgScale
+          scaleY: avgScale,
+          rotation: latestBg.rotation,
         });
       });
 
@@ -186,27 +183,46 @@ export class BackgroundImageLayer {
     if (hash === this._lastHash) return;
     this._lastHash = hash;
 
-    // No image loaded
-    if (!bg.url || !this._nativeImage) {
+    if (!bg.url) {
+      this._nativeImage = null;
+      this._loadedUrl = null;
+      this.group.destroyChildren();
+      this._imageNode = null;
+      this._handles = [];
+      this.group.visible(false);
+      this.layer.batchDraw();
+      return;
+    }
+
+    // Reload native image automatically when switching floors to a different URL
+    if (bg.url !== this._loadedUrl) {
+      const img = new Image();
+      img.onload = () => {
+        this._nativeImage = img;
+        this._loadedUrl = bg.url;
+        this._buildImageNode();
+      };
+      img.src = bg.url;
+      return;
+    }
+
+    if (!this._nativeImage) {
       this.group.visible(false);
       this.layer.batchDraw();
       return;
     }
 
     this.group.visible(bg.visible);
-
     if (!bg.visible) {
       this.layer.batchDraw();
       return;
     }
 
-    // If the image node doesn't exist yet, build it
     if (!this._imageNode) {
       this._buildImageNode();
       return;
     }
 
-    // Update existing node properties
     this._imageNode.setAttrs({
       x: bg.x,
       y: bg.y,
@@ -215,13 +231,12 @@ export class BackgroundImageLayer {
       rotation: bg.rotation,
       opacity: bg.opacity,
       listening: !bg.locked,
-      draggable: !bg.locked
+      draggable: !bg.locked,
     });
 
-    // Rebuild handles if lock state changed
     const hasHandles = this._handles.length > 0;
     if (bg.locked && hasHandles) {
-      this._handles.forEach(h => h.destroy());
+      this._handles.forEach((h) => h.destroy());
       this._handles = [];
       this.layer.listening(false);
     } else if (!bg.locked && !hasHandles) {
@@ -231,5 +246,10 @@ export class BackgroundImageLayer {
     }
 
     this.layer.batchDraw();
+  }
+
+  destroy() {
+    store.removeEventListener('change', this._onStoreChange);
+    this.layer.destroy();
   }
 }

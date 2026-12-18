@@ -32,13 +32,17 @@ export class EditorApp extends LitElement {
       width: 100%;
       height: 100%;
     }
-    /* When a full-area panel (yaml/preview) is active */
     .container.panel-active {
       grid-template-areas:
         "toolbar toolbar"
         "panel   panel"
         "status  status";
       grid-template-columns: 1fr;
+    }
+    .container.panel-active .canvas,
+    .container.panel-active .resize-handle,
+    .container.panel-active .sidebar {
+      display: none;
     }
     .toolbar { grid-area: toolbar; }
     .canvas { grid-area: canvas; overflow: hidden; }
@@ -70,7 +74,7 @@ export class EditorApp extends LitElement {
 
   static properties = {
     _sidebarWidth: { state: true },
-    _sidebarTab: { state: true }
+    _sidebarTab: { state: true },
   };
 
   constructor() {
@@ -79,6 +83,12 @@ export class EditorApp extends LitElement {
     this._sidebarTab = 'properties';
     this._onResizeMove = this._onResizeMove.bind(this);
     this._onResizeEnd = this._onResizeEnd.bind(this);
+    this._onStoreChange = (e) => {
+      if (e.detail?.type === 'ui') {
+        const tab = store.getState().ui.sidebarTab || 'properties';
+        if (tab !== this._sidebarTab) this._sidebarTab = tab;
+      }
+    };
   }
 
   connectedCallback() {
@@ -87,14 +97,8 @@ export class EditorApp extends LitElement {
     shortcuts.init();
     autoSave.init();
 
-    store.addEventListener('change', (e) => {
-      if (e.detail?.type === 'ui') {
-        const tab = store.getState().ui.sidebarTab || 'properties';
-        if (tab !== this._sidebarTab) this._sidebarTab = tab;
-      }
-    });
+    store.addEventListener('change', this._onStoreChange);
 
-    // Check for saved state and restore
     const savedState = autoSave.load();
     if (savedState) {
       store.setConfig(savedState.config);
@@ -103,13 +107,13 @@ export class EditorApp extends LitElement {
         grid: savedState.ui.grid,
         angleSnap: savedState.ui.angleSnap ?? 15,
         zoom: savedState.ui.zoom,
-        pan: savedState.ui.pan
+        pan: savedState.ui.pan,
       };
       if (savedState.ui.backgroundImage) {
         uiUpdates.backgroundImage = {
           ...store.getState().ui.backgroundImage,
           ...savedState.ui.backgroundImage,
-          url: null
+          url: null,
         };
       }
       store.setUI(uiUpdates);
@@ -117,7 +121,6 @@ export class EditorApp extends LitElement {
         this._sidebarWidth = savedState.ui.sidebarWidth;
       }
 
-      // Restore background image from IndexedDB (async, after DOM is ready)
       if (savedState.ui.backgroundImage?.hasImage) {
         this._restoreBackgroundImage();
       }
@@ -126,8 +129,11 @@ export class EditorApp extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    store.removeEventListener('change', this._onStoreChange);
     shortcuts.destroy();
     autoSave.destroy();
+    document.removeEventListener('mousemove', this._onResizeMove);
+    document.removeEventListener('mouseup', this._onResizeEnd);
   }
 
   render() {
@@ -144,11 +150,10 @@ export class EditorApp extends LitElement {
               ? html`<yaml-panel></yaml-panel>`
               : html`<preview-panel></preview-panel>`}
           </div>
-        ` : html`
-          <editor-canvas class="canvas"></editor-canvas>
-          <div class="resize-handle" @mousedown="${this._onResizeStart}"></div>
-          <editor-sidebar class="sidebar"></editor-sidebar>
-        `}
+        ` : ''}
+        <editor-canvas class="canvas"></editor-canvas>
+        <div class="resize-handle" @mousedown="${this._onResizeStart}"></div>
+        <editor-sidebar class="sidebar"></editor-sidebar>
         <editor-statusbar class="status"></editor-statusbar>
       </div>
     `;
@@ -156,16 +161,17 @@ export class EditorApp extends LitElement {
 
   async _restoreBackgroundImage() {
     await this.updateComplete;
-    const blob = await autoSave.loadImageFromIDB();
+    const floorIdx = store.getState().ui.currentFloorIndex ?? 0;
+    const blob = await autoSave.loadImageFromIDB(floorIdx);
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const canvas = this.shadowRoot.querySelector('editor-canvas');
     const bgLayer = canvas?.backgroundImageLayer;
     if (bgLayer) {
-      // Load image but keep the saved transform (don't recalculate initial position)
       const img = new Image();
       img.onload = () => {
         bgLayer._nativeImage = img;
+        bgLayer._loadedUrl = url;
         store.setBackgroundImage({ url });
         bgLayer._buildImageNode();
       };
@@ -180,11 +186,11 @@ export class EditorApp extends LitElement {
 
     bgLayer.setImage(e.detail.url);
 
-    // Persist the blob to IndexedDB
     try {
       const response = await fetch(e.detail.url);
       const blob = await response.blob();
-      await autoSave.saveImageToIDB(blob);
+      const floorIdx = store.getState().ui.currentFloorIndex ?? 0;
+      await autoSave.saveImageToIDB(blob, floorIdx);
     } catch (err) {
       console.warn('Failed to persist background image:', err);
     }
@@ -193,7 +199,7 @@ export class EditorApp extends LitElement {
   _onClearBgImage() {
     const canvas = this.shadowRoot.querySelector('editor-canvas');
     canvas?.backgroundImageLayer?.clear();
-    autoSave._deleteImageFromIDB();
+    autoSave._deleteAllImagesFromIDB();
   }
 
   _onResizeStart(e) {
@@ -220,4 +226,7 @@ export class EditorApp extends LitElement {
     document.body.style.userSelect = '';
   }
 }
-customElements.define('editor-app', EditorApp);
+
+if (!customElements.get('editor-app')) {
+  customElements.define('editor-app', EditorApp);
+}

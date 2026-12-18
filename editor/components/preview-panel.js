@@ -67,7 +67,7 @@ export class PreviewPanel extends LitElement {
     this._syncTimer = null;
     this._cardEl = null;
 
-    store.addEventListener('change', (e) => {
+    this._onStoreChange = (e) => {
       if (e.detail.type === 'config') {
         this._scheduleSync();
         this._updateEntityLists();
@@ -75,17 +75,19 @@ export class PreviewPanel extends LitElement {
       if (e.detail.type === 'ui') {
         this._syncSelectionToCard();
       }
-    });
+    };
   }
 
   async connectedCallback() {
     super.connectedCallback();
+    store.addEventListener('change', this._onStoreChange);
     await this._loadCard();
     this._updateEntityLists();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    store.removeEventListener('change', this._onStoreChange);
     if (this._syncTimer) clearTimeout(this._syncTimer);
     if (this._cardEl) this._cardEl.removeEventListener('floorplan-select', this._handleFloorplanSelect);
   }
@@ -152,24 +154,35 @@ export class PreviewPanel extends LitElement {
       north_offset: config.north_offset || 0,
     };
 
-    // Build floorplan object with proper structure
+    // Build floorplan object matching modern card schema (floorplan: { rooms/floors, aesthetics }, entities: [])
     if (floors?.length > 1) {
-      cardConfig.levels = floors.length;
-      cardConfig.floors = floors;
+      cardConfig.floorplan = {
+        floors: floors.map((f) => ({
+          id: f.id,
+          name: f.name,
+          elevation: f.elevation,
+          height: f.height,
+          rooms: f.rooms || [],
+          doors: f.doors || [],
+          windows: f.windows || [],
+          aesthetics: f.aesthetics || [],
+        })),
+      };
+      cardConfig.entities = floors.flatMap((f) => f.entities || []);
     } else if (floors?.length === 1) {
-      // Single floor: use its data (which is synced from working set)
       cardConfig.floorplan = {
         rooms: floors[0].rooms || [],
         doors: floors[0].doors || [],
-        windows: floors[0].windows || []
+        windows: floors[0].windows || [],
+        aesthetics: floors[0].aesthetics || [],
       };
       cardConfig.entities = floors[0].entities || [];
     } else {
-      // No floors: use working set directly
       cardConfig.floorplan = {
         rooms: config.rooms || [],
         doors: config.doors || [],
-        windows: config.windows || []
+        windows: config.windows || [],
+        aesthetics: config.aesthetics || [],
       };
       cardConfig.entities = config.entities || [];
     }
@@ -185,13 +198,15 @@ export class PreviewPanel extends LitElement {
   }
 
   _toggleEntity(entityId) {
-    const current = this._entityOverrides[entityId];
+    const current = this._getEntityState(entityId);
     const domain = entityId.split('.')[0];
     let newState;
     if (domain === 'cover') {
-      newState = (current === 'open' || current === undefined) ? 'closed' : 'open';
+      newState = current === 'open' ? 'closed' : 'open';
+    } else if (domain === 'climate') {
+      newState = current === 'off' ? 'heat' : 'off';
     } else {
-      newState = (current === 'on') ? 'off' : (current === undefined ? 'off' : 'on');
+      newState = current === 'on' ? 'off' : 'on';
     }
     this._entityOverrides = { ...this._entityOverrides, [entityId]: newState };
     this._pushConfigToCard();
@@ -206,6 +221,7 @@ export class PreviewPanel extends LitElement {
     if (this._entityOverrides[entityId] !== undefined) return this._entityOverrides[entityId];
     const domain = entityId.split('.')[0];
     if (domain === 'light') return 'on';
+    if (domain === 'climate') return 'heat';
     if (domain === 'cover') return 'closed';
     return 'off';
   }

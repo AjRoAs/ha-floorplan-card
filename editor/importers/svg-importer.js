@@ -174,23 +174,26 @@ function parsePolygonPoints(pointsAttr, toFloorplan) {
  */
 function parsePathPoints(d, toFloorplan) {
   const points = [];
-  // Normalize to absolute commands only
-  const tokens = d.trim().replace(/([MLZHVCSTQAmlzhvcstqa])/g, ' $1 ').split(/\s+/).filter(Boolean);
+  // Separate commands AND commas so "M 10,20 L 100,20 Z" tokenizes cleanly
+  const tokens = d
+    .trim()
+    .replace(/([MLZHVCSTQAmlzhvcstqa])/g, ' $1 ')
+    .replace(/,/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
   let i = 0;
-  let cx = 0, cy = 0;
 
   while (i < tokens.length) {
     const cmd = tokens[i++];
     if (cmd === 'M' || cmd === 'L') {
-      const x = parseFloat(tokens[i++] || '0');
-      const y = parseFloat(tokens[i++] || '0');
-      cx = x; cy = y;
-      points.push(toFloorplan(x, y));
+      while (i + 1 < tokens.length && isNumeric(tokens[i]) && isNumeric(tokens[i + 1])) {
+        const x = parseFloat(tokens[i++]);
+        const y = parseFloat(tokens[i++]);
+        points.push(toFloorplan(x, y));
+      }
     } else if (cmd === 'Z' || cmd === 'z') {
-      // closed — stop
       break;
     } else {
-      // Skip unsupported command and its numeric args
       while (i < tokens.length && isNumeric(tokens[i])) i++;
     }
   }
@@ -208,12 +211,19 @@ function rectToOpening(el, toFloorplan, type) {
   const h = parseFloat(el.getAttribute('height') || '0');
   if (w <= 0 || h <= 0) return null;
 
-  const [fx, fz] = toFloorplan(x + w / 2, y + h / 2); // center
+  const [fx, fz] = toFloorplan(x + w / 2, y + h / 2);
+  const [x0, z0] = toFloorplan(x, y);
+  const [x1, z1] = toFloorplan(x + w, y + h);
+  const scaledW = Math.abs(x1 - x0);
+  const scaledH = Math.abs(z1 - z0);
+  const isVertical = scaledH > scaledW;
+  const openingW = Math.round(isVertical ? scaledH : scaledW);
+  const rot = isVertical ? 90 : 0;
 
   if (type === 'door') {
-    return { x: fx, z: fz, w: Math.round(w), h: 210, rot: 0, swing: 'in', entities: [] };
+    return { x: fx, z: fz, w: openingW || 90, h: 210, rot, swing: 'in', entities: [] };
   }
-  return { x: fx, z: fz, w: Math.round(w), h: Math.round(h), y: 90, rot: 0, entities: [] };
+  return { x: fx, z: fz, w: openingW || 150, h: 120, y: 90, rot, entities: [] };
 }
 
 function groupBBox(groupEl) {

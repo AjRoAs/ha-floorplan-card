@@ -1,4 +1,5 @@
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
+import { FLOOR_DEFAULTS, WINDOW_ELEVATION } from '../constants.js';
 
 function scale(n, sf) {
   if (sf == null || sf === 1) return n;
@@ -42,8 +43,10 @@ function serializeWindows(windows, sf = 1) {
     w: scale(w.w, sf),
     h: scale(w.h, sf),
     rot: w.rot,
-    y: scale(w.y || 90, sf),
+    y: scale(w.y ?? WINDOW_ELEVATION, sf),
     ...(w.window_type && w.window_type !== 'standard' ? { window_type: w.window_type } : {}),
+    ...(w.width_percent != null ? { width_percent: w.width_percent } : {}),
+    ...(w.height_percent != null ? { height_percent: w.height_percent } : {}),
     ...(w.entities?.length > 0 ? { entities: w.entities } : {})
   }));
 }
@@ -102,7 +105,7 @@ function buildFloorplanSection(config, sf) {
       floors: config.floors.map(floor => {
         const f = { id: floor.id, name: floor.name };
         if (floor.elevation != null && floor.elevation !== 0) f.elevation = scale(floor.elevation, sf);
-        if (floor.height != null && floor.height !== 300) f.height = scale(floor.height, sf);
+        if (floor.height != null && floor.height !== FLOOR_DEFAULTS.FLOOR_HEIGHT) f.height = scale(floor.height, sf);
         const rooms = serializeRooms(floor.rooms, sf);
         const doors = serializeDoors(floor.doors, sf);
         const windows = serializeWindows(floor.windows, sf);
@@ -136,7 +139,6 @@ function buildFloorplanSection(config, sf) {
 export function configToFloorplanYaml(config) {
   const sf = config.scale_factor ?? 1;
   const fp = buildFloorplanSection(config, sf);
-  if (sf && sf !== 1) fp.scale_factor = sf;
   return yaml.dump(fp, { lineWidth: -1, noRefs: true, sortKeys: false });
 }
 
@@ -152,7 +154,6 @@ export function configToYaml(config) {
     type: 'custom:floorplan-card',
     title: config.title || '',
     north_offset: config.north_offset || 0,
-    ...(config.scale_factor && config.scale_factor !== 1 ? { scale_factor: config.scale_factor } : {})
   };
 
   // ── floorplan: block (rooms, doors, windows) ──

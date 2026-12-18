@@ -3,7 +3,6 @@
  * Individual builders live in src/assets/models3d/.
  */
 
-import * as THREE from 'three';
 import { DIMENSIONS } from '../constants.js';
 import { buildRoom, buildCeilingSlab } from '../assets/models3d/rooms.js';
 import { buildEntities } from '../assets/models3d/entities.js';
@@ -12,7 +11,7 @@ import { buildDoors } from '../assets/models3d/doors.js';
 import { buildAesthetics } from '../assets/models3d/aesthetics.js';
 
 /**
- * Build the full 3D floorplan: rooms, walls, entities, windows, and doors.
+ * Build the full 3D floorplan: rooms, walls, entities, windows, doors, and furniture.
  * Supports single-floor and multi-floor stacked rendering.
  *
  * @param {object} view - FloorplanView3D instance
@@ -23,30 +22,41 @@ export function buildFloorplan(view) {
   if (view.showAllFloors && view.allFloors?.length > 1) {
     _buildMultiFloor(view);
   } else {
-    _buildSingleFloor(view, view.config, 0, 1.0);
+    _buildSingleFloor(view, view.config, 0, 1.0, view.activeFloorIndex ?? 0);
   }
 
   view.updateLightsState();
   view.updateLayerVisuals();
 }
 
-function _buildSingleFloor(view, floorConfig, yOffset, opacity) {
+function _buildSingleFloor(view, floorConfig, yOffset, opacity, floorIndex = 0) {
   const WALL_HEIGHT = DIMENSIONS.WALL_HEIGHT;
   const WALL_THICKNESS = DIMENSIONS.WALL_THICKNESS;
   const FLOOR_THICKNESS = DIMENSIONS.FLOOR_THICKNESS;
 
-  const sharedWallMat = opacity >= 1.0
-    ? new THREE.MeshStandardMaterial({ color: view.getThemeColors().wall, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide })
-    : null;
+  const floorRooms = floorConfig.rooms || [];
+  const floorRoomMap = new Map(floorRooms.map((r) => [r.id, r]));
+  const wallSegmentMap = new Map();
 
-  (floorConfig.rooms || []).forEach(room => {
-    buildRoom(view, room, WALL_HEIGHT, WALL_THICKNESS, FLOOR_THICKNESS, yOffset, floorConfig, opacity, sharedWallMat);
+  floorRooms.forEach((room) => {
+    buildRoom(
+      view,
+      room,
+      WALL_HEIGHT,
+      WALL_THICKNESS,
+      FLOOR_THICKNESS,
+      yOffset,
+      floorConfig,
+      opacity,
+      wallSegmentMap,
+      floorIndex
+    );
   });
 
-  buildEntities(view, WALL_HEIGHT, floorConfig, yOffset);
-  buildWindows(view, WALL_THICKNESS, floorConfig, yOffset);
-  buildDoors(view, WALL_HEIGHT, WALL_THICKNESS, floorConfig, yOffset, opacity);
-  buildAesthetics(view, floorConfig, yOffset);
+  buildEntities(view, WALL_HEIGHT, floorConfig, yOffset, floorRoomMap);
+  buildWindows(view, WALL_THICKNESS, floorConfig, yOffset, opacity);
+  buildDoors(view, WALL_HEIGHT, WALL_THICKNESS, floorConfig, yOffset, opacity, floorIndex);
+  buildAesthetics(view, floorConfig, yOffset, opacity);
 }
 
 function _buildMultiFloor(view) {
@@ -63,12 +73,20 @@ function _buildMultiFloor(view) {
       doors: floor.doors || [],
       windows: floor.windows || [],
       entities: floor.entities || [],
+      aesthetics: floor.aesthetics || [],
+      height: floor.height ?? DIMENSIONS.WALL_HEIGHT,
+      elevation: yOffset,
     };
 
-    _buildSingleFloor(view, floorConfig, yOffset, opacity);
+    _buildSingleFloor(view, floorConfig, yOffset, opacity, i);
 
     if (i < view.allFloors.length - 1) {
-      buildCeilingSlab(view, floorConfig.rooms, yOffset + (floor.height || DIMENSIONS.WALL_HEIGHT), isActive ? 0.15 : 0.08);
+      buildCeilingSlab(
+        view,
+        floorConfig.rooms,
+        yOffset + (floor.height || DIMENSIONS.WALL_HEIGHT),
+        isActive ? 0.15 : 0.08
+      );
     }
   }
 }

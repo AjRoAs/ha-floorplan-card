@@ -38,12 +38,13 @@ export function t(key, params) {
 }
 
 /**
- * Auto-detect language from Home Assistant or browser.
- * @param {Object} [hass] - Home Assistant object (has .language)
+ * Auto-detect language from Home Assistant (2024+/2026 locale API) or browser.
+ * @param {Object} [hass] - Home Assistant object (has .locale.language / .selectedLanguage / .language)
  */
 export function detectLanguage(hass) {
-  if (hass?.language) {
-    setLanguage(hass.language);
+  const haLang = hass?.locale?.language || hass?.selectedLanguage || hass?.language;
+  if (haLang) {
+    setLanguage(haLang);
     return;
   }
   if (typeof navigator !== 'undefined' && navigator.language) {

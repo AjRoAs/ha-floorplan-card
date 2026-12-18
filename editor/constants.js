@@ -1,21 +1,20 @@
 /**
  * Shared constants for the editor module.
+ * Re-exported directly from src/constants.js to maintain a single source of truth.
  */
+import { DIMENSIONS, FLOOR_DEFAULTS as SRC_FLOOR_DEFAULTS } from '../src/constants.js';
 
 /** Wall thickness in 2D plan view (matches card rendering) */
-export const WALL_THICKNESS_2D = 15;
+export const WALL_THICKNESS_2D = DIMENSIONS.WALL_THICKNESS;
 
-/** Multi-floor defaults (mirrors src/constants.js FLOOR_DEFAULTS) */
-export const FLOOR_DEFAULTS = {
-  FLOOR_HEIGHT: 300,        // cm — total height per floor (slab to slab)
-  FLOOR_SLAB_THICKNESS: 20, // cm — concrete slab between floors
-};
+/** Multi-floor defaults */
+export const FLOOR_DEFAULTS = SRC_FLOOR_DEFAULTS;
 
-/** Door dimensions (mirrors src/constants.js DIMENSIONS) */
-export const DOOR_WIDTH = 90;
-export const DOOR_HEIGHT = 210;
+/** Door dimensions */
+export const DOOR_WIDTH = DIMENSIONS.DOOR_WIDTH;
+export const DOOR_HEIGHT = DIMENSIONS.DOOR_HEIGHT;
 
-/** Window dimensions (mirrors src/constants.js DIMENSIONS) */
-export const WINDOW_HEIGHT = 120;
-export const WINDOW_WIDTH = 150;
-export const WINDOW_ELEVATION = 90;
+/** Window dimensions */
+export const WINDOW_HEIGHT = DIMENSIONS.WINDOW_HEIGHT;
+export const WINDOW_WIDTH = DIMENSIONS.WINDOW_WIDTH;
+export const WINDOW_ELEVATION = DIMENSIONS.WINDOW_ELEVATION;

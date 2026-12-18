@@ -57,6 +57,11 @@ export const es = {
   'card.showAllFloors': 'Mostrar todos los pisos apilados',
   'card.showActiveFloor': 'Mostrar solo el piso activo',
   'card.allFloors': 'Todos',
+  'card.view.pixel': 'Pixel',
+  'card.view.pixelTip': 'Vista isométrica Pixel-Art 8-bit',
+  'card.pixel.rotateLeft': 'Rotar 90° izquierda',
+  'card.pixel.rotateRight': 'Rotar 90° derecha',
+  'card.pixel.togglePet': 'Mostrar/ocultar gatito pixel',
 
   // ── Card: Errors ─────────────────────────────────────────────────────────
   'card.error.configRequired': 'Floorplan Card: configuración requerida.',
@@ -111,7 +116,7 @@ export const es = {
   'editor.group.settings': 'Ajustes',
   'editor.group.place': 'Colocar',
   'editor.group.types': 'Tipos',
-  'editor.group.selectionLayer': 'Capa de Seleccion',
+  'editor.group.selectionLayer': 'Capa de Selección',
 
   // ── Editor: Floor selector ───────────────────────────────────────────────
   'editor.floor.label': 'Piso',
@@ -121,7 +126,7 @@ export const es = {
   'editor.floor.duplicateTip': 'Duplicar piso actual',
   'editor.floor.remove': 'Eliminar',
   'editor.floor.removeTip': 'Eliminar piso actual',
-  'editor.floor.confirmRemove': '¿Eliminar "{name}"? Los rooms y entidades de este piso se perderán.',
+  'editor.floor.confirmRemove': '¿Eliminar "{name}"? Las habitaciones y entidades de este piso se perderán.',
 
   // ── Editor: Grid & Snap ──────────────────────────────────────────────────
   'editor.grid.toggle': 'Grilla',
@@ -164,8 +169,8 @@ export const es = {
   'editor.stats.entities': '{entities} entidades en {rooms} habitaciones',
 
   // ── Editor: Selection layers ────────────────────────────────────────────
-  'editor.selection.structure': 'Muros/Vertices',
-  'editor.selection.structureTip': 'Seleccionar rooms (o vertices en modo edicion)',
+  'editor.selection.structure': 'Muros/Vértices',
+  'editor.selection.structureTip': 'Seleccionar habitaciones (o vértices en modo edición)',
   'editor.selection.openings': 'Puertas/Ventanas',
   'editor.selection.openingsTip': 'Seleccionar puertas y ventanas',
   'editor.selection.entities': 'Entidades',
@@ -176,13 +181,13 @@ export const es = {
   // ── Editor: Layers panel ────────────────────────────────────────────────
   'editor.layers.title': 'Capas',
   'editor.layers.select': 'Seleccionar',
-  'editor.layers.selectTip': 'Capa activa de seleccion',
+  'editor.layers.selectTip': 'Capa activa de selección',
   'editor.layers.visibleTip': 'Alternar visibilidad',
   'editor.layers.lockTip': 'Alternar bloqueo',
 
   // ── Editor: Multi-select actions ───────────────────────────────────────
-  'editor.multi.duplicateTip': 'Duplicar seleccion (Ctrl+D)',
-  'editor.multi.deleteTip': 'Eliminar seleccion (Del)',
+  'editor.multi.duplicateTip': 'Duplicar selección (Ctrl+D)',
+  'editor.multi.deleteTip': 'Eliminar selección (Supr)',
 
   // ── Editor: Import dialog ────────────────────────────────────────────────
   'editor.import.confirm': '¿Importar "{filename}"?\n\n{summary}',
@@ -261,9 +266,16 @@ export const es = {
   'aesthetic.type.sofa': 'Sofá',
   'aesthetic.type.bed': 'Cama',
   'aesthetic.type.table_round': 'Mesa Redonda',
-  'aesthetic.type.table_rect': 'Mesa Rectangular',
+  'aesthetic.type.table_rect': 'Mesa Rect.',
   'aesthetic.type.chair': 'Silla',
+  'aesthetic.type.desk': 'Escritorio',
+  'aesthetic.type.tv': 'Mueble TV',
+  'aesthetic.type.kitchen_counter': 'Mesada',
+  'aesthetic.type.stove': 'Cocina',
+  'aesthetic.type.fridge': 'Heladera',
+  'aesthetic.type.washer': 'Lavarropas',
   'aesthetic.type.bathtub': 'Bañera',
+  'aesthetic.type.shower': 'Ducha',
   'aesthetic.type.toilet': 'Inodoro',
   'aesthetic.type.sink': 'Lavabo',
   'aesthetic.type.wardrobe': 'Armario',
@@ -291,9 +303,20 @@ export const es = {
   // ── Editor: Sidebar ──────────────────────────────────────────────────────
   'editor.sidebar.properties': 'Propiedades',
   'editor.sidebar.yaml': 'YAML',
-  'editor.sidebar.preview': 'Preview',
+  'editor.sidebar.preview': 'Vista previa',
   'editor.sidebar.elements': 'Elementos',
   'editor.sidebar.layersElements': 'Capas y Elementos',
+  'editor.sidebar.sprites': 'Catálogo de Sprites',
+  'editor.sprites.search': 'Buscar muebles o entidades…',
+  'editor.sprites.cat.all': 'Todos',
+  'editor.sprites.cat.entities': 'Entidades',
+  'editor.sprites.cat.living': 'Living',
+  'editor.sprites.cat.bedroom': 'Dormitorio',
+  'editor.sprites.cat.kitchen': 'Cocina',
+  'editor.sprites.cat.bath': 'Baño',
+  'editor.sprites.cat.decor': 'Deco',
+  'editor.sprites.hint': 'Click o arrastrá al plano · R para rotar 90°',
+  'editor.group.quickFurniture': 'Muebles Rápidos',
   'editor.sidebar.rooms': 'Habitaciones',
   'editor.sidebar.doors': 'Puertas',
   'editor.sidebar.windows': 'Ventanas',

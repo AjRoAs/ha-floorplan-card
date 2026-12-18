@@ -2,6 +2,14 @@ import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
 import { autoSave } from '../utils/auto-save.js';
 import { t } from '../../src/i18n/index.js';
+import { AESTHETIC_TYPES } from '../../src/constants.js';
+import { uiIcon, entityIcon, furnitureSpriteSvg, ENTITY_COLORS } from '../utils/icons.js';
+
+const QUICK_ENTITY_TYPES = ['light', 'climate', 'cover', 'sensor', 'camera', 'switch', 'other'];
+const QUICK_FURNITURE_IDS = ['sofa', 'bed', 'table_rect', 'chair', 'desk', 'tv', 'stove', 'fridge', 'toilet', 'bathtub', 'plant', 'stairs'];
+const QUICK_FURNITURE = QUICK_FURNITURE_IDS
+  .map((id) => AESTHETIC_TYPES.find((a) => a.id === id))
+  .filter(Boolean);
 
 export class EditorToolbar extends LitElement {
   static styles = css`
@@ -24,25 +32,32 @@ export class EditorToolbar extends LitElement {
       gap: 2px;
     }
     .app-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       font-size: 12px;
       font-weight: 600;
-      color: #ccc;
+      color: #e2e8f0;
       margin-right: 12px;
       letter-spacing: 0.3px;
     }
+    .app-title svg { color: #60a5fa; }
     .quick-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       background: none;
       border: none;
-      color: #999;
-      padding: 4px 8px;
+      color: #a3a3a3;
+      padding: 4px 7px;
       cursor: pointer;
-      border-radius: 3px;
-      font-size: 13px;
+      border-radius: 4px;
+      font-size: 11px;
       line-height: 1;
     }
-    .quick-btn:hover { background: rgba(255,255,255,0.08); color: #ddd; }
+    .quick-btn:hover { background: rgba(255,255,255,0.08); color: #f1f5f9; }
     .quick-btn:disabled { opacity: 0.3; cursor: default; }
-    .quick-btn:disabled:hover { background: none; color: #999; }
+    .quick-btn:disabled:hover { background: none; color: #a3a3a3; }
     .top-spacer { flex: 1; }
 
     /* ── Right-side tab dot (yaml sync status) ── */
@@ -69,7 +84,10 @@ export class EditorToolbar extends LitElement {
       gap: 0;
     }
     .tab {
-      padding: 6px 18px 5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 14px 5px;
       font-size: 12px;
       color: #888;
       cursor: pointer;
@@ -190,10 +208,47 @@ export class EditorToolbar extends LitElement {
     }
     .tool-btn:hover { background: rgba(255,255,255,0.06); border-color: #444; }
     .tool-btn.active { background: #0d47a1; border-color: #1565c0; color: white; }
-    .tool-icon { font-size: 20px; line-height: 1; }
+    .tool-icon { display: inline-flex; align-items: center; justify-content: center; height: 22px; }
     .tool-label { font-size: 10px; line-height: 1; }
     .tool-shortcut { font-size: 9px; color: #666; line-height: 1; }
     .tool-btn.active .tool-shortcut { color: rgba(255,255,255,0.6); }
+
+    /* ── Quick sprite / entity chips in ribbon ── */
+    .sprite-chip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      background: #2c2c2c;
+      border: 1px solid #383838;
+      color: #ccc;
+      padding: 3px 6px;
+      cursor: pointer;
+      border-radius: 5px;
+      min-width: 42px;
+      transition: all 0.14s;
+    }
+    .sprite-chip:hover { background: #363636; border-color: #555; color: #fff; }
+    .sprite-chip.active { background: #1e3a5f; border-color: #3b82f6; color: #fff; }
+    .sprite-chip-badge {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #1e293b;
+      border: 1.5px solid var(--ec, #9ca3af);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sprite-chip-label {
+      font-size: 9px;
+      line-height: 1;
+      max-width: 52px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
 
     /* ── Small ribbon buttons ── */
     .ribbon-btn {
@@ -215,7 +270,7 @@ export class EditorToolbar extends LitElement {
     .ribbon-btn.on { background: #0d9488; border-color: #14b8a6; color: white; }
     .ribbon-btn:disabled { opacity: 0.3; cursor: default; }
     .ribbon-btn:disabled:hover { background: none; border-color: transparent; }
-    .ribbon-icon { font-size: 16px; line-height: 1; }
+    .ribbon-icon { display: inline-flex; align-items: center; justify-content: center; height: 18px; }
     .ribbon-label { font-size: 10px; line-height: 1; }
 
     /* ── Select / dropdown ── */
@@ -307,6 +362,7 @@ export class EditorToolbar extends LitElement {
     sidebarTab: { state: true },
     yamlSyncStatus: { state: true },
     activeTool: { state: true },
+    pendingPreset: { state: true },
     selection: { state: true },
     multiSelection: { state: true },
     undoCount: { state: true },
@@ -337,25 +393,32 @@ export class EditorToolbar extends LitElement {
     this.activeTab = 'piso';
     this.sidebarTab = 'properties';
     this.yamlSyncStatus = null;
+    this._lastSelectionKey = null;
+    this._onStoreChange = (e) => {
+      if (e.detail.type === 'ui') this._syncUI(store.getState().ui);
+      if (e.detail.type === 'config') this._syncConfig(store.getState().config);
+    };
+    this._onYamlSyncStatus = (e) => { this.yamlSyncStatus = e.detail?.status ?? null; };
     const ui = store.getState().ui;
     this._syncUI(ui);
     this._syncConfig(store.getState().config);
-    store.addEventListener('change', (e) => {
-      if (e.detail.type === 'ui') this._syncUI(store.getState().ui);
-      if (e.detail.type === 'config') this._syncConfig(store.getState().config);
-    });
-    // Track YAML sync status for the tab dot
-    this._onYamlSyncStatus = (e) => { this.yamlSyncStatus = e.detail?.status ?? null; };
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    store.addEventListener('change', this._onStoreChange);
     document.addEventListener('yaml-sync-status', this._onYamlSyncStatus);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    store.removeEventListener('change', this._onStoreChange);
     document.removeEventListener('yaml-sync-status', this._onYamlSyncStatus);
   }
 
   _syncUI(ui) {
     this.activeTool = ui.activeTool;
+    this.pendingPreset = ui.pendingPreset || null;
     this.sidebarTab = ui.sidebarTab || 'properties';
     this.undoCount = ui.undoCount || 0;
     this.redoCount = ui.redoCount || 0;
@@ -373,13 +436,15 @@ export class EditorToolbar extends LitElement {
     this.bgOpacity = bg.opacity ?? 0.3;
     this.bgLocked = bg.locked ?? true;
     const sel = ui.selection;
-    if (sel) {
+    const selKey = sel ? `${sel.type}:${sel.id ?? sel.index}` : null;
+    if (selKey && selKey !== this._lastSelectionKey) {
       if (sel.type === 'room' || sel.type === 'door' || sel.type === 'window') {
         this.activeTab = 'habitacion';
       } else if (sel.type === 'entity' || sel.type === 'aesthetic') {
         this.activeTab = 'entidades';
       }
     }
+    this._lastSelectionKey = selKey;
     this.importPending = ui.importPending ?? null;
     this.calibrationMode = ui.calibrationMode ?? false;
     this.calibrationPoints = ui.calibrationPoints ?? [];
@@ -393,7 +458,7 @@ export class EditorToolbar extends LitElement {
     this.floorCount = config.floors?.length || 0;
     const idx = this.currentFloorIndex ?? 0;
     const floor = config.floors?.[idx];
-    this.currentFloorName = floor?.name || 'Planta única';
+    this.currentFloorName = floor?.name || t('common.floor.single');
   }
 
   render() {
@@ -431,35 +496,39 @@ export class EditorToolbar extends LitElement {
       ` : ''}
       <!-- Quick Access Bar -->
       <div class="top-bar">
-        <span class="app-title">${t('editor.title')}</span>
-        <button class="quick-btn" ?disabled="${!this.undoCount}" @click="${() => store.undo()}" title="${t('editor.toolbar.undoTip')}">↩</button>
-        <button class="quick-btn" ?disabled="${!this.redoCount}" @click="${() => store.redo()}" title="${t('editor.toolbar.redoTip')}">↪</button>
-        <button class="quick-btn" ?disabled="${!hasSelection}" @click="${this._duplicateSelection}" title="${t('editor.multi.duplicateTip')}">⧉</button>
-        <button class="quick-btn" ?disabled="${!hasSelection}" @click="${this._deleteSelection}" title="${t('editor.multi.deleteTip')}">🗑</button>
+        <span class="app-title">${uiIcon('blueprint', 15)} ${t('editor.title')}</span>
+        <button class="quick-btn" ?disabled="${!this.undoCount}" @click="${() => store.undo()}" title="${t('editor.toolbar.undoTip')}">${uiIcon('undo', 14)}</button>
+        <button class="quick-btn" ?disabled="${!this.redoCount}" @click="${() => store.redo()}" title="${t('editor.toolbar.redoTip')}">${uiIcon('redo', 14)}</button>
+        <button class="quick-btn" ?disabled="${!hasSelection}" @click="${this._duplicateSelection}" title="${t('editor.multi.duplicateTip')}">${uiIcon('duplicate', 14)}</button>
+        <button class="quick-btn" ?disabled="${!hasSelection}" @click="${this._deleteSelection}" title="${t('editor.multi.deleteTip')}">${uiIcon('trash', 14)}</button>
         <div class="top-spacer"></div>
-        <button class="quick-btn" @click="${this._importYaml}" title="${t('editor.toolbar.importTip')}">${t('editor.toolbar.import')}</button>
-        <button class="quick-btn" @click="${this._exportYaml}" title="${t('editor.toolbar.exportTip')}">${t('editor.toolbar.export')}</button>
-        <button class="quick-btn" @click="${this._exportPng}" title="${t('editor.toolbar.exportPngTip')}">🖼</button>
-        <button class="quick-btn" @click="${this._clearState}" title="${t('editor.toolbar.newTip')}">${t('editor.toolbar.new')}</button>
+        <button class="quick-btn" @click="${this._importYaml}" title="${t('editor.toolbar.importTip')}">${uiIcon('import', 13)} ${t('editor.toolbar.import')}</button>
+        <button class="quick-btn" @click="${this._exportYaml}" title="${t('editor.toolbar.exportTip')}">${uiIcon('export', 13)} ${t('editor.toolbar.export')}</button>
+        <button class="quick-btn" @click="${this._exportPng}" title="${t('editor.toolbar.exportPngTip')}">${uiIcon('image', 13)} ${t('editor.toolbar.exportPng')}</button>
+        <button class="quick-btn" @click="${this._clearState}" title="${t('editor.toolbar.newTip')}">${uiIcon('fileNew', 13)} ${t('editor.toolbar.new')}</button>
       </div>
 
       <!-- Tab strip -->
       <div class="tab-strip">
-        ${['piso', 'habitacion', 'entidades'].map(tab => html`
-          <div class="tab ${this.activeTab === tab && this.sidebarTab === 'properties' ? 'active' : ''}"
-               @click="${() => { this.activeTab = tab; store.setUI({ sidebarTab: 'properties' }); }}">
-            ${{ piso: t('editor.tab.floor'), habitacion: t('editor.tab.room'), entidades: t('editor.tab.entities') }[tab]}
+        ${[
+          { id: 'piso', icon: 'floors', label: t('editor.tab.floor') },
+          { id: 'habitacion', icon: 'room', label: t('editor.tab.room') },
+          { id: 'entidades', icon: 'sprites', label: t('editor.tab.entities') },
+        ].map(tab => html`
+          <div class="tab ${this.activeTab === tab.id && this.sidebarTab === 'properties' ? 'active' : ''}"
+               @click="${() => { this.activeTab = tab.id; store.setUI({ sidebarTab: 'properties' }); }}">
+            ${uiIcon(tab.icon, 13)} ${tab.label}
           </div>
         `)}
         <div style="flex:1"></div>
         <div class="tab ${this.sidebarTab === 'yaml' ? 'active' : ''}"
              @click="${() => store.setUI({ sidebarTab: this.sidebarTab === 'yaml' ? 'properties' : 'yaml' })}">
           ${this.yamlSyncStatus ? html`<span class="tab-dot ${this.yamlSyncStatus}"></span>` : ''}
-          ${t('editor.sidebar.yaml')}
+          ${uiIcon('yaml', 13)} ${t('editor.sidebar.yaml')}
         </div>
         <div class="tab ${this.sidebarTab === 'preview' ? 'active' : ''}"
              @click="${() => store.setUI({ sidebarTab: this.sidebarTab === 'preview' ? 'properties' : 'preview' })}">
-          ${t('editor.sidebar.preview')}
+          ${uiIcon('cube3d', 13)} ${t('editor.sidebar.preview')}
         </div>
       </div>
 
@@ -484,7 +553,7 @@ export class EditorToolbar extends LitElement {
         <div class="group-content">
           <button class="tool-btn ${this.activeTool === 'select' ? 'active' : ''}"
                   @click="${() => store.setActiveTool('select')}" title="${t('editor.tool.selectTip')}">
-            <span class="tool-icon">⊹</span>
+            <span class="tool-icon">${uiIcon('select', 19)}</span>
             <span class="tool-label">${t('editor.tool.select')}</span>
             <span class="tool-shortcut">1</span>
           </button>
@@ -509,16 +578,16 @@ export class EditorToolbar extends LitElement {
             <span class="info-text">${this.currentFloorName}</span>
           `}
           <button class="ribbon-btn" @click="${() => store.addFloor()}" title="${t('editor.floor.addTip')}">
-            <span class="ribbon-icon">+</span>
+            <span class="ribbon-icon">${uiIcon('plus', 16)}</span>
             <span class="ribbon-label">${t('editor.floor.add')}</span>
           </button>
           ${this.floorCount > 1 ? html`
             <button class="ribbon-btn" @click="${() => store.duplicateFloor(this.currentFloorIndex)}" title="${t('editor.floor.duplicateTip')}">
-              <span class="ribbon-icon">⧉</span>
+              <span class="ribbon-icon">${uiIcon('duplicate', 15)}</span>
               <span class="ribbon-label">${t('editor.floor.duplicate')}</span>
             </button>
             <button class="ribbon-btn" @click="${this._confirmRemoveFloor}" title="${t('editor.floor.removeTip')}">
-              <span class="ribbon-icon" style="color:#ef4444">✕</span>
+              <span class="ribbon-icon" style="color:#ef4444">${uiIcon('close', 15)}</span>
               <span class="ribbon-label">${t('editor.floor.remove')}</span>
             </button>
           ` : ''}
@@ -532,20 +601,21 @@ export class EditorToolbar extends LitElement {
           <button class="ribbon-btn ${this.gridVisible ? 'on' : ''}"
                   @click="${() => store.setUI({ grid: { ...store.getState().ui.grid, visible: !this.gridVisible } })}"
                   title="${t('editor.grid.toggleTip')}">
-            <span class="ribbon-icon">⊞</span>
+            <span class="ribbon-icon">${uiIcon('grid', 16)}</span>
             <span class="ribbon-label">${t('editor.grid.toggle')}</span>
           </button>
           <button class="ribbon-btn ${this.gridSnap ? 'on' : ''}"
                   @click="${() => store.setUI({ grid: { ...store.getState().ui.grid, snap: !this.gridSnap } })}"
                   title="${t('editor.snap.toggleTip')}">
-            <span class="ribbon-icon">⊡</span>
+            <span class="ribbon-icon">${uiIcon('snap', 16)}</span>
             <span class="ribbon-label">${t('editor.snap.toggle')}</span>
           </button>
           <div class="ribbon-input">
             <input type="number" min="5" max="100" step="5"
                    .value="${this.gridSize}"
                    @change="${e => {
-        const v = parseInt(e.target.value) || 10;
+        const parsed = parseInt(e.target.value, 10);
+        const v = Number.isFinite(parsed) && parsed >= 1 ? Math.min(parsed, 500) : 10;
         store.setUI({ grid: { ...store.getState().ui.grid, size: v } });
       }}"
                    title="${t('editor.grid.sizeTip')}" />
@@ -554,7 +624,7 @@ export class EditorToolbar extends LitElement {
           <button class="ribbon-btn ${this.calibrationMode ? 'on' : ''}"
                   @click="${this._toggleCalibration}"
                   title="${t('editor.calibrate.tip')}">
-            <span class="ribbon-icon">⇔</span>
+            <span class="ribbon-icon">${uiIcon('ruler', 16)}</span>
             <span class="ribbon-label">${t('editor.calibrate.label')}</span>
           </button>
           <div class="ribbon-select">
@@ -576,11 +646,11 @@ export class EditorToolbar extends LitElement {
       <div class="group">
         <div class="group-content">
           <button class="ribbon-btn" ?disabled="${!this.undoCount}" @click="${() => store.undo()}" title="${t('editor.toolbar.undoTip')}">
-            <span class="ribbon-icon">↩</span>
+            <span class="ribbon-icon">${uiIcon('undo', 16)}</span>
             <span class="ribbon-label">${t('editor.toolbar.undo')}</span>
           </button>
           <button class="ribbon-btn" ?disabled="${!this.redoCount}" @click="${() => store.redo()}" title="${t('editor.toolbar.redoTip')}">
-            <span class="ribbon-icon">↪</span>
+            <span class="ribbon-icon">${uiIcon('redo', 16)}</span>
             <span class="ribbon-label">${t('editor.toolbar.redo')}</span>
           </button>
         </div>
@@ -600,20 +670,20 @@ export class EditorToolbar extends LitElement {
       <div class="group">
         <div class="group-content">
           <button class="ribbon-btn" @click="${this._importBackgroundImage}" title="${t('editor.bg.importTip')}">
-            <span class="ribbon-icon">🖼</span>
+            <span class="ribbon-icon">${uiIcon('image', 16)}</span>
             <span class="ribbon-label">${t('editor.bg.import')}</span>
           </button>
           ${this.bgHasImage ? html`
             <button class="ribbon-btn ${this.bgVisible ? 'on' : ''}"
                     @click="${() => store.setBackgroundImage({ visible: !this.bgVisible })}"
                     title="${t('editor.bg.visibleTip')}">
-              <span class="ribbon-icon">${this.bgVisible ? '👁' : '⊘'}</span>
+              <span class="ribbon-icon">${uiIcon(this.bgVisible ? 'eye' : 'eyeOff', 16)}</span>
               <span class="ribbon-label">${this.bgVisible ? t('common.visible') : t('common.hidden')}</span>
             </button>
             <button class="ribbon-btn ${!this.bgLocked ? 'on' : ''}"
                     @click="${() => store.setBackgroundImage({ locked: !this.bgLocked })}"
                     title="${this.bgLocked ? t('editor.bg.unlockTip') : t('editor.bg.lockTip')}">
-              <span class="ribbon-icon">${this.bgLocked ? '🔒' : '🔓'}</span>
+              <span class="ribbon-icon">${uiIcon(this.bgLocked ? 'lock' : 'unlock', 16)}</span>
               <span class="ribbon-label">${this.bgLocked ? t('common.locked') : t('common.unlocked')}</span>
             </button>
             <div class="ribbon-slider">
@@ -625,7 +695,7 @@ export class EditorToolbar extends LitElement {
               <span class="ribbon-label">${t('common.opacity')}</span>
             </div>
             <button class="ribbon-btn" @click="${this._clearBackgroundImage}" title="${t('editor.bg.clearTip')}">
-              <span class="ribbon-icon" style="color:#ef4444">✕</span>
+              <span class="ribbon-icon" style="color:#ef4444">${uiIcon('close', 16)}</span>
               <span class="ribbon-label">${t('editor.bg.clear')}</span>
             </button>
           ` : ''}
@@ -653,13 +723,13 @@ export class EditorToolbar extends LitElement {
         <div class="group-content">
           <button class="tool-btn ${this.activeTool === 'select' ? 'active' : ''}"
                   @click="${() => store.setActiveTool('select')}" title="${t('editor.tool.selectTip')}">
-            <span class="tool-icon">⊹</span>
+            <span class="tool-icon">${uiIcon('select', 19)}</span>
             <span class="tool-label">${t('editor.tool.select')}</span>
             <span class="tool-shortcut">1</span>
           </button>
           <button class="tool-btn ${this.activeTool === 'room' ? 'active' : ''}"
                   @click="${() => store.setActiveTool('room')}" title="${t('editor.tool.roomTip')}">
-            <span class="tool-icon">⬡</span>
+            <span class="tool-icon">${uiIcon('room', 20)}</span>
             <span class="tool-label">${t('editor.tool.room')}</span>
             <span class="tool-shortcut">2</span>
           </button>
@@ -673,13 +743,13 @@ export class EditorToolbar extends LitElement {
           <button class="tool-btn ${this.editPoints ? 'active' : ''}"
                   @click="${this._toggleEditPoints}"
                   title="${t('editor.edit.editTip')}">
-            <span class="tool-icon">◇</span>
+            <span class="tool-icon">${uiIcon('editPoints', 19)}</span>
             <span class="tool-label">${this.editPoints ? t('editor.edit.editing') : t('editor.edit.edit')}</span>
             <span class="tool-shortcut">${t('editor.edit.points')}</span>
           </button>
           ${this.editPoints ? html`
             <button class="tool-btn" @click="${this._exitEditPoints}" title="${t('editor.edit.exitTip')}">
-              <span class="tool-icon" style="color:#ef4444">✕</span>
+              <span class="tool-icon" style="color:#ef4444">${uiIcon('close', 18)}</span>
               <span class="tool-label">${t('editor.edit.exit')}</span>
             </button>
           ` : ''}
@@ -692,13 +762,13 @@ export class EditorToolbar extends LitElement {
         <div class="group-content">
           <button class="tool-btn ${this.activeTool === 'door' ? 'active' : ''}"
                   @click="${() => store.setActiveTool('door')}" title="${t('editor.tool.doorTip')}">
-            <span class="tool-icon">🚪</span>
+            <span class="tool-icon">${uiIcon('door', 20)}</span>
             <span class="tool-label">${t('editor.tool.door')}</span>
             <span class="tool-shortcut">3</span>
           </button>
           <button class="tool-btn ${this.activeTool === 'window' ? 'active' : ''}"
                   @click="${() => store.setActiveTool('window')}" title="${t('editor.tool.windowTip')}">
-            <span class="tool-icon">▢</span>
+            <span class="tool-icon">${uiIcon('window', 20)}</span>
             <span class="tool-label">${t('editor.tool.window')}</span>
             <span class="tool-shortcut">4</span>
           </button>
@@ -712,7 +782,7 @@ export class EditorToolbar extends LitElement {
           <button class="ribbon-btn ${this.gridSnap ? 'on' : ''}"
                   @click="${() => store.setUI({ grid: { ...store.getState().ui.grid, snap: !this.gridSnap } })}"
                   title="${t('editor.snap.toggleTip')}">
-            <span class="ribbon-icon">⊡</span>
+            <span class="ribbon-icon">${uiIcon('snap', 16)}</span>
             <span class="ribbon-label">${t('editor.snap.toggle')}</span>
           </button>
           <div class="ribbon-select">
@@ -741,28 +811,29 @@ export class EditorToolbar extends LitElement {
   }
 
   /* ═══════════════════════════════════════════
-   *  Tab: ENTIDADES — Entity tool + types
+   *  Tab: ENTIDADES — Entity tool + quick sprites
    * ═══════════════════════════════════════════ */
   _renderEntidades() {
+    const preset = this.pendingPreset;
     return html`
-      <!-- Entity tool -->
+      <!-- Entity & Furniture tools -->
       <div class="group">
         <div class="group-content">
           <button class="tool-btn ${this.activeTool === 'select' ? 'active' : ''}"
                   @click="${() => store.setActiveTool('select')}" title="${t('editor.tool.selectTip')}">
-            <span class="tool-icon">⊹</span>
+            <span class="tool-icon">${uiIcon('select', 19)}</span>
             <span class="tool-label">${t('editor.tool.select')}</span>
             <span class="tool-shortcut">1</span>
           </button>
-          <button class="tool-btn ${this.activeTool === 'entity' ? 'active' : ''}"
-                  @click="${() => store.setActiveTool('entity')}" title="${t('editor.tool.entityTip')}">
-            <span class="tool-icon">◉</span>
+          <button class="tool-btn ${this.activeTool === 'entity' && !preset ? 'active' : ''}"
+                  @click="${() => store.setUI({ activeTool: 'entity', pendingPreset: null })}" title="${t('editor.tool.entityTip')}">
+            <span class="tool-icon">${uiIcon('entity', 20)}</span>
             <span class="tool-label">${t('editor.tool.entity')}</span>
             <span class="tool-shortcut">5</span>
           </button>
-          <button class="tool-btn ${this.activeTool === 'aesthetic' ? 'active' : ''}"
-                  @click="${() => store.setActiveTool('aesthetic')}" title="${t('editor.tool.aestheticTip')}">
-            <span class="tool-icon">🛋</span>
+          <button class="tool-btn ${this.activeTool === 'aesthetic' && !preset ? 'active' : ''}"
+                  @click="${() => store.setUI({ activeTool: 'aesthetic', pendingPreset: null })}" title="${t('editor.tool.aestheticTip')}">
+            <span class="tool-icon">${uiIcon('furniture', 20)}</span>
             <span class="tool-label">${t('editor.tool.aesthetic')}</span>
             <span class="tool-shortcut">6</span>
           </button>
@@ -770,18 +841,41 @@ export class EditorToolbar extends LitElement {
         <div class="group-label">${t('editor.group.place')}</div>
       </div>
 
-      <!-- Quick entity types (informational legend) -->
+      <!-- Clickable quick-place entity sprites -->
       <div class="group">
-        <div class="group-content" style="gap:8px;">
-          <span class="info-text" style="color:#fbbf24;">● ${t('common.entityType.light')}</span>
-          <span class="info-text" style="color:#03a9f4;">● ${t('common.entityType.climate')}</span>
-          <span class="info-text" style="color:#fb923c;">● ${t('common.entityType.cover')}</span>
-          <span class="info-text" style="color:#60a5fa;">● ${t('common.entityType.sensor')}</span>
-          <span class="info-text" style="color:#a78bfa;">● ${t('common.entityType.camera')}</span>
-          <span class="info-text" style="color:#34d399;">● ${t('common.entityType.switch')}</span>
-          <span class="info-text" style="color:#9ca3af;">● ${t('common.entityType.other')}</span>
+        <div class="group-content" style="gap:4px;">
+          ${QUICK_ENTITY_TYPES.map((typeId) => {
+            const color = ENTITY_COLORS[typeId];
+            const isActive = preset?.kind === 'entity' && preset?.type === typeId;
+            return html`
+              <button class="sprite-chip ${isActive ? 'active' : ''}"
+                      @click="${() => isActive ? store.setActiveTool('select') : store.setActivePreset('entity', typeId)}"
+                      title="${t(`common.entityType.${typeId}`)}">
+                <span class="sprite-chip-badge" style="--ec:${color}">${entityIcon(typeId, 12, color)}</span>
+                <span class="sprite-chip-label">${t(`common.entityType.${typeId}`)}</span>
+              </button>
+            `;
+          })}
         </div>
         <div class="group-label">${t('editor.group.types')}</div>
+      </div>
+
+      <!-- Clickable quick-place furniture sprites -->
+      <div class="group">
+        <div class="group-content" style="gap:4px;">
+          ${QUICK_FURNITURE.map((item) => {
+            const isActive = preset?.kind === 'aesthetic' && preset?.type === item.id;
+            return html`
+              <button class="sprite-chip ${isActive ? 'active' : ''}"
+                      @click="${() => isActive ? store.setActiveTool('select') : store.setActivePreset('aesthetic', item.id)}"
+                      title="${t(`aesthetic.type.${item.id}`)} (${item.w}×${item.d} cm)">
+                ${furnitureSpriteSvg(item.id, item.color, 24)}
+                <span class="sprite-chip-label">${t(`aesthetic.type.${item.id}`)}</span>
+              </button>
+            `;
+          })}
+        </div>
+        <div class="group-label">${t('editor.group.quickFurniture')}</div>
       </div>
 
       <!-- Counts -->
@@ -814,13 +908,26 @@ export class EditorToolbar extends LitElement {
   }
 
   _deleteSelection() {
-    const multi = store.getState().ui.multiSelection || [];
-    store.pushHistory();
+    const ui = store.getState().ui;
+    const multi = ui.multiSelection || [];
+    const locked = ui.layerLocked || {};
     if (multi.length > 0) {
+      store.pushHistory();
       store.deleteMultiSelection();
-    } else {
-      store.deleteSelection();
+      return;
     }
+    const sel = ui.selection;
+    if (!sel) return;
+    if (
+      (sel.type === 'room' && locked.structure) ||
+      ((sel.type === 'door' || sel.type === 'window') && locked.openings) ||
+      (sel.type === 'entity' && locked.entities) ||
+      (sel.type === 'aesthetic' && locked.aesthetics)
+    ) {
+      return;
+    }
+    store.pushHistory();
+    store.deleteSelection();
   }
 
   _confirmRemoveFloor() {
@@ -834,8 +941,16 @@ export class EditorToolbar extends LitElement {
   _clearState() {
     if (!confirm(t('editor.file.clearConfirm'))) return;
     autoSave.clear();
-    store.setConfig({ title: '', north_offset: 0, levels: 1, floors: [], rooms: [], doors: [], windows: [], entities: [], aesthetics: [] });
-    store.setUI({ selection: null, currentFloorIndex: 0 });
+    store.setConfig({
+      title: '', north_offset: 0, scale_factor: 1,
+      levels: 1, floors: [], rooms: [], doors: [], windows: [], entities: [], aesthetics: []
+    });
+    store.setUI({
+      selection: null, subSelection: null,
+      multiSelection: [], multiSubSelection: [],
+      currentFloorIndex: 0
+    });
+    this._clearBackgroundImage();
   }
 
   _importBackgroundImage() {
@@ -878,7 +993,7 @@ export class EditorToolbar extends LitElement {
   }
 
   _exportPng() {
-    const canvas = document.querySelector('editor-canvas');
+    const canvas = this.getRootNode().querySelector('editor-canvas');
     canvas?.exportPng();
   }
 

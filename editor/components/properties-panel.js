@@ -2,6 +2,20 @@ import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
 import { t } from '../../src/i18n/index.js';
 import { DOOR_TYPES, WINDOW_TYPES, AESTHETIC_TYPES } from '../../src/constants.js';
+import { FLOOR_DEFAULTS, WINDOW_ELEVATION } from '../constants.js';
+import { recalculateOpenWalls } from '../utils/geometry.js';
+
+function parseSafeInt(raw, fallback = 0, min = -Infinity, max = Infinity) {
+  const n = parseInt(raw, 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function parseSafeFloat(raw, fallback = 0, min = -Infinity, max = Infinity) {
+  const n = parseFloat(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
 
 export class PropertiesPanel extends LitElement {
   static styles = css`
@@ -51,11 +65,21 @@ export class PropertiesPanel extends LitElement {
 
   constructor() {
     super();
-    this._sync();
-    store.addEventListener('change', (e) => {
+    this._onStoreChange = (e) => {
       if (e.detail?.type === 'ui' && e.detail.mousePos !== undefined) return;
       this._sync();
-    });
+    };
+    this._sync();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    store.addEventListener('change', this._onStoreChange);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    store.removeEventListener('change', this._onStoreChange);
   }
 
   _sync() {
@@ -101,7 +125,7 @@ export class PropertiesPanel extends LitElement {
         </div>
         <div class="field">
           <label>${t('editor.props.northOffset')}</label>
-          <input type="number" .value="${this.config.north_offset || 0}" @change="${e => this.updateConfig({ north_offset: parseInt(e.target.value) })}" />
+          <input type="number" .value="${this.config.north_offset || 0}" @change="${e => this.updateConfig({ north_offset: parseSafeInt(e.target.value, this.config.north_offset || 0, -360, 360) })}" />
         </div>
       </div>
 
@@ -121,8 +145,8 @@ export class PropertiesPanel extends LitElement {
             </div>
             <div class="field">
               <label>${t('editor.props.heightCm')}</label>
-              <input type="number" .value="${this.floors[this.currentFloorIndex]?.height ?? 300}"
-                     @change="${e => store.setFloorProperties(this.currentFloorIndex, { height: parseInt(e.target.value) || 300 })}" />
+              <input type="number" .value="${this.floors[this.currentFloorIndex]?.height ?? FLOOR_DEFAULTS.FLOOR_HEIGHT}"
+                     @change="${e => store.setFloorProperties(this.currentFloorIndex, { height: parseSafeInt(e.target.value, FLOOR_DEFAULTS.FLOOR_HEIGHT, 100, 1000) })}" />
             </div>
           </div>
         </div>
@@ -160,12 +184,12 @@ export class PropertiesPanel extends LitElement {
             <div class="field">
               <label>${t('editor.props.xCm')}</label>
               <input type="number" .value="${bg.x ?? 0}"
-                     @change="${e => store.setBackgroundImage({ x: parseInt(e.target.value) })}" />
+                     @change="${e => store.setBackgroundImage({ x: parseSafeInt(e.target.value, bg.x ?? 0) })}" />
             </div>
             <div class="field">
               <label>${t('editor.props.zCm')}</label>
               <input type="number" .value="${bg.y ?? 0}"
-                     @change="${e => store.setBackgroundImage({ y: parseInt(e.target.value) })}" />
+                     @change="${e => store.setBackgroundImage({ y: parseSafeInt(e.target.value, bg.y ?? 0) })}" />
             </div>
           </div>
           <div class="row-2col">
@@ -305,9 +329,16 @@ export class PropertiesPanel extends LitElement {
 
   _deleteVertex(roomId, index) {
     const config = store.getState().config;
+    store.pushHistory();
     store.setConfig({
       rooms: config.rooms.map(r =>
-        r.id === roomId ? { ...r, points: r.points.filter((_, i) => i !== index) } : r
+        r.id === roomId
+          ? {
+              ...r,
+              points: r.points.filter((_, i) => i !== index),
+              open_walls: recalculateOpenWalls(r.open_walls, 'delete', index)
+            }
+          : r
       )
     });
     store.setUI({ subSelection: null });
@@ -338,8 +369,11 @@ export class PropertiesPanel extends LitElement {
     const mid = [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)];
     const insertAt = wallIndex + 1;
     const newPoints = [...room.points.slice(0, insertAt), mid, ...room.points.slice(insertAt)];
+    store.pushHistory();
     store.setConfig({
-      rooms: config.rooms.map(r => r.id === roomId ? { ...r, points: newPoints } : r)
+      rooms: config.rooms.map(r => r.id === roomId
+        ? { ...r, points: newPoints, open_walls: recalculateOpenWalls(r.open_walls, 'insert', insertAt) }
+        : r)
     });
     store.setUI({ subSelection: { kind: 'vertex', roomId, index: insertAt } });
   }
@@ -430,32 +464,43 @@ export class PropertiesPanel extends LitElement {
   renderDoorProperties() {
     const door = this.config.doors[this.selection.index];
     if (!door) return this.renderGlobalConfig();
+    const idx = this.selection.index;
     return html`
       <div class="section">
         <div class="section-title">${t('editor.props.door')}</div>
         <div class="field">
           <label>${t('editor.props.doorType')}</label>
           <select .value="${door.door_type || 'single'}"
-                  @change="${e => this.updateDoor(this.selection.index, { door_type: e.target.value })}">
+                  @change="${e => this.updateDoor(idx, { door_type: e.target.value })}">
             ${DOOR_TYPES.map(type => html`<option value="${type}">${t(`door.type.${type}`)}</option>`)}
           </select>
         </div>
         <div class="row-2col">
-          <div class="field"><label>${t('editor.props.xCm')}</label><input type="number" .value="${door.x}" @change="${e => this.updateDoor(this.selection.index, { x: parseInt(e.target.value) })}" /></div>
-          <div class="field"><label>${t('editor.props.zCm')}</label><input type="number" .value="${door.z}" @change="${e => this.updateDoor(this.selection.index, { z: parseInt(e.target.value) })}" /></div>
+          <div class="field"><label>${t('editor.props.xCm')}</label><input type="number" .value="${door.x}" @change="${e => this.updateDoor(idx, { x: parseSafeInt(e.target.value, door.x) })}" /></div>
+          <div class="field"><label>${t('editor.props.zCm')}</label><input type="number" .value="${door.z}" @change="${e => this.updateDoor(idx, { z: parseSafeInt(e.target.value, door.z) })}" /></div>
         </div>
         <div class="row-2col">
-          <div class="field"><label>${t('common.width')}</label><input type="number" .value="${door.w}" @change="${e => this.updateDoor(this.selection.index, { w: parseInt(e.target.value) })}" /></div>
-          <div class="field"><label>${t('common.height')}</label><input type="number" .value="${door.h}" @change="${e => this.updateDoor(this.selection.index, { h: parseInt(e.target.value) })}" /></div>
+          <div class="field"><label>${t('common.width')}</label><input type="number" min="20" .value="${door.w}" @change="${e => this.updateDoor(idx, { w: parseSafeInt(e.target.value, door.w, 20, 500) })}" /></div>
+          <div class="field"><label>${t('common.height')}</label><input type="number" min="50" .value="${door.h}" @change="${e => this.updateDoor(idx, { h: parseSafeInt(e.target.value, door.h, 50, 400) })}" /></div>
         </div>
         <div class="row-2col">
-          <div class="field"><label>${t('common.rotation')}</label><input type="number" .value="${door.rot ?? 0}" @change="${e => this.updateDoor(this.selection.index, { rot: parseInt(e.target.value) })}" /></div>
+          <div class="field"><label>${t('common.rotation')}</label><input type="number" .value="${door.rot ?? 0}" @change="${e => this.updateDoor(idx, { rot: parseSafeInt(e.target.value, door.rot ?? 0, 0, 360) })}" /></div>
           <div class="field">
             <label>${t('editor.props.swing')}</label>
-            <select .value="${door.swing || 'in'}" @change="${e => this.updateDoor(this.selection.index, { swing: e.target.value })}">
+            <select .value="${door.swing || 'in'}" @change="${e => this.updateDoor(idx, { swing: e.target.value })}">
               <option value="in">${t('editor.props.swingIn')}</option><option value="out">${t('editor.props.swingOut')}</option>
             </select>
           </div>
+        </div>
+        <div class="field">
+          <label>Offset (cm)</label>
+          <input type="number" .value="${door.offset ?? 0}" @change="${e => this.updateDoor(idx, { offset: parseSafeInt(e.target.value, 0) })}" />
+        </div>
+        <div class="field">
+          <label>${t('editor.selection.entities')}</label>
+          <input placeholder="binary_sensor.door_main"
+                 .value="${(door.entities || []).join(', ')}"
+                 @change="${e => this.updateDoor(idx, { entities: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })}" />
         </div>
       </div>
       <button class="delete-btn" @click="${() => store.deleteSelection()}">${t('editor.props.deleteDoor')}</button>
@@ -465,27 +510,34 @@ export class PropertiesPanel extends LitElement {
   renderWindowProperties() {
     const w = this.config.windows[this.selection.index];
     if (!w) return this.renderGlobalConfig();
+    const idx = this.selection.index;
     return html`
       <div class="section">
         <div class="section-title">${t('editor.props.window')}</div>
         <div class="field">
           <label>${t('editor.props.windowType')}</label>
           <select .value="${w.window_type || 'standard'}"
-                  @change="${e => this.updateWindow(this.selection.index, { window_type: e.target.value })}">
+                  @change="${e => this.updateWindow(idx, { window_type: e.target.value })}">
             ${WINDOW_TYPES.map(type => html`<option value="${type}">${t(`window.type.${type}`)}</option>`)}
           </select>
         </div>
         <div class="row-2col">
-          <div class="field"><label>${t('editor.props.xCm')}</label><input type="number" .value="${w.x}" @change="${e => this.updateWindow(this.selection.index, { x: parseInt(e.target.value) })}" /></div>
-          <div class="field"><label>${t('editor.props.zCm')}</label><input type="number" .value="${w.z}" @change="${e => this.updateWindow(this.selection.index, { z: parseInt(e.target.value) })}" /></div>
+          <div class="field"><label>${t('editor.props.xCm')}</label><input type="number" .value="${w.x}" @change="${e => this.updateWindow(idx, { x: parseSafeInt(e.target.value, w.x) })}" /></div>
+          <div class="field"><label>${t('editor.props.zCm')}</label><input type="number" .value="${w.z}" @change="${e => this.updateWindow(idx, { z: parseSafeInt(e.target.value, w.z) })}" /></div>
         </div>
         <div class="row-2col">
-          <div class="field"><label>${t('common.width')}</label><input type="number" .value="${w.w}" @change="${e => this.updateWindow(this.selection.index, { w: parseInt(e.target.value) })}" /></div>
-          <div class="field"><label>${t('common.height')}</label><input type="number" .value="${w.h}" @change="${e => this.updateWindow(this.selection.index, { h: parseInt(e.target.value) })}" /></div>
+          <div class="field"><label>${t('common.width')}</label><input type="number" min="20" .value="${w.w}" @change="${e => this.updateWindow(idx, { w: parseSafeInt(e.target.value, w.w, 20, 1000) })}" /></div>
+          <div class="field"><label>${t('common.height')}</label><input type="number" min="20" .value="${w.h}" @change="${e => this.updateWindow(idx, { h: parseSafeInt(e.target.value, w.h, 20, 400) })}" /></div>
         </div>
         <div class="row-2col">
-          <div class="field"><label>${t('common.rotation')}</label><input type="number" .value="${w.rot ?? 0}" @change="${e => this.updateWindow(this.selection.index, { rot: parseInt(e.target.value) })}" /></div>
-          <div class="field"><label>${t('editor.props.windowElevation')}</label><input type="number" .value="${w.y || 90}" @change="${e => this.updateWindow(this.selection.index, { y: parseInt(e.target.value) })}" /></div>
+          <div class="field"><label>${t('common.rotation')}</label><input type="number" .value="${w.rot ?? 0}" @change="${e => this.updateWindow(idx, { rot: parseSafeInt(e.target.value, w.rot ?? 0, 0, 360) })}" /></div>
+          <div class="field"><label>${t('editor.props.windowElevation')}</label><input type="number" min="0" .value="${w.y ?? WINDOW_ELEVATION}" @change="${e => this.updateWindow(idx, { y: parseSafeInt(e.target.value, w.y ?? WINDOW_ELEVATION, 0, 300) })}" /></div>
+        </div>
+        <div class="field">
+          <label>${t('editor.selection.entities')}</label>
+          <input placeholder="cover.blinds, binary_sensor.window"
+                 .value="${(w.entities || []).join(', ')}"
+                 @change="${e => this.updateWindow(idx, { entities: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })}" />
         </div>
       </div>
       <button class="delete-btn" @click="${() => store.deleteSelection()}">${t('editor.props.deleteWindow')}</button>
@@ -496,22 +548,78 @@ export class PropertiesPanel extends LitElement {
     const idx = this.config.entities.findIndex(e => e.entity_id === this.selection.id);
     const entity = this.config.entities[idx];
     if (!entity) return this.renderGlobalConfig();
+    const rooms = this.config.rooms || [];
     return html`
       <div class="section">
         <div class="section-title">${t('editor.props.entity')}</div>
-        <div class="field"><label>${t('editor.props.entityId')}</label><input .value="${entity.entity_id}" @change="${e => this.updateEntity(idx, { entity_id: e.target.value })}" /></div>
         <div class="field">
-          <label>${t('common.type')}</label>
-          <select .value="${entity.type}" @change="${e => this.updateEntity(idx, { type: e.target.value })}">
-            <option value="light">${t('common.entityType.light')}</option><option value="sensor">${t('common.entityType.sensor')}</option>
-            <option value="camera">${t('common.entityType.camera')}</option><option value="switch">${t('common.entityType.switch')}</option><option value="other">${t('common.entityType.other')}</option>
-          </select>
+          <label>${t('editor.props.entityId')}</label>
+          <input .value="${entity.entity_id}" @change="${e => {
+            const newId = e.target.value.trim();
+            if (!newId) return;
+            this.updateEntity(idx, { entity_id: newId });
+            store.setUI({ selection: { ...this.selection, id: newId } });
+          }}" />
+        </div>
+        <div class="field">
+          <label>${t('common.name')}</label>
+          <input placeholder="Optional override" .value="${entity.name_override || ''}"
+                 @change="${e => this.updateEntity(idx, { name_override: e.target.value.trim() || undefined })}" />
         </div>
         <div class="row-2col">
-          <div class="field"><label>${t('editor.props.xRel')}</label><input type="number" .value="${entity.x}" @change="${e => this.updateEntity(idx, { x: parseInt(e.target.value) })}" /></div>
-          <div class="field"><label>${t('editor.props.zRel')}</label><input type="number" .value="${entity.z}" @change="${e => this.updateEntity(idx, { z: parseInt(e.target.value) })}" /></div>
+          <div class="field">
+            <label>${t('common.type')}</label>
+            <select .value="${entity.type}" @change="${e => this.updateEntity(idx, { type: e.target.value })}">
+              <option value="light">${t('common.entityType.light')}</option>
+              <option value="climate">${t('common.entityType.climate')}</option>
+              <option value="cover">${t('common.entityType.cover')}</option>
+              <option value="sensor">${t('common.entityType.sensor')}</option>
+              <option value="camera">${t('common.entityType.camera')}</option>
+              <option value="switch">${t('common.entityType.switch')}</option>
+              <option value="other">${t('common.entityType.other')}</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>${t('editor.props.room')}</label>
+            <select .value="${entity.room ?? ''}" @change="${e => this.updateEntity(idx, { room: e.target.value || null })}">
+              <option value="">— Exterior —</option>
+              ${rooms.map(r => html`<option value="${r.id}" ?selected="${r.id === entity.room}">${r.name || r.id}</option>`)}
+            </select>
+          </div>
         </div>
-        <div class="field"><label>${t('editor.props.heightOffset')}</label><input type="number" step="0.1" .value="${entity.height_offset ?? 0.8}" @change="${e => this.updateEntity(idx, { height_offset: parseFloat(e.target.value) })}" /></div>
+        <div class="row-2col">
+          <div class="field"><label>${t('editor.props.xRel')}</label><input type="number" .value="${entity.x ?? 0}" @change="${e => this.updateEntity(idx, { x: parseSafeInt(e.target.value, entity.x ?? 0) })}" /></div>
+          <div class="field"><label>${t('editor.props.zRel')}</label><input type="number" .value="${entity.z ?? 0}" @change="${e => this.updateEntity(idx, { z: parseSafeInt(e.target.value, entity.z ?? 0) })}" /></div>
+        </div>
+        <div class="field"><label>${t('editor.props.heightOffset')}</label><input type="number" step="0.05" min="0" max="1" .value="${entity.height_offset ?? 0.8}" @change="${e => this.updateEntity(idx, { height_offset: parseSafeFloat(e.target.value, entity.height_offset ?? 0.8, 0, 1) })}" /></div>
+
+        ${entity.type === 'light' ? html`
+          <div class="field">
+            <label>Light Type</label>
+            <select .value="${entity.light_type || 'bulb'}" @change="${e => this.updateEntity(idx, { light_type: e.target.value })}">
+              <option value="bulb">Bulb</option>
+              <option value="spot">Spot</option>
+              <option value="strip">Strip</option>
+            </select>
+          </div>
+          ${entity.light_type === 'strip' ? html`
+            <div class="row-2col">
+              <div class="field"><label>${t('editor.props.length')}</label><input type="number" min="10" .value="${entity.length ?? 100}" @change="${e => this.updateEntity(idx, { length: parseSafeInt(e.target.value, 100, 10, 1000) })}" /></div>
+              <div class="field"><label>${t('common.rotation')}</label><input type="number" .value="${entity.rot ?? 0}" @change="${e => this.updateEntity(idx, { rot: parseSafeInt(e.target.value, 0, 0, 360) })}" /></div>
+            </div>
+          ` : ''}
+          ${entity.light_type === 'spot' ? html`
+            <div class="field"><label>Cone Angle (°)</label><input type="number" min="5" max="90" .value="${entity.angle ?? entity.fov ?? 30}" @change="${e => this.updateEntity(idx, { angle: parseSafeInt(e.target.value, 30, 5, 90) })}" /></div>
+          ` : ''}
+        ` : ''}
+
+        ${entity.type === 'camera' ? html`
+          <div class="row-2col">
+            <div class="field"><label>FOV (°)</label><input type="number" min="10" max="170" .value="${entity.fov ?? 90}" @change="${e => this.updateEntity(idx, { fov: parseSafeInt(e.target.value, 90, 10, 170) })}" /></div>
+            <div class="field"><label>Range (cm)</label><input type="number" min="50" .value="${entity.fov_range ?? 300}" @change="${e => this.updateEntity(idx, { fov_range: parseSafeInt(e.target.value, 300, 50, 2000) })}" /></div>
+          </div>
+          <div class="field"><label>${t('common.rotation')}</label><input type="number" .value="${entity.rot ?? 0}" @change="${e => this.updateEntity(idx, { rot: parseSafeInt(e.target.value, 0, 0, 360) })}" /></div>
+        ` : ''}
       </div>
       <button class="delete-btn" @click="${() => store.deleteSelection()}">${t('editor.props.deleteEntity')}</button>
     `;
@@ -528,15 +636,18 @@ export class PropertiesPanel extends LitElement {
     if (!room) return;
 
     const relatedEntities = config.entities.filter(e => e.room === roomId);
-
-    store.setConfig({
-      rooms: config.rooms.filter(r => r.id !== roomId),
-      entities: config.entities.filter(e => e.room !== roomId)
-    });
+    const relatedAesthetics = (config.aesthetics || []).filter(a => a.room === roomId);
 
     const targetFloor = config.floors[targetFloorIndex];
     targetFloor.rooms = [...(targetFloor.rooms || []), room];
     targetFloor.entities = [...(targetFloor.entities || []), ...relatedEntities];
+    targetFloor.aesthetics = [...(targetFloor.aesthetics || []), ...relatedAesthetics];
+
+    store.setConfig({
+      rooms: config.rooms.filter(r => r.id !== roomId),
+      entities: config.entities.filter(e => e.room !== roomId),
+      aesthetics: (config.aesthetics || []).filter(a => a.room !== roomId),
+    });
 
     store.setUI({ selection: null });
   }
@@ -545,6 +656,7 @@ export class PropertiesPanel extends LitElement {
     const aesthetics = this.config.aesthetics || [];
     const aesthetic = aesthetics.find(a => a.id === this.selection.id);
     if (!aesthetic) return this.renderGlobalConfig();
+    const rooms = this.config.rooms || [];
     return html`
       <div class="section">
         <div class="section-title">${t('editor.props.aesthetic')}</div>
@@ -558,22 +670,28 @@ export class PropertiesPanel extends LitElement {
           <label>${t('editor.props.name')}</label>
           <input .value="${aesthetic.name || ''}" @change="${e => this.updateAesthetic(aesthetic.id, { name: e.target.value })}" />
         </div>
-        <div class="row-2col">
-          <div class="field"><label>${t('editor.props.aestheticWidth')}</label><input type="number" min="10" .value="${aesthetic.w || 100}" @change="${e => this.updateAesthetic(aesthetic.id, { w: parseInt(e.target.value) || 100 })}" /></div>
-          <div class="field"><label>${t('editor.props.aestheticDepth')}</label><input type="number" min="10" .value="${aesthetic.d || 100}" @change="${e => this.updateAesthetic(aesthetic.id, { d: parseInt(e.target.value) || 100 })}" /></div>
+        <div class="field">
+          <label>${t('editor.props.room')}</label>
+          <select .value="${aesthetic.room || ''}" @change="${e => this.updateAesthetic(aesthetic.id, { room: e.target.value })}">
+            ${rooms.map(r => html`<option value="${r.id}" ?selected="${r.id === aesthetic.room}">${r.name || r.id}</option>`)}
+          </select>
         </div>
         <div class="row-2col">
-          <div class="field"><label>${t('editor.props.xRel')}</label><input type="number" .value="${aesthetic.x || 0}" @change="${e => this.updateAesthetic(aesthetic.id, { x: parseInt(e.target.value) || 0 })}" /></div>
-          <div class="field"><label>${t('editor.props.zRel')}</label><input type="number" .value="${aesthetic.z || 0}" @change="${e => this.updateAesthetic(aesthetic.id, { z: parseInt(e.target.value) || 0 })}" /></div>
+          <div class="field"><label>${t('editor.props.aestheticWidth')}</label><input type="number" min="10" .value="${aesthetic.w || 100}" @change="${e => this.updateAesthetic(aesthetic.id, { w: parseSafeInt(e.target.value, aesthetic.w || 100, 10, 2000) })}" /></div>
+          <div class="field"><label>${t('editor.props.aestheticDepth')}</label><input type="number" min="10" .value="${aesthetic.d || 100}" @change="${e => this.updateAesthetic(aesthetic.id, { d: parseSafeInt(e.target.value, aesthetic.d || 100, 10, 2000) })}" /></div>
+        </div>
+        <div class="row-2col">
+          <div class="field"><label>${t('editor.props.xRel')}</label><input type="number" .value="${aesthetic.x || 0}" @change="${e => this.updateAesthetic(aesthetic.id, { x: parseSafeInt(e.target.value, aesthetic.x || 0) })}" /></div>
+          <div class="field"><label>${t('editor.props.zRel')}</label><input type="number" .value="${aesthetic.z || 0}" @change="${e => this.updateAesthetic(aesthetic.id, { z: parseSafeInt(e.target.value, aesthetic.z || 0) })}" /></div>
         </div>
         <div class="row-2col">
           <div class="field">
             <label>${t('common.rotation')}</label>
-            <input type="number" min="0" max="359" step="15" .value="${aesthetic.rot || 0}" @change="${e => this.updateAesthetic(aesthetic.id, { rot: parseInt(e.target.value) || 0 })}" />
+            <input type="number" min="0" max="359" step="15" .value="${aesthetic.rot || 0}" @change="${e => this.updateAesthetic(aesthetic.id, { rot: parseSafeInt(e.target.value, aesthetic.rot || 0, 0, 359) })}" />
           </div>
           <div class="field">
             <label>${t('editor.props.color')}</label>
-            <input type="color" class="color-input" .value="${aesthetic.color || AESTHETIC_TYPES.find(typ => typ.id === aesthetic.type)?.color || '#607d8b'}" @input="${e => this.updateAesthetic(aesthetic.id, { color: e.target.value })}" />
+            <input type="color" class="color-input" .value="${aesthetic.color || AESTHETIC_TYPES.find(typ => typ.id === aesthetic.type)?.color || '#607d8b'}" @change="${e => this.updateAesthetic(aesthetic.id, { color: e.target.value })}" />
           </div>
         </div>
       </div>

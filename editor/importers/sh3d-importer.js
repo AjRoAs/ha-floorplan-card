@@ -117,9 +117,11 @@ function parseOpenings(doc, errors) {
     const depth = parseFloat(el.getAttribute('depth') || '0');
     const height = parseFloat(el.getAttribute('height') || '0');
     const angle = parseFloat(el.getAttribute('angle') || '0');
-    const rot = Math.round((angle * 180) / Math.PI);
+    const rawRot = Math.round((angle * 180) / Math.PI);
+    const rot = ((rawRot % 360) + 360) % 360;
+    const elevation = parseFloat(el.getAttribute('elevation') ?? '90');
 
-    // Heuristic: if height > width it's a door, otherwise window
+    // Heuristic: if height >= 180 it's a door, otherwise window
     const isDoor = height >= 180;
 
     if (isDoor) {
@@ -138,7 +140,7 @@ function parseOpenings(doc, errors) {
         z: Math.round(y),
         w: Math.round(width || 150),
         h: Math.round(height || 120),
-        y: 90,  // default sill height
+        y: Number.isFinite(elevation) ? Math.round(elevation) : 90,
         rot,
         entities: []
       });
@@ -148,10 +150,17 @@ function parseOpenings(doc, errors) {
   return { doors, windows };
 }
 
-/** Convert SH3D 0xAARRGGBB hex integer string to #RRGGBB. */
+/** Convert SH3D color attribute (signed int or #AARRGGBB / #RRGGBB) to #RRGGBB. */
 function normalizeColor(colorAttr) {
   if (!colorAttr) return null;
-  const n = parseInt(colorAttr, 10);
+  const trimmed = String(colorAttr).trim();
+  if (trimmed.startsWith('#')) {
+    const hex = trimmed.slice(1);
+    if (hex.length === 6) return `#${hex.toLowerCase()}`;
+    if (hex.length === 8) return `#${hex.slice(2).toLowerCase()}`;
+    return null;
+  }
+  const n = parseInt(trimmed, 10);
   if (isNaN(n)) return null;
   const r = (n >> 16) & 0xff;
   const g = (n >> 8) & 0xff;

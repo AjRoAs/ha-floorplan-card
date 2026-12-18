@@ -15,9 +15,7 @@ const ARRAY_BUFFER = 34962;   // VBO
 const ELEMENT_ARRAY = 34963;  // IBO
 
 export function sceneToGltf(root) {
-  const positions = [];
-  const normals = [];
-  const indices = [];
+  const accessors = [];
   const meshDefs = [];
   const nodeDefs = [];
   const matDefs = [];
@@ -37,13 +35,16 @@ export function sceneToGltf(root) {
     return view;
   }
 
-  function processNode(obj, parentIndex = null) {
+  function processNode(obj) {
     if (obj instanceof THREE.Mesh) {
       const geom = obj.geometry;
       const mat = obj.material;
 
       // ── Material ──────────────────────────────────────────────────────────
       const color = mat.color ? [mat.color.r, mat.color.g, mat.color.b, mat.opacity ?? 1] : [0.5, 0.5, 0.5, 1];
+      const emissive = mat.emissive && (mat.emissive.r > 0 || mat.emissive.g > 0 || mat.emissive.b > 0)
+        ? [mat.emissive.r, mat.emissive.g, mat.emissive.b]
+        : null;
       const matIdx = matDefs.length;
       matDefs.push({
         name: mat.name || `mat_${matIdx}`,
@@ -52,6 +53,7 @@ export function sceneToGltf(root) {
           metallicFactor: mat.metalness ?? 0,
           roughnessFactor: mat.roughness ?? 0.5,
         },
+        ...(emissive ? { emissiveFactor: emissive } : {}),
         ...(mat.transparent && mat.opacity < 1 ? { alphaMode: 'BLEND' } : {}),
         doubleSided: mat.side === THREE.DoubleSide,
       });
@@ -61,10 +63,9 @@ export function sceneToGltf(root) {
       const normAttr = geom.attributes.normal;
       const idxAttr = geom.index;
 
-      if (!posAttr) return; // skip degenerate geometry
+      if (!posAttr) return undefined; // skip degenerate geometry
 
       const primitiveAttrs = {};
-      const accessorDefs = [];
 
       // POSITION
       const posArray = new Float32Array(posAttr.count * 3);
@@ -76,16 +77,16 @@ export function sceneToGltf(root) {
       const posMin = [Infinity, Infinity, Infinity];
       const posMax = [-Infinity, -Infinity, -Infinity];
       for (let i = 0; i < posAttr.count; i++) {
-        posMin[0] = Math.min(posMin[0], posArray[i*3]);
-        posMin[1] = Math.min(posMin[1], posArray[i*3+1]);
-        posMin[2] = Math.min(posMin[2], posArray[i*3+2]);
-        posMax[0] = Math.max(posMax[0], posArray[i*3]);
-        posMax[1] = Math.max(posMax[1], posArray[i*3+1]);
-        posMax[2] = Math.max(posMax[2], posArray[i*3+2]);
+        posMin[0] = Math.min(posMin[0], posArray[i * 3]);
+        posMin[1] = Math.min(posMin[1], posArray[i * 3 + 1]);
+        posMin[2] = Math.min(posMin[2], posArray[i * 3 + 2]);
+        posMax[0] = Math.max(posMax[0], posArray[i * 3]);
+        posMax[1] = Math.max(posMax[1], posArray[i * 3 + 1]);
+        posMax[2] = Math.max(posMax[2], posArray[i * 3 + 2]);
       }
       const posView = appendChunk(posArray, ARRAY_BUFFER);
-      const posAccIdx = positions.length;
-      positions.push({ bufferView: posView, componentType: FLOAT, count: posAttr.count, type: 'VEC3', min: posMin, max: posMax, _view: posView });
+      const posAccIdx = accessors.length;
+      accessors.push({ bufferView: posView, componentType: FLOAT, count: posAttr.count, type: 'VEC3', min: posMin, max: posMax, _view: posView });
       primitiveAttrs.POSITION = posAccIdx;
 
       // NORMAL
@@ -97,8 +98,9 @@ export function sceneToGltf(root) {
           normArray[i * 3 + 2] = normAttr.getZ(i);
         }
         const normView = appendChunk(normArray, ARRAY_BUFFER);
-        normals.push({ bufferView: normView, componentType: FLOAT, count: normAttr.count, type: 'VEC3', _view: normView });
-        primitiveAttrs.NORMAL = positions.length + normals.length - 1;
+        const normAccIdx = accessors.length;
+        accessors.push({ bufferView: normView, componentType: FLOAT, count: normAttr.count, type: 'VEC3', _view: normView });
+        primitiveAttrs.NORMAL = normAccIdx;
       }
 
       const primitiveIdx = meshDefs.length;
@@ -111,8 +113,8 @@ export function sceneToGltf(root) {
         const idxArray = useInt ? new Uint32Array(count) : new Uint16Array(count);
         for (let i = 0; i < count; i++) idxArray[i] = idxAttr.getX(i);
         const idxView = appendChunk(idxArray, ELEMENT_ARRAY);
-        indexAccIdx = positions.length + normals.length + indices.length;
-        indices.push({ bufferView: idxView, componentType: useInt ? UNSIGNED_INT : UNSIGNED_SHORT, count, type: 'SCALAR', _view: idxView });
+        indexAccIdx = accessors.length;
+        accessors.push({ bufferView: idxView, componentType: useInt ? UNSIGNED_INT : UNSIGNED_SHORT, count, type: 'SCALAR', _view: idxView });
       }
 
       meshDefs.push({
@@ -125,13 +127,14 @@ export function sceneToGltf(root) {
       const rot = obj.quaternion;
       const scl = obj.scale;
       const nodeIdx = nodeDefs.length;
-      nodeDefs.push({
+      const nodeDef = {
         name: obj.name || `node_${nodeIdx}`,
         mesh: primitiveIdx,
-        translation: [pos.x, pos.y, pos.z],
-        rotation: [rot.x, rot.y, rot.z, rot.w],
-        scale: [scl.x, scl.y, scl.z],
-      });
+      };
+      if (pos.x !== 0 || pos.y !== 0 || pos.z !== 0) nodeDef.translation = [pos.x, pos.y, pos.z];
+      if (rot.x !== 0 || rot.y !== 0 || rot.z !== 0 || rot.w !== 1) nodeDef.rotation = [rot.x, rot.y, rot.z, rot.w];
+      if (scl.x !== 1 || scl.y !== 1 || scl.z !== 1) nodeDef.scale = [scl.x, scl.y, scl.z];
+      nodeDefs.push(nodeDef);
       return nodeIdx;
 
     } else if (obj instanceof THREE.Group || obj instanceof THREE.Scene) {
@@ -146,13 +149,14 @@ export function sceneToGltf(root) {
       const rot = obj.quaternion;
       const scl = obj.scale;
       const nodeIdx = nodeDefs.length;
-      nodeDefs.push({
+      const nodeDef = {
         name: obj.name || `group_${nodeIdx}`,
         children,
-        translation: [pos.x, pos.y, pos.z],
-        rotation: [rot.x, rot.y, rot.z, rot.w],
-        scale: [scl.x, scl.y, scl.z],
-      });
+      };
+      if (pos.x !== 0 || pos.y !== 0 || pos.z !== 0) nodeDef.translation = [pos.x, pos.y, pos.z];
+      if (rot.x !== 0 || rot.y !== 0 || rot.z !== 0 || rot.w !== 1) nodeDef.rotation = [rot.x, rot.y, rot.z, rot.w];
+      if (scl.x !== 1 || scl.y !== 1 || scl.z !== 1) nodeDef.scale = [scl.x, scl.y, scl.z];
+      nodeDefs.push(nodeDef);
       return nodeIdx;
     }
     // Skip lights, cameras, etc.
@@ -162,25 +166,21 @@ export function sceneToGltf(root) {
   const rootIdx = processNode(root);
   if (rootIdx === undefined) return null;
 
-  // ── Flatten accessors in order ─────────────────────────────────────────────
-  // Re-index buffer views after merging all chunks
+  // ── Flatten buffer views in accessor order ─────────────────────────────────
   const totalBuffer = Buffer.concat(bufferChunks);
   const base64Data = totalBuffer.toString('base64');
 
-  // Build final accessor list using stored _view references
-  const allAccessors = [...positions, ...normals, ...indices];
-  const bufferViewList = allAccessors.map(acc => acc._view);
-  // De-dup buffer views (same object reference = same view)
   const bvIndexMap = new Map();
   const uniqueBVs = [];
-  bufferViewList.forEach(bv => {
+  accessors.forEach(acc => {
+    const bv = acc._view;
     if (!bvIndexMap.has(bv)) {
       bvIndexMap.set(bv, uniqueBVs.length);
       uniqueBVs.push(bv);
     }
   });
 
-  const accessorList = allAccessors.map(acc => {
+  const accessorList = accessors.map(acc => {
     const { _view, ...rest } = acc;
     return { ...rest, bufferView: bvIndexMap.get(_view) };
   });

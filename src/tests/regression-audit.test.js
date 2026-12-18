@@ -1,0 +1,186 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { FloorplanCard } from '../main.js';
+import { isEntityActive, findExteriorSensorValue } from '../utils/floorplanLogic.js';
+import { getHeatmapColor } from '../utils/luts.js';
+import { sceneToGltf } from '../../scripts/lib/gltf-writer.mjs';
+import { areSegmentsColinear, recalculateOpenWalls, polygonAreaM2 } from '../../editor/utils/geometry.js';
+import { configToYaml } from '../../editor/utils/yaml-serializer.js';
+import { yamlToConfig } from '../../editor/utils/yaml-parser.js';
+import { importDXF } from '../../editor/importers/dxf-importer.js';
+import { importSVG } from '../../editor/importers/svg-importer.js';
+import { AESTHETIC_TYPES } from '../constants.js';
+import { en } from '../i18n/en.js';
+import { es } from '../i18n/es.js';
+import { furnitureSpriteHtml, entityIconHtml, ENTITY_ICON_PATHS } from '../../editor/utils/icons.js';
+import { EditorStore } from '../../editor/state/editor-store.js';
+import { FloorplanViewPixel } from '../components/floorplan-view-pixel.js';
+
+describe('Home Assistant modern Lovelace API', () => {
+  it('implements getGridOptions for Sections layout (HA 2024.8+/2026)', () => {
+    const card = new FloorplanCard();
+    const opts = card.getGridOptions();
+    expect(opts.columns).toBeGreaterThanOrEqual(6);
+    expect(opts.rows).toBeGreaterThanOrEqual(4);
+    expect(opts.min_columns).toBeGreaterThan(0);
+    expect(opts.min_rows).toBeGreaterThan(0);
+  });
+
+  it('registers documentationURL and preview in window.customCards', () => {
+    const entry = window.customCards?.find((c) => c.type === 'floorplan-card');
+    expect(entry).toBeDefined();
+    expect(entry.preview).toBe(true);
+    expect(entry.documentationURL).toContain('CONFIG_FORMAT.md');
+  });
+});
+
+describe('Audit regression fixes', () => {
+  it('isEntityActive handles closed covers and unknown/unavailable states', () => {
+    expect(isEntityActive({ state: 'on' })).toBe(true);
+    expect(isEntityActive({ state: 'open' })).toBe(true);
+    expect(isEntityActive({ state: 'heat' })).toBe(true);
+    expect(isEntityActive({ state: 'off' })).toBe(false);
+    expect(isEntityActive({ state: 'closed' })).toBe(false);
+    expect(isEntityActive({ state: 'unavailable' })).toBe(false);
+    expect(isEntityActive({ state: 'unknown' })).toBe(false);
+    expect(isEntityActive(null)).toBe(false);
+  });
+
+  it('findExteriorSensorValue respects requested sensorType', () => {
+    const entities = [
+      { entity_id: 'sensor.temp_exterior', type: 'sensor' },
+      { entity_id: 'sensor.humidity_exterior', type: 'sensor' },
+    ];
+    const states = {
+      'sensor.temp_exterior': { state: '15', attributes: { device_class: 'temperature' } },
+      'sensor.humidity_exterior': { state: '72', attributes: { device_class: 'humidity' } },
+    };
+    expect(findExteriorSensorValue(entities, states, 'temperature').value).toBe(15);
+    expect(findExteriorSensorValue(entities, states, 'humidity').value).toBe(72);
+    expect(findExteriorSensorValue(entities, states, 'co2').sensor).toBeNull();
+  });
+
+  it('getHeatmapColor generic fallback works with min/max without TypeError', () => {
+    const color = getHeatmapColor('unknown_metric', 50, 0, 100);
+    expect(color).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it('gltf-writer produces valid accessor indices for multi-mesh groups and preserves emissive', () => {
+    const grp = new THREE.Group();
+    const m1 = new THREE.Mesh(
+      new THREE.BoxGeometry(10, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffffff })
+    );
+    const m2 = new THREE.Mesh(
+      new THREE.CylinderGeometry(4, 4, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x00ff00, emissive: 0x00ff00 })
+    );
+    grp.add(m1, m2);
+
+    const gltf = sceneToGltf(grp);
+    expect(gltf.meshes).toHaveLength(2);
+    for (const mesh of gltf.meshes) {
+      const prim = mesh.primitives[0];
+      const posAcc = gltf.accessors[prim.attributes.POSITION];
+      const normAcc = gltf.accessors[prim.attributes.NORMAL];
+      const idxAcc = gltf.accessors[prim.indices];
+      expect(posAcc.type).toBe('VEC3');
+      expect(normAcc.type).toBe('VEC3');
+      expect(normAcc.count).toBe(posAcc.count);
+      expect(idxAcc.type).toBe('SCALAR');
+    }
+    expect(gltf.materials[1].emissiveFactor).toEqual([0, 1, 0]);
+  });
+
+  it('YAML roundtrip preserves window y: 0 and does not exponentially double-scale', () => {
+    const cfg = {
+      title: 'Test',
+      north_offset: 0,
+      scale_factor: 2,
+      rooms: [{ id: 'r1', name: 'R1', color: '#eee', points: [[0, 0], [100, 0], [100, 100], [0, 100]], open_walls: [] }],
+      doors: [],
+      windows: [{ x: 50, z: 0, w: 60, h: 100, y: 0, rot: 0, window_type: 'standard', entities: [] }],
+      entities: [],
+      aesthetics: [],
+    };
+    const yaml1 = configToYaml(cfg);
+    const { config: parsed1 } = yamlToConfig(yaml1);
+    expect(parsed1.windows[0].y).toBe(0);
+    expect(parsed1.rooms[0].points[1]).toEqual([200, 0]);
+    expect(parsed1.scale_factor).toBe(1);
+
+    // Second roundtrip must be idempotent (no sf^2 explosion)
+    const yaml2 = configToYaml(parsed1);
+    const { config: parsed2 } = yamlToConfig(yaml2);
+    expect(parsed2.rooms[0].points[1]).toEqual([200, 0]);
+    expect(parsed2.windows[0].y).toBe(0);
+  });
+
+  it('geometry helpers fix areSegmentsColinear, recalculateOpenWalls and polygonAreaM2', () => {
+    expect(areSegmentsColinear([0, 0], [100, 0], [100, 0], [200, 0])).toBe(true);
+    expect(areSegmentsColinear([0, 0], [100, 0], [100, 0], [100, 100])).toBe(false);
+    expect(recalculateOpenWalls([0, 2], 'insert', 1)).toEqual([0, 1, 3]);
+    expect(recalculateOpenWalls([0, 2], 'delete', 1)).toEqual([0, 1]);
+    expect(polygonAreaM2([[0, 0], [400, 0], [400, 300], [0, 300]])).toBeCloseTo(12, 2);
+  });
+
+  it('DXF importer converts meters ($INSUNITS=6) as 100cm/m', () => {
+    const dxf = `0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n6\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\nROOM\n70\n1\n90\n4\n10\n0\n20\n0\n10\n4\n20\n0\n10\n4\n20\n3\n10\n0\n20\n3\n0\nENDSEC\n0\nEOF\n`;
+    const { rooms } = importDXF(dxf);
+    expect(rooms[0].points).toEqual([[0, 0], [400, 0], [400, 300], [0, 300]]);
+  });
+
+  it('SVG importer parses comma-separated path coordinates without NaN', () => {
+    const svgText = `<svg viewBox="0 0 400 300"><path id="living" d="M 0,0 L 400,0 L 400,300 L 0,300 Z"/></svg>`;
+    const { rooms, errors } = importSVG(svgText);
+    expect(errors).toEqual([]);
+    expect(rooms).toHaveLength(1);
+    expect(rooms[0].points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
+  });
+
+  it('all AESTHETIC_TYPES have i18n keys (en/es) and SVG sprites', () => {
+    expect(AESTHETIC_TYPES.length).toBeGreaterThanOrEqual(20);
+    for (const item of AESTHETIC_TYPES) {
+      expect(en[`aesthetic.type.${item.id}`]).toBeTruthy();
+      expect(es[`aesthetic.type.${item.id}`]).toBeTruthy();
+      const svgStr = furnitureSpriteHtml(item.id, item.color, 32);
+      expect(svgStr).toContain('<svg');
+      expect(svgStr).toContain('</svg>');
+    }
+    for (const key of Object.keys(ENTITY_ICON_PATHS)) {
+      expect(entityIconHtml(key, 16)).toContain('<path');
+    }
+  });
+
+  it('EditorStore manages pendingPreset cleanly on tool switches', () => {
+    const s = new EditorStore();
+    s.setActivePreset('aesthetic', 'sofa');
+    expect(s.getState().ui.activeTool).toBe('aesthetic');
+    expect(s.getState().ui.pendingPreset).toEqual({ kind: 'aesthetic', type: 'sofa' });
+
+    s.setActiveTool('select');
+    expect(s.getState().ui.activeTool).toBe('select');
+    expect(s.getState().ui.pendingPreset).toBeNull();
+  });
+
+  it('FloorplanViewPixel projects and unprojects floor coordinates across all 4 rotations', () => {
+    expect(customElements.get('floorplan-view-pixel')).toBe(FloorplanViewPixel);
+    const el = new FloorplanViewPixel();
+    el.config = {
+      rooms: [{ id: 'r1', name: 'Living', color: '#eee', points: [[0, 0], [400, 0], [400, 300], [0, 300]] }],
+      doors: [],
+      windows: [],
+      entities: [],
+      aesthetics: [],
+    };
+    el._bounds = el._computeBounds();
+    const proj = { scale: 0.4, originX: 160, originY: 110, pw: 320, ph: 220 };
+    for (let step = 0; step < 4; step++) {
+      el._rotStep = step;
+      const p = el._project(280, 210, 0, proj);
+      const back = el._unprojectFloor(p.x, p.y, proj);
+      expect(back.wx).toBeCloseTo(280, -1);
+      expect(back.wz).toBeCloseTo(210, -1);
+    }
+  });
+});

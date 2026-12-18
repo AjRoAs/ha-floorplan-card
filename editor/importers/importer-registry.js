@@ -84,12 +84,14 @@ function floorplanResultToConfig({ rooms, doors, windows, errors }) {
   const config = {
     title: '',
     north_offset: 0,
+    scale_factor: 1,
     levels: 1,
     floors: [],
     rooms,
     doors,
     windows,
-    entities: []
+    entities: [],
+    aesthetics: []
   };
 
   return { config, errors };

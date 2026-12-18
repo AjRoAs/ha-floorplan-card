@@ -1,10 +1,10 @@
 /**
- * Hit-test utilities for select tool - detect clicks on doors, windows, entities, rooms
+ * Hit-test utilities for select tool - detect clicks on doors, windows, entities, rooms, aesthetics
  */
-import { pointInPolygon } from './geometry.js';
-import { WALL_THICKNESS_2D } from '../constants.js';
+import { pointInPolygon, buildRoomBoundsMap } from './geometry.js';
+import { WALL_THICKNESS_2D, DOOR_WIDTH, WINDOW_WIDTH } from '../constants.js';
 
-/** Check if point is inside a rotated rectangle (door/window) - simplified bounding box */
+/** Check if point is inside a rotated rectangle (door/window) */
 function pointInRotatedRect(px, py, cx, cy, w, h, rotDeg) {
   const rad = (rotDeg * Math.PI) / 180;
   const cos = Math.cos(-rad);
@@ -18,45 +18,50 @@ function pointInRotatedRect(px, py, cx, cy, w, h, rotDeg) {
   return localX >= -hw && localX <= hw && localY >= -hh && localY <= hh;
 }
 
-/** Find entity at point (entities are circles) */
-export function hitEntity(entities, rooms, point) {
-  const roomMap = new Map(rooms.map(r => {
-    const xs = r.points.map(p => p[0]);
-    const zs = r.points.map(p => p[1]);
-    return [r.id, { _minX: Math.min(...xs), _minZ: Math.min(...zs) }];
-  }));
-  const hitRadius = 12;
-  for (let i = entities.length - 1; i >= 0; i--) {
+/** Find entity at point (supports room-relative and exterior room:null entities) */
+export function hitEntity(entities, rooms, point, zoom = 1) {
+  const roomMap = buildRoomBoundsMap(rooms);
+  const hitRadius = Math.max(12, 12 / Math.max(zoom, 0.2));
+  for (let i = (entities || []).length - 1; i >= 0; i--) {
     const entity = entities[i];
-    const room = roomMap.get(entity.room);
-    if (!room) continue;
-    const absX = room._minX + entity.x;
-    const absY = room._minZ + entity.z;
+    let absX, absY;
+    if (entity.room) {
+      const room = roomMap.get(entity.room);
+      if (!room) continue;
+      absX = room.minX + (entity.x || 0);
+      absY = room.minZ + (entity.z || 0);
+    } else if (typeof entity.x === 'number' && typeof entity.z === 'number') {
+      absX = entity.x;
+      absY = entity.z;
+    } else {
+      continue;
+    }
     const dist = Math.hypot(point.x - absX, point.y - absY);
     if (dist <= hitRadius) return { type: 'entity', index: i, id: entity.entity_id };
   }
   return null;
 }
 
-
-/** Find door at point (hit area = ancho × grosor muro, como dibujo 2D) */
-export function hitDoor(doors, point) {
-  for (let i = doors.length - 1; i >= 0; i--) {
+/** Find door at point */
+export function hitDoor(doors, point, zoom = 1) {
+  const hitH = Math.max(WALL_THICKNESS_2D, WALL_THICKNESS_2D / Math.max(zoom, 0.25));
+  for (let i = (doors || []).length - 1; i >= 0; i--) {
     const d = doors[i];
-    const w = d.w || 90;
-    if (pointInRotatedRect(point.x, point.y, d.x, d.z, w, WALL_THICKNESS_2D, d.rot || 0)) {
+    const w = d.w || DOOR_WIDTH;
+    if (pointInRotatedRect(point.x, point.y, d.x, d.z, w, hitH, d.rot || 0)) {
       return { type: 'door', index: i };
     }
   }
   return null;
 }
 
-/** Find window at point (hit area = ancho × grosor muro, como dibujo 2D) */
-export function hitWindow(windows, point) {
-  for (let i = windows.length - 1; i >= 0; i--) {
+/** Find window at point */
+export function hitWindow(windows, point, zoom = 1) {
+  const hitH = Math.max(WALL_THICKNESS_2D, WALL_THICKNESS_2D / Math.max(zoom, 0.25));
+  for (let i = (windows || []).length - 1; i >= 0; i--) {
     const win = windows[i];
-    const w = win.w || 150;
-    if (pointInRotatedRect(point.x, point.y, win.x, win.z, w, WALL_THICKNESS_2D, win.rot || 0)) {
+    const w = win.w || WINDOW_WIDTH;
+    if (pointInRotatedRect(point.x, point.y, win.x, win.z, w, hitH, win.rot || 0)) {
       return { type: 'window', index: i };
     }
   }
@@ -65,7 +70,7 @@ export function hitWindow(windows, point) {
 
 /** Find room containing point */
 export function hitRoom(rooms, point) {
-  for (const room of rooms) {
+  for (const room of rooms || []) {
     if (pointInPolygon(point, room.points)) {
       return { type: 'room', id: room.id };
     }
@@ -75,11 +80,7 @@ export function hitRoom(rooms, point) {
 
 /** Find aesthetic element at point */
 export function hitAesthetic(aesthetics, rooms, point) {
-  const roomMap = new Map(rooms.map(r => {
-    const xs = r.points.map(p => p[0]);
-    const zs = r.points.map(p => p[1]);
-    return [r.id, { minX: Math.min(...xs), minZ: Math.min(...zs) }];
-  }));
+  const roomMap = buildRoomBoundsMap(rooms);
   for (let i = (aesthetics || []).length - 1; i >= 0; i--) {
     const a = aesthetics[i];
     const room = roomMap.get(a.room);
@@ -95,14 +96,35 @@ export function hitAesthetic(aesthetics, rooms, point) {
   return null;
 }
 
-/** Find any element at point (order: aesthetic, entity, door, window, room) */
-export function hitAny(config, point) {
-  const hit = hitAesthetic(config.aesthetics, config.rooms, point)
-    || hitEntity(config.entities, config.rooms, point)
-    || hitDoor(config.doors, point)
-    || hitWindow(config.windows, point)
-    || hitRoom(config.rooms, point);
-  return hit;
+/**
+ * Find any element at point (order: aesthetic, entity, door, window, room).
+ * Optional `opts` filters out hidden/locked layers so they never block elements underneath.
+ */
+export function hitAny(config, point, opts = {}) {
+  const visible = opts.visible || {};
+  const locked = opts.locked || {};
+  const zoom = opts.zoom || 1;
+  const canHit = (layer) => visible[layer] !== false && !locked[layer];
+
+  if (canHit('aesthetics')) {
+    const h = hitAesthetic(config.aesthetics, config.rooms, point);
+    if (h) return h;
+  }
+  if (canHit('entities')) {
+    const h = hitEntity(config.entities, config.rooms, point, zoom);
+    if (h) return h;
+  }
+  if (canHit('openings')) {
+    const hd = hitDoor(config.doors, point, zoom);
+    if (hd) return hd;
+    const hw = hitWindow(config.windows, point, zoom);
+    if (hw) return hw;
+  }
+  if (canHit('structure')) {
+    const hr = hitRoom(config.rooms, point);
+    if (hr) return hr;
+  }
+  return null;
 }
 
 // ─── Area-based hit tests for element selection (marquee) ─────────────────
@@ -116,7 +138,7 @@ function rectCorners(rect) {
     { x: rect.x, y: rect.y },
     { x: rect.x + rect.w, y: rect.y },
     { x: rect.x + rect.w, y: rect.y + rect.h },
-    { x: rect.x, y: rect.y + rect.h }
+    { x: rect.x, y: rect.y + rect.h },
   ];
 }
 
@@ -130,38 +152,36 @@ function rotatedRectAabb(cx, cy, w, h, rotDeg) {
     { x: -hw, y: -hh },
     { x: hw, y: -hh },
     { x: hw, y: hh },
-    { x: -hw, y: hh }
-  ].map(p => ({
+    { x: -hw, y: hh },
+  ].map((p) => ({
     x: cx + p.x * cos - p.y * sin,
-    y: cy + p.x * sin + p.y * cos
+    y: cy + p.x * sin + p.y * cos,
   }));
-  const xs = corners.map(p => p.x);
-  const ys = corners.map(p => p.y);
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
   return {
     x: Math.min(...xs),
     y: Math.min(...ys),
     w: Math.max(...xs) - Math.min(...xs),
-    h: Math.max(...ys) - Math.min(...ys)
+    h: Math.max(...ys) - Math.min(...ys),
   };
 }
 
-/** Check if two line segments (ax,ay)-(bx,by) and (cx,cy)-(dx,dy) intersect */
 function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
   const det = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
-  if (Math.abs(det) < 1e-10) return false; // parallel / collinear
+  if (Math.abs(det) < 1e-10) return false;
   const t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / det;
   const u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / det;
   return t >= 0 && t <= 1 && u >= 0 && u <= 1;
 }
 
-/** Check if any edge of a polygon intersects any edge of an axis-aligned rect */
 function polygonEdgesIntersectRect(points, rect) {
   const { x, y, w, h } = rect;
   const rectEdges = [
-    [x,     y,     x + w, y    ],  // top
-    [x + w, y,     x + w, y + h],  // right
-    [x + w, y + h, x,     y + h],  // bottom
-    [x,     y + h, x,     y    ],  // left
+    [x, y, x + w, y],
+    [x + w, y, x + w, y + h],
+    [x + w, y + h, x, y + h],
+    [x, y + h, x, y],
   ];
   const n = points.length;
   for (let i = 0; i < n; i++) {
@@ -181,23 +201,27 @@ function circleIntersectsRect(cx, cy, r, rect) {
   const closestY = Math.max(rect.y, Math.min(cy, ry2));
   const dx = cx - closestX;
   const dy = cy - closestY;
-  return (dx * dx + dy * dy) <= r * r;
+  return dx * dx + dy * dy <= r * r;
 }
 
 export function hitEntitiesInRect(entities, rooms, rect) {
   const results = [];
-  const roomMap = new Map(rooms.map(r => {
-    const xs = r.points.map(p => p[0]);
-    const zs = r.points.map(p => p[1]);
-    return [r.id, { _minX: Math.min(...xs), _minZ: Math.min(...zs) }];
-  }));
+  const roomMap = buildRoomBoundsMap(rooms);
   const hitRadius = 12;
-  for (let i = entities.length - 1; i >= 0; i--) {
+  for (let i = (entities || []).length - 1; i >= 0; i--) {
     const entity = entities[i];
-    const room = roomMap.get(entity.room);
-    if (!room) continue;
-    const absX = room._minX + entity.x;
-    const absY = room._minZ + entity.z;
+    let absX, absY;
+    if (entity.room) {
+      const room = roomMap.get(entity.room);
+      if (!room) continue;
+      absX = room.minX + (entity.x || 0);
+      absY = room.minZ + (entity.z || 0);
+    } else if (typeof entity.x === 'number' && typeof entity.z === 'number') {
+      absX = entity.x;
+      absY = entity.z;
+    } else {
+      continue;
+    }
     if (circleIntersectsRect(absX, absY, hitRadius, rect)) {
       results.push({ type: 'entity', index: i, id: entity.entity_id });
     }
@@ -207,9 +231,9 @@ export function hitEntitiesInRect(entities, rooms, rect) {
 
 export function hitDoorsInRect(doors, rect) {
   const results = [];
-  for (let i = doors.length - 1; i >= 0; i--) {
+  for (let i = (doors || []).length - 1; i >= 0; i--) {
     const d = doors[i];
-    const w = d.w || 90;
+    const w = d.w || DOOR_WIDTH;
     const rot = d.rot ?? 0;
     const aabb = rotatedRectAabb(d.x, d.z, w, WALL_THICKNESS_2D, rot);
     if (rectIntersectsRect(aabb, rect)) {
@@ -221,9 +245,9 @@ export function hitDoorsInRect(doors, rect) {
 
 export function hitWindowsInRect(windows, rect) {
   const results = [];
-  for (let i = windows.length - 1; i >= 0; i--) {
+  for (let i = (windows || []).length - 1; i >= 0; i--) {
     const w = windows[i];
-    const ww = w.w || 150;
+    const ww = w.w || WINDOW_WIDTH;
     const rot = w.rot ?? 0;
     const aabb = rotatedRectAabb(w.x, w.z, ww, WALL_THICKNESS_2D, rot);
     if (rectIntersectsRect(aabb, rect)) {
@@ -236,23 +260,22 @@ export function hitWindowsInRect(windows, rect) {
 export function hitRoomsInRect(rooms, rect) {
   const results = [];
   const corners = rectCorners(rect);
-  for (let i = rooms.length - 1; i >= 0; i--) {
+  for (let i = (rooms || []).length - 1; i >= 0; i--) {
     const room = rooms[i];
-    const xs = room.points.map(p => p[0]);
-    const ys = room.points.map(p => p[1]);
+    if (!room.points?.length) continue;
+    const xs = room.points.map((p) => p[0]);
+    const ys = room.points.map((p) => p[1]);
     const roomAabb = {
       x: Math.min(...xs),
       y: Math.min(...ys),
       w: Math.max(...xs) - Math.min(...xs),
-      h: Math.max(...ys) - Math.min(...ys)
+      h: Math.max(...ys) - Math.min(...ys),
     };
     if (!rectIntersectsRect(roomAabb, rect)) continue;
-    const anyVertexInside = room.points.some(p =>
-      p[0] >= rect.x && p[0] <= rect.x + rect.w && p[1] >= rect.y && p[1] <= rect.y + rect.h
+    const anyVertexInside = room.points.some(
+      (p) => p[0] >= rect.x && p[0] <= rect.x + rect.w && p[1] >= rect.y && p[1] <= rect.y + rect.h
     );
-    const anyCornerInside = corners.some(c => pointInPolygon(c, room.points));
-    // Also catch the case where a room wall crosses the rect boundary but neither
-    // a room vertex nor a rect corner is inside the other shape.
+    const anyCornerInside = corners.some((c) => pointInPolygon(c, room.points));
     const anyEdgeCrosses = !anyVertexInside && !anyCornerInside && polygonEdgesIntersectRect(room.points, rect);
     if (anyVertexInside || anyCornerInside || anyEdgeCrosses) {
       results.push({ type: 'room', id: room.id });
@@ -263,11 +286,7 @@ export function hitRoomsInRect(rooms, rect) {
 
 export function hitAestheticsInRect(aesthetics, rooms, rect) {
   const results = [];
-  const roomMap = new Map(rooms.map(r => {
-    const xs = r.points.map(p => p[0]);
-    const zs = r.points.map(p => p[1]);
-    return [r.id, { minX: Math.min(...xs), minZ: Math.min(...zs) }];
-  }));
+  const roomMap = buildRoomBoundsMap(rooms);
   for (let i = (aesthetics || []).length - 1; i >= 0; i--) {
     const a = aesthetics[i];
     const room = roomMap.get(a.room);
@@ -301,18 +320,12 @@ export function hitAnyInRect(config, rect) {
 
 // ─── Area-based hit tests for multi-selection ───────────────────────────────
 
-/**
- * Find all vertices inside a rectangle.
- * @param {Array} rooms - config.rooms
- * @param {{ x: number, y: number, w: number, h: number }} rect - selection rectangle (x,y = top-left)
- * @returns {Array<{ kind: 'vertex', roomId: string, index: number }>}
- */
 export function hitVerticesInRect(rooms, rect) {
   const results = [];
   const rx2 = rect.x + rect.w;
   const ry2 = rect.y + rect.h;
-  for (const room of rooms) {
-    for (let i = 0; i < room.points.length; i++) {
+  for (const room of rooms || []) {
+    for (let i = 0; i < (room.points || []).length; i++) {
       const [px, py] = room.points[i];
       if (px >= rect.x && px <= rx2 && py >= rect.y && py <= ry2) {
         results.push({ kind: 'vertex', roomId: room.id, index: i });
@@ -322,20 +335,15 @@ export function hitVerticesInRect(rooms, rect) {
   return results;
 }
 
-/**
- * Find all wall midpoints inside a rectangle.
- * @param {Array} rooms - config.rooms
- * @param {{ x: number, y: number, w: number, h: number }} rect - selection rectangle
- * @returns {Array<{ kind: 'wall', roomId: string, index: number }>}
- */
 export function hitWallsInRect(rooms, rect) {
   const results = [];
   const rx2 = rect.x + rect.w;
   const ry2 = rect.y + rect.h;
-  for (const room of rooms) {
-    for (let i = 0; i < room.points.length; i++) {
-      const a = room.points[i];
-      const b = room.points[(i + 1) % room.points.length];
+  for (const room of rooms || []) {
+    const pts = room.points || [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
       const mx = (a[0] + b[0]) / 2;
       const my = (a[1] + b[1]) / 2;
       if (mx >= rect.x && mx <= rx2 && my >= rect.y && my <= ry2) {

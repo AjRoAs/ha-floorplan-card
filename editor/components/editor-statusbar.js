@@ -1,6 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
 import { t } from '../../src/i18n/index.js';
+import { uiIcon } from '../utils/icons.js';
 
 export class EditorStatusbar extends LitElement {
   static styles = css`
@@ -23,13 +24,16 @@ export class EditorStatusbar extends LitElement {
     .sep { width: 1px; height: 16px; background: #333; margin: 0 6px; }
     .spacer { flex: 1; }
     .bar-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       background: none;
       border: 1px solid transparent;
       color: #888;
       padding: 2px 6px;
       cursor: pointer;
       border-radius: 3px;
-      font-size: 12px;
+      font-size: 11px;
       line-height: 1;
     }
     .bar-btn:hover { background: rgba(255,255,255,0.08); color: #ccc; border-color: #444; }
@@ -68,12 +72,25 @@ export class EditorStatusbar extends LitElement {
 
   constructor() {
     super();
+    this._onStoreChange = () => this._sync();
+    this._onMousePos = (e) => {
+      const sf = store.getState().config.scale_factor ?? 1;
+      this.mouseX = Math.round((e.detail?.x ?? 0) * sf);
+      this.mouseY = Math.round((e.detail?.y ?? 0) * sf);
+    };
     this._sync();
-    store.addEventListener('change', () => this._sync());
-    store.addEventListener('mousepos', (e) => {
-      this.mouseX = e.detail.x;
-      this.mouseY = e.detail.y;
-    });
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    store.addEventListener('change', this._onStoreChange);
+    store.addEventListener('mousepos', this._onMousePos);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    store.removeEventListener('change', this._onStoreChange);
+    store.removeEventListener('mousepos', this._onMousePos);
   }
 
   _sync() {
@@ -97,7 +114,7 @@ export class EditorStatusbar extends LitElement {
     for (const v of niceValues) {
       if (Math.abs(v - rawCm) < Math.abs(best - rawCm)) best = v;
     }
-    this.scaleWidth = Math.round(best * zoom);
+    this.scaleWidth = Math.max(10, Math.round((best / (sf || 1)) * zoom));
     this.scaleLabel = best >= 100 ? `${best / 100}m` : `${best}cm`;
   }
 
@@ -110,6 +127,7 @@ export class EditorStatusbar extends LitElement {
   render() {
     return html`
       <div class="info">
+        ${uiIcon('crosshair', 12)}
         <span class="label">X:</span>
         <span class="coord">${this.mouseX} cm</span>
         <span class="label">Z:</span>
@@ -129,20 +147,21 @@ export class EditorStatusbar extends LitElement {
         <span class="label">Zoom:</span>
         <span class="value">${Math.round(this.zoom * 100)}%</span>
       </div>
-      <button class="bar-btn" @click="${() => this._getCanvas()?.zoomOut()}" title="${t('editor.status.zoomOut')}">−</button>
-      <button class="bar-btn" @click="${() => this._getCanvas()?.zoomIn()}" title="${t('editor.status.zoomIn')}">+</button>
+      <button class="bar-btn" @click="${() => this._getCanvas()?.zoomOut()}" title="${t('editor.status.zoomOut')}">${uiIcon('zoomOut', 13)}</button>
+      <button class="bar-btn" @click="${() => this._getCanvas()?.zoomIn()}" title="${t('editor.status.zoomIn')}">${uiIcon('zoomIn', 13)}</button>
 
       <div class="sep"></div>
 
       <div class="info">
+        ${uiIcon('grid', 12)}
         <span class="label">Grid:</span>
         <span class="value">${this.gridSize}cm</span>
       </div>
 
       <div class="spacer"></div>
 
-      <button class="bar-btn" @click="${() => this._getCanvas()?.fitContent()}" title="${t('editor.status.fitTip')}">${t('editor.status.fit')}</button>
-      <button class="bar-btn" @click="${() => this._getCanvas()?.recenterOrigin()}" title="${t('editor.status.recenterTip')}">${t('editor.status.recenter')}</button>
+      <button class="bar-btn" @click="${() => this._getCanvas()?.fitContent()}" title="${t('editor.status.fitTip')}">${uiIcon('fit', 12)} ${t('editor.status.fit')}</button>
+      <button class="bar-btn" @click="${() => this._getCanvas()?.recenterOrigin()}" title="${t('editor.status.recenterTip')}">${uiIcon('recenter', 12)} ${t('editor.status.recenter')}</button>
     `;
   }
 }

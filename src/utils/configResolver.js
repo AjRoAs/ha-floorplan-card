@@ -77,6 +77,8 @@ export function getFloorConfig(resolvedConfig, floorIndex) {
   const floor = resolvedConfig.floors[idx];
   return {
     ...resolvedConfig,
+    elevation: floor.elevation ?? 0,
+    height: floor.height ?? FLOOR_DEFAULTS.FLOOR_HEIGHT,
     rooms: floor.rooms,
     windows: floor.windows,
     doors: floor.doors,
@@ -221,8 +223,9 @@ export function resolveWindowConfig(
  */
 export function resolveEntityPosition(entity) {
   const typeDefaults = DIMENSIONS.ENTITY_POSITION_DEFAULTS[entity.type] || {};
+  const usedDefaultPos = entity.x === undefined && entity.z === undefined && typeDefaults.x !== undefined;
 
-  return {
+  const resolved = {
     ...entity,
     // Use explicit coordinates if provided, otherwise use type defaults
     x: entity.x !== undefined ? entity.x : typeDefaults.x,
@@ -232,6 +235,10 @@ export function resolveEntityPosition(entity) {
         ? entity.height_offset
         : typeDefaults.height_offset,
   };
+  if (usedDefaultPos) {
+    Object.defineProperty(resolved, '_defaultPos', { value: true, enumerable: false });
+  }
+  return resolved;
 }
 
 /**

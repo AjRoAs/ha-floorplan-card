@@ -15,6 +15,10 @@ import { WindowTool } from '../tools/window-tool.js';
 import { EntityTool } from '../tools/entity-tool.js';
 import { AestheticTool } from '../tools/aesthetic-tool.js';
 import { history } from '../state/history.js';
+import { importFile } from '../importers/importer-registry.js';
+import { findContainingRoom } from '../utils/geometry.js';
+import { AESTHETIC_TYPES } from '../../src/constants.js';
+import { t } from '../../src/i18n/index.js';
 
 export class EditorCanvas extends LitElement {
   static styles = css`
@@ -23,133 +27,132 @@ export class EditorCanvas extends LitElement {
   `;
 
   render() {
-    // Use light DOM for Konva canvas (events don't work in Shadow DOM)
     return html`<div id="canvas-container"></div>`;
   }
 
   firstUpdated() {
     const container = this.renderRoot.getElementById('canvas-container');
+    this._container = container;
 
-    // Create stage
     this.stage = new Konva.Stage({
-      container: container,
-      width: container.clientWidth,
-      height: container.clientHeight,
-      draggable: false
+      container,
+      width: container.clientWidth || 800,
+      height: container.clientHeight || 600,
+      draggable: false,
     });
 
-    // Layer 1: Grid (non-interactive, listening: false for performance)
+    // Apply persisted zoom/pan if restored from autosave
+    const initUI = store.getState().ui;
+    if (initUI.zoom && initUI.zoom !== 1) {
+      this.stage.scale({ x: initUI.zoom, y: initUI.zoom });
+    }
+    if (initUI.pan && (initUI.pan.x || initUI.pan.y)) {
+      this.stage.position({ x: initUI.pan.x, y: initUI.pan.y });
+    }
+
+    // Layer 1: Grid
     this.gridLayer = new GridLayer(this.stage);
 
-    // Layer 2: Background image (between grid and content, non-interactive when locked)
+    // Layer 2: Background image
     this.backgroundImageLayer = new BackgroundImageLayer(this.stage);
 
-    // Layer 3: Content (rooms, doors, windows, entities share one layer via Groups)
+    // Layer 3: Content
     this.contentLayer = new Konva.Layer();
     this.stage.add(this.contentLayer);
     this.roomLayer = new RoomLayer(this.contentLayer);
     this.doorLayer = new DoorLayer(this.contentLayer);
     this.windowLayer = new WindowLayer(this.contentLayer);
-    this.aestheticLayer = new AestheticLayer(this.contentLayer);
-    this.entityLayer = new EntityLayer(this.contentLayer);
 
-    // Layer 3: Handles (draggable vertex/wall handles on top)
+    // Layer 4: Handles (on top of content — holds room handles and aesthetic Transformer)
     this.handlesLayer = new Konva.Layer();
     this.stage.add(this.handlesLayer);
     this.roomLayer.setHandlesLayer(this.handlesLayer);
 
-    // Layer 4: Marquee overlay (selection rectangle)
+    this.aestheticLayer = new AestheticLayer(this.contentLayer, this.handlesLayer);
+    this.entityLayer = new EntityLayer(this.contentLayer);
+
+    // Layer 5: Marquee overlay
     this.marqueeLayer = new Konva.Layer();
     this.marqueeLayer.listening(false);
     this.stage.add(this.marqueeLayer);
 
-    // Layer 4: Calibration line overlay (when calibrating scale)
+    // Layer 6: Calibration overlay
     this.calibrationLayer = new Konva.Layer();
     this.calibrationLayer.listening(false);
     this.stage.add(this.calibrationLayer);
 
-    // Create tools (they add temp shapes to the content layer)
+    // Tools
     this.roomTool = new RoomTool(this.stage, this.contentLayer);
     this.selectTool = new SelectTool(this.stage, this.contentLayer, this.marqueeLayer);
     this.doorTool = new DoorTool(this.stage, this.contentLayer);
     this.windowTool = new WindowTool(this.stage, this.contentLayer);
-    this.entityTool = new EntityTool(this.stage, this.contentLayer);
-    this.aestheticTool = new AestheticTool(this.stage);
+    this.entityTool = new EntityTool(this.stage, this.contentLayer, this.marqueeLayer);
+    this.aestheticTool = new AestheticTool(this.stage, this.marqueeLayer);
 
-    // Activate default tool (select is functional but not visually active)
     this.switchTool(null);
 
-    // Listen for tool changes and calibration overlay
-    // IMPORTANT: only call switchTool when activeTool actually changes — calling it on
-    // every UI update (e.g. store.setUI({ subSelection: null })) would deactivate the
-    // current tool mid-gesture, destroying marquee state in the same synchronous tick.
-    let _currentToolName = store.getState().ui.activeTool;
-    store.addEventListener('change', (e) => {
-      if (e.detail.type === 'ui') {
+    let currentToolName = store.getState().ui.activeTool;
+    this._onToolStoreChange = (e) => {
+      if (e.detail?.type === 'ui') {
         const newTool = store.getState().ui.activeTool;
-        if (newTool !== _currentToolName) {
-          _currentToolName = newTool;
+        if (newTool !== currentToolName) {
+          currentToolName = newTool;
           this.switchTool(newTool);
         }
         this._updateCalibrationLine();
       }
-    });
+    };
+    store.addEventListener('change', this._onToolStoreChange);
 
-    // Push initial history state
-    history.pushState(store.getState().config);
+    if (history.getUndoCount() === 0) {
+      history.pushState(store.getState().config);
+    }
 
-    // Listen for config changes to push history
     let lastConfig = JSON.stringify(store.getState().config);
-    store.addEventListener('change', (e) => {
-      if (e.detail.type === 'config') {
+    this._onHistoryStoreChange = (e) => {
+      if (e.detail?.type === 'config') {
         const newConfig = JSON.stringify(store.getState().config);
-        // undo/redo manage the stacks themselves — re-pushing here would wipe the
-        // redo stack (pushState clears it). Just resync our baseline and skip.
         if (e.detail.fromHistory) {
           lastConfig = newConfig;
           return;
         }
-        // Edits made through store.pushHistory() (tools, etc.) already recorded the
-        // pre-change snapshot, so don't record it twice.
         if (store.consumeHistoryCheckpoint()) {
           lastConfig = newConfig;
           return;
         }
         if (newConfig !== lastConfig) {
-          // Record the snapshot from *before* this change so the first undo reverts
-          // it (the post-change state is already live on screen).
           history.pushState(JSON.parse(lastConfig));
-          // Refresh undo/redo button state so they enable after an edit.
           store.updateHistoryUI();
           lastConfig = newConfig;
         }
       }
-    });
+    };
+    store.addEventListener('change', this._onHistoryStoreChange);
 
     // Track mouse position in content space (cm)
     this._handleMouseMove = (e) => {
       const rect = container.getBoundingClientRect();
-      const sx = this.stage.scaleX();
-      const sy = this.stage.scaleY();
+      const sx = this.stage.scaleX() || 1;
+      const sy = this.stage.scaleY() || 1;
       const cx = (e.clientX - rect.left - this.stage.x()) / sx;
       const cy = (e.clientY - rect.top - this.stage.y()) / sy;
       store.setMousePos({ x: Math.round(cx), y: Math.round(cy) });
     };
     container.addEventListener('mousemove', this._handleMouseMove);
 
-    // Zoom with scroll (zoom toward pointer)
-    container.addEventListener('wheel', (e) => {
+    // Zoom with scroll (toward pointer)
+    this._handleWheel = (e) => {
       e.preventDefault();
       const scaleBy = 1.1;
       const oldScale = this.stage.scaleX();
       const newScale = e.deltaY < 0 ? oldScale * scaleBy : oldScale / scaleBy;
-      if (newScale >= 0.1 && newScale <= 10) {
+      if (newScale >= 0.05 && newScale <= 10) {
         const rect = container.getBoundingClientRect();
         const pointerX = e.clientX - rect.left;
         const pointerY = e.clientY - rect.top;
         const mousePointTo = {
           x: (pointerX - this.stage.x()) / oldScale,
-          y: (pointerY - this.stage.y()) / oldScale
+          y: (pointerY - this.stage.y()) / oldScale,
         };
         this.stage.scale({ x: newScale, y: newScale });
         this.stage.x(pointerX - mousePointTo.x * newScale);
@@ -157,19 +160,19 @@ export class EditorCanvas extends LitElement {
         store.setUI({ zoom: newScale, pan: { x: this.stage.x(), y: this.stage.y() } });
         this.stage.batchDraw();
       }
-    });
+    };
+    container.addEventListener('wheel', this._handleWheel, { passive: false });
 
     // Pan: middle mouse, right-click drag, or Space+left-click drag
     let isPanning = false;
     let lastPos = null;
     let spaceDown = false;
 
-    this._handleKeyDown = (e) => { if (e.code === 'Space' && !e.repeat) { spaceDown = true; } };
-    this._handleKeyUp = (e) => { if (e.code === 'Space') { spaceDown = false; } };
+    this._handleKeyDown = (e) => { if (e.code === 'Space' && !e.repeat) spaceDown = true; };
+    this._handleKeyUp = (e) => { if (e.code === 'Space') spaceDown = false; };
     document.addEventListener('keydown', this._handleKeyDown);
     document.addEventListener('keyup', this._handleKeyUp);
 
-    // Disable context menu on canvas so right-click can pan
     this._handleContextMenu = (e) => e.preventDefault();
     container.addEventListener('contextmenu', this._handleContextMenu);
 
@@ -195,27 +198,33 @@ export class EditorCanvas extends LitElement {
       }
     });
 
-    this.stage.on('mouseup', () => {
-      isPanning = false;
-      container.style.cursor = 'default';
-    });
+    // Listen on window so releasing mouse outside canvas never leaves panning stuck
+    this._handleWindowMouseUp = () => {
+      if (isPanning) {
+        isPanning = false;
+        container.style.cursor = 'default';
+      }
+    };
+    window.addEventListener('mouseup', this._handleWindowMouseUp);
 
-    // Resize handler — ResizeObserver reacts to sidebar drag, window resize, etc.
+    // ResizeObserver keeps stage aligned with layout changes
     this._resizeObserver = new ResizeObserver(() => {
+      if (!container.clientWidth || !container.clientHeight) return;
       this.stage.width(container.clientWidth);
       this.stage.height(container.clientHeight);
-      // Grid lines span the visible area, which depends on stage size — regenerate
-      // them so the grid keeps filling the canvas after a resize.
       this.gridLayer.draw();
       this.stage.batchDraw();
     });
     this._resizeObserver.observe(container);
 
-    // Drag & drop YAML import
+    // Drag & drop: sprites from catalog OR file import (YAML, DXF, SVG, SH3D)
     this._dropOverlay = null;
-    container.addEventListener('dragover', (e) => {
+    this._handleDragOver = (e) => {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
+      if (e.dataTransfer.types?.includes('application/x-floorplan-sprite')) {
+        return;
+      }
       if (!this._dropOverlay) {
         this._dropOverlay = document.createElement('div');
         Object.assign(this._dropOverlay.style, {
@@ -223,84 +232,152 @@ export class EditorCanvas extends LitElement {
           border: '3px dashed #3b82f6', borderRadius: '8px',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           color: '#3b82f6', fontSize: '18px', fontWeight: '600',
-          pointerEvents: 'none', zIndex: '100'
+          pointerEvents: 'none', zIndex: '100',
         });
-        this._dropOverlay.textContent = 'Drop YAML file here';
+        this._dropOverlay.textContent = t('editor.toolbar.import');
         container.style.position = 'relative';
         container.appendChild(this._dropOverlay);
       }
-    });
-    container.addEventListener('dragleave', () => {
-      if (this._dropOverlay) { this._dropOverlay.remove(); this._dropOverlay = null; }
-    });
-    container.addEventListener('drop', async (e) => {
+    };
+    this._handleDragLeave = () => {
+      if (this._dropOverlay) {
+        this._dropOverlay.remove();
+        this._dropOverlay = null;
+      }
+    };
+    this._handleDrop = async (e) => {
       e.preventDefault();
-      if (this._dropOverlay) { this._dropOverlay.remove(); this._dropOverlay = null; }
-      const file = e.dataTransfer.files[0];
-      if (!file || (!file.name.endsWith('.yaml') && !file.name.endsWith('.yml'))) return;
+      if (this._dropOverlay) {
+        this._dropOverlay.remove();
+        this._dropOverlay = null;
+      }
+
+      // 1. Sprite drag-and-drop from catalog
+      const spritePayload = e.dataTransfer.getData('application/x-floorplan-sprite');
+      if (spritePayload) {
+        try {
+          const { kind, type } = JSON.parse(spritePayload);
+          const rect = container.getBoundingClientRect();
+          const sx = this.stage.scaleX() || 1;
+          const sy = this.stage.scaleY() || 1;
+          const pos = {
+            x: (e.clientX - rect.left - this.stage.x()) / sx,
+            y: (e.clientY - rect.top - this.stage.y()) / sy,
+          };
+          const room = findContainingRoom(store.getState().config.rooms, pos);
+          if (!room) return;
+          if (kind === 'aesthetic' && !store.getState().ui.layerLocked?.aesthetics) {
+            const typeInfo = AESTHETIC_TYPES.find((a) => a.id === type);
+            if (typeInfo) this.aestheticTool.placeAesthetic(pos, room, typeInfo);
+          } else if (kind === 'entity' && !store.getState().ui.layerLocked?.entities) {
+            this.entityTool.placeEntity(pos, room, type);
+          }
+        } catch {
+          // Ignore malformed sprite drop
+        }
+        return;
+      }
+
+      // 2. File import drop
+      const file = e.dataTransfer.files?.[0];
+      if (!file) return;
       try {
-        const text = await file.text();
-        const { yamlToConfig } = await import('../utils/yaml-parser.js');
-        const result = yamlToConfig(text);
+        const result = await importFile(file);
         if (result.config) {
           const c = result.config;
           const summary = [
             `${c.rooms?.length || 0} rooms`,
             `${c.doors?.length || 0} doors`,
             `${c.windows?.length || 0} windows`,
-            `${c.entities?.length || 0} entities`
+            `${c.entities?.length || 0} entities`,
           ].join(', ');
           const warnings = result.errors?.length
             ? `\n\nWarnings (${result.errors.length}):\n• ${result.errors.join('\n• ')}`
             : '';
           store.setUI({
-            importPending: { file: file.name, result, summary, warnings }
+            importPending: { file: file.name, result, summary, warnings },
           });
         } else {
-          alert('Could not parse YAML: ' + (result.errors?.[0] || 'Unknown error'));
+          alert(`${t('editor.import.parseFailed')} ${result.errors?.[0] || t('editor.import.unknownError')}`);
         }
       } catch (err) {
-        alert('Error importing: ' + err.message);
+        alert(`${t('editor.import.error')} ${err.message}`);
       }
-    });
+    };
+    container.addEventListener('dragover', this._handleDragOver);
+    container.addEventListener('dragleave', this._handleDragLeave);
+    container.addEventListener('drop', this._handleDrop);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    if (this._resizeObserver) this._resizeObserver.disconnect();
-    const container = this.shadowRoot?.querySelector('.canvas-container');
-    if (container) {
-      container.removeEventListener('mousemove', this._handleMouseMove);
-      container.removeEventListener('contextmenu', this._handleContextMenu);
+    this._resizeObserver?.disconnect();
+    if (this._onToolStoreChange) store.removeEventListener('change', this._onToolStoreChange);
+    if (this._onHistoryStoreChange) store.removeEventListener('change', this._onHistoryStoreChange);
+    if (this._container) {
+      this._container.removeEventListener('mousemove', this._handleMouseMove);
+      this._container.removeEventListener('wheel', this._handleWheel);
+      this._container.removeEventListener('contextmenu', this._handleContextMenu);
+      this._container.removeEventListener('dragover', this._handleDragOver);
+      this._container.removeEventListener('dragleave', this._handleDragLeave);
+      this._container.removeEventListener('drop', this._handleDrop);
     }
     document.removeEventListener('keydown', this._handleKeyDown);
     document.removeEventListener('keyup', this._handleKeyUp);
+    window.removeEventListener('mouseup', this._handleWindowMouseUp);
+
+    this.roomTool?.deactivate();
+    this.selectTool?.deactivate();
+    this.doorTool?.deactivate();
+    this.windowTool?.deactivate();
+    this.entityTool?.deactivate();
+    this.aestheticTool?.deactivate();
+
+    this.gridLayer?.destroy();
+    this.backgroundImageLayer?.destroy();
+    this.roomLayer?.destroy();
+    this.doorLayer?.destroy();
+    this.windowLayer?.destroy();
+    this.aestheticLayer?.destroy();
+    this.entityLayer?.destroy();
+    this.stage?.destroy();
+    this.stage = null;
+  }
+
+  _zoomBy(factor) {
+    if (!this.stage) return;
+    const oldScale = this.stage.scaleX();
+    const newScale = Math.max(0.05, Math.min(10, oldScale * factor));
+    if (newScale === oldScale) return;
+    // Zoom toward viewport center instead of (0, 0)
+    const cx = this.stage.width() / 2;
+    const cy = this.stage.height() / 2;
+    const centerContent = {
+      x: (cx - this.stage.x()) / oldScale,
+      y: (cy - this.stage.y()) / oldScale,
+    };
+    this.stage.scale({ x: newScale, y: newScale });
+    this.stage.x(cx - centerContent.x * newScale);
+    this.stage.y(cy - centerContent.y * newScale);
+    store.setUI({ zoom: newScale, pan: { x: this.stage.x(), y: this.stage.y() } });
+    this.stage.batchDraw();
   }
 
   zoomIn() {
-    const s = this.stage.scaleX() * 1.25;
-    if (s <= 10) {
-      this.stage.scale({ x: s, y: s });
-      store.setUI({ zoom: s });
-      this.stage.batchDraw();
-    }
+    this._zoomBy(1.25);
   }
 
   zoomOut() {
-    const s = this.stage.scaleX() / 1.25;
-    if (s >= 0.05) {
-      this.stage.scale({ x: s, y: s });
-      store.setUI({ zoom: s });
-      this.stage.batchDraw();
-    }
+    this._zoomBy(1 / 1.25);
   }
 
   fitContent() {
+    if (!this.stage) return;
     const config = store.getState().config;
-    const allPts = config.rooms.flatMap(r => r.points);
+    const allPts = config.rooms.flatMap((r) => r.points);
     if (allPts.length === 0) return;
-    const xs = allPts.map(p => p[0]);
-    const ys = allPts.map(p => p[1]);
+    const xs = allPts.map((p) => p[0]);
+    const ys = allPts.map((p) => p[1]);
     const minX = Math.min(...xs), maxX = Math.max(...xs);
     const minY = Math.min(...ys), maxY = Math.max(...ys);
     const w = maxX - minX || 100;
@@ -320,7 +397,6 @@ export class EditorCanvas extends LitElement {
 
   exportPng() {
     if (!this.stage) return;
-    // Temporarily hide grid and calibration overlays
     const gridVisible = this.gridLayer?.group?.visible();
     this.gridLayer?.group?.visible(false);
     this.calibrationLayer?.visible(false);
@@ -342,22 +418,29 @@ export class EditorCanvas extends LitElement {
 
   recenterOrigin() {
     const config = store.getState().config;
-    const allPts = config.rooms.flatMap(r => r.points);
+    const allPts = config.rooms.flatMap((r) => r.points);
     if (allPts.length === 0) return;
-    const xs = allPts.map(p => p[0]);
-    const ys = allPts.map(p => p[1]);
+    const xs = allPts.map((p) => p[0]);
+    const ys = allPts.map((p) => p[1]);
     const minX = Math.min(...xs);
     const minY = Math.min(...ys);
     if (minX === 0 && minY === 0) return;
     const dx = -minX;
     const dy = -minY;
-    const rooms = config.rooms.map(r => ({
+    const rooms = config.rooms.map((r) => ({
       ...r,
-      points: r.points.map(p => [p[0] + dx, p[1] + dy])
+      points: r.points.map((p) => [p[0] + dx, p[1] + dy]),
     }));
-    const doors = config.doors.map(d => ({ ...d, x: d.x + dx, z: d.z + dy }));
-    const windows = config.windows.map(w => ({ ...w, x: w.x + dx, z: w.z + dy }));
-    store.setConfig({ rooms, doors, windows });
+    const doors = config.doors.map((d) => ({ ...d, x: d.x + dx, z: d.z + dy }));
+    const windows = config.windows.map((w) => ({ ...w, x: w.x + dx, z: w.z + dy }));
+    // Shift exterior entities (room == null) as well; room-relative entities & aesthetics shift with their room
+    const entities = config.entities.map((e) =>
+      !e.room && typeof e.x === 'number' && typeof e.z === 'number'
+        ? { ...e, x: e.x + dx, z: e.z + dy }
+        : e
+    );
+    store.pushHistory();
+    store.setConfig({ rooms, doors, windows, entities });
     this.fitContent();
   }
 
@@ -372,48 +455,55 @@ export class EditorCanvas extends LitElement {
     const flat = points.length === 2
       ? [points[0].x, points[0].y, points[1].x, points[1].y]
       : [points[0].x, points[0].y, points[0].x, points[0].y];
+    const invScale = 1 / Math.max(this.stage?.scaleX?.() || 1, 0.2);
     const line = new Konva.Line({
       points: flat,
       stroke: '#03a9f4',
-      strokeWidth: 3,
+      strokeWidth: 3 * invScale,
       lineCap: 'round',
-      lineJoin: 'round'
+      lineJoin: 'round',
     });
     this.calibrationLayer.add(line);
     this.calibrationLayer.batchDraw();
   }
 
   switchTool(toolName) {
-    // Deactivate all tools
-    this.roomTool.deactivate();
-    this.selectTool.deactivate();
-    this.doorTool.deactivate();
-    this.windowTool.deactivate();
-    this.entityTool.deactivate();
-    this.aestheticTool.deactivate();
+    this.roomTool?.deactivate();
+    this.selectTool?.deactivate();
+    this.doorTool?.deactivate();
+    this.windowTool?.deactivate();
+    this.entityTool?.deactivate();
+    this.aestheticTool?.deactivate();
 
-    // Activate selected tool
+    if (this._container) {
+      const isDrawTool = ['room', 'door', 'window', 'entity', 'aesthetic'].includes(toolName);
+      this._container.style.cursor = isDrawTool ? 'crosshair' : 'default';
+    }
+
     switch (toolName) {
       case 'room':
-        this.roomTool.activate();
+        this.roomTool?.activate();
         break;
       case 'door':
-        this.doorTool.activate();
+        this.doorTool?.activate();
         break;
       case 'window':
-        this.windowTool.activate();
+        this.windowTool?.activate();
         break;
       case 'entity':
-        this.entityTool.activate();
+        this.entityTool?.activate();
         break;
       case 'aesthetic':
-        this.aestheticTool.activate();
+        this.aestheticTool?.activate();
         break;
       case 'select':
       default:
-        this.selectTool.activate();
+        this.selectTool?.activate();
         break;
     }
   }
 }
-customElements.define('editor-canvas', EditorCanvas);
+
+if (!customElements.get('editor-canvas')) {
+  customElements.define('editor-canvas', EditorCanvas);
+}

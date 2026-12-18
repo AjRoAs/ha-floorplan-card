@@ -12,19 +12,26 @@ export const WINDOW_TYPES = ['standard', 'sliding', 'picture', 'picture-double',
 // Aesthetic (furniture/decoration) types — no HA entity logic, purely visual
 // w/d = default footprint in cm; h3d = 3D height in cm; color = default fill color
 export const AESTHETIC_TYPES = [
-  { id: 'sofa',        label: 'Sofa',           w: 200, d: 90,  h3d: 85,  color: '#8b7355' },
-  { id: 'bed',         label: 'Bed',             w: 160, d: 210, h3d: 55,  color: '#9ea8c8' },
-  { id: 'table_round', label: 'Round Table',     w: 90,  d: 90,  h3d: 75,  color: '#8b6914' },
-  { id: 'table_rect',  label: 'Rect. Table',     w: 120, d: 80,  h3d: 75,  color: '#8b6914' },
-  { id: 'chair',       label: 'Chair',           w: 50,  d: 50,  h3d: 80,  color: '#8b7355' },
-  { id: 'bathtub',     label: 'Bathtub',         w: 75,  d: 175, h3d: 55,  color: '#cce8f4' },
-  { id: 'toilet',      label: 'Toilet',          w: 40,  d: 65,  h3d: 40,  color: '#e8e8e8' },
-  { id: 'sink',        label: 'Sink',            w: 55,  d: 45,  h3d: 85,  color: '#e8e8e8' },
-  { id: 'wardrobe',    label: 'Wardrobe',        w: 200, d: 60,  h3d: 220, color: '#8b7355' },
-  { id: 'stairs',      label: 'Stairs',          w: 100, d: 200, h3d: 0,   color: '#999999' },
-  { id: 'plant',       label: 'Plant',           w: 40,  d: 40,  h3d: 100, color: '#3a7d44' },
-  { id: 'rug',         label: 'Rug',             w: 200, d: 140, h3d: 2,   color: '#9b59b6' },
-  { id: 'custom',      label: 'Custom',          w: 100, d: 100, h3d: 80,  color: '#607d8b' },
+  { id: 'sofa',            label: 'Sofa',            category: 'living',  w: 200, d: 90,  h3d: 85,  color: '#8b7355' },
+  { id: 'bed',             label: 'Bed',             category: 'bedroom', w: 160, d: 210, h3d: 55,  color: '#9ea8c8' },
+  { id: 'table_round',     label: 'Round Table',     category: 'living',  w: 90,  d: 90,  h3d: 75,  color: '#8b6914' },
+  { id: 'table_rect',      label: 'Rect. Table',     category: 'living',  w: 140, d: 80,  h3d: 75,  color: '#8b6914' },
+  { id: 'chair',           label: 'Chair',           category: 'living',  w: 50,  d: 50,  h3d: 80,  color: '#8b7355' },
+  { id: 'desk',            label: 'Desk',            category: 'bedroom', w: 130, d: 65,  h3d: 75,  color: '#7c6248' },
+  { id: 'tv',              label: 'TV Console',      category: 'living',  w: 150, d: 45,  h3d: 55,  color: '#475569' },
+  { id: 'wardrobe',        label: 'Wardrobe',        category: 'bedroom', w: 200, d: 60,  h3d: 220, color: '#8b7355' },
+  { id: 'kitchen_counter', label: 'Kitchen Counter', category: 'kitchen', w: 180, d: 60,  h3d: 90,  color: '#94a3b8' },
+  { id: 'stove',           label: 'Stove',           category: 'kitchen', w: 60,  d: 60,  h3d: 90,  color: '#64748b' },
+  { id: 'fridge',          label: 'Fridge',          category: 'kitchen', w: 70,  d: 70,  h3d: 185, color: '#cbd5e1' },
+  { id: 'washer',          label: 'Washer',          category: 'kitchen', w: 60,  d: 60,  h3d: 85,  color: '#e2e8f0' },
+  { id: 'bathtub',         label: 'Bathtub',         category: 'bath',    w: 75,  d: 175, h3d: 55,  color: '#cce8f4' },
+  { id: 'shower',          label: 'Shower',          category: 'bath',    w: 90,  d: 90,  h3d: 210, color: '#bae6fd' },
+  { id: 'toilet',          label: 'Toilet',          category: 'bath',    w: 40,  d: 65,  h3d: 40,  color: '#e8e8e8' },
+  { id: 'sink',            label: 'Sink',            category: 'bath',    w: 55,  d: 45,  h3d: 85,  color: '#e8e8e8' },
+  { id: 'stairs',          label: 'Stairs',          category: 'decor',   w: 100, d: 200, h3d: 0,   color: '#999999' },
+  { id: 'plant',           label: 'Plant',           category: 'decor',   w: 45,  d: 45,  h3d: 100, color: '#3a7d44' },
+  { id: 'rug',             label: 'Rug',             category: 'decor',   w: 200, d: 140, h3d: 2,   color: '#9b59b6' },
+  { id: 'custom',          label: 'Custom',          category: 'decor',   w: 100, d: 100, h3d: 80,  color: '#607d8b' },
 ];
 
 // Physical Dimensions (in centimeters)
@@ -58,6 +65,7 @@ export const DIMENSIONS = {
     camera: { x: 50, z: 50, height_offset: 0.9 },
     sensor: { x: 150, z: 75, height_offset: 0.5 },
     switch: { x: 120, z: 20, height_offset: 0.4 },
+    climate: { x: 100, z: 100, height_offset: 0.55 },
   },
 
   // 2D View
@@ -81,7 +89,8 @@ export const DIMENSIONS = {
   LINE_WIDTH_2D: 12,
   LINE_WIDTH_3D: 0.8,
   FONT_SIZE_2D: 20,
-  FONT_SIZE_ICONS_2D: 1.8,
+  FONT_SIZE_ICONS_2D: 0.9,
+  ICON_CIRCLE_RADIUS: 16,
 
   // 3D Camera configuration
   CAMERA_3D: {
@@ -103,7 +112,7 @@ export const DIMENSIONS = {
     ELLIPSE_PADDING: 300,
     GROUND_PLANE_SIZE: 3000,
     SHADOW_CAMERA_SIZE: 2000,
-    SHADOW_NEAR: 0.01,
+    SHADOW_NEAR: 50,
     SHADOW_FAR: 5000,
     INIT_RESIZE_DELAY_MS: 100,
   },
@@ -123,9 +132,9 @@ export const DIMENSIONS = {
     ELEVATION_DAY_THRESHOLD: 10,
     ELEVATION_SUNSET_THRESHOLD: -5,
     ELEVATION_NIGHT_VISIBLE: -15,
-    SHADOW_MAP_SIZE: 2048,
-    SHADOW_BIAS: -0.0001,
-    SHADOW_NORMAL_BIAS: 0.05,
+    SHADOW_MAP_SIZE: 1024,
+    SHADOW_BIAS: -0.0002,
+    SHADOW_NORMAL_BIAS: 0.08,
   },
 
   // 3D Entities
