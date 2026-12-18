@@ -308,6 +308,12 @@ export class EditorToolbar extends LitElement {
       color: #93c5fd;
       white-space: nowrap;
     }
+
+    /* Narrow hosts (e.g. HA's card dialog): icon-only buttons; labels stay as accessible names */
+    @container fp-toolbar (max-width: 860px) {
+      .title-input, .v-sep { display: none; }
+      .mode-btn, .dropdown-wrap > .hdr-btn { font-size: 0; gap: 0; }
+    }
   `;
 
   static properties = {

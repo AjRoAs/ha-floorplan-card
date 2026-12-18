@@ -40,7 +40,7 @@ rooms:
     expect(config.rooms[0].points).toEqual([[0, 0], [400, 0], [400, 300], [0, 300]]);
   });
 
-  it('should apply default room name if missing', () => {
+  it('should leave a missing room name absent (card shows no label)', () => {
     const yaml = `
 rooms:
   - id: kitchen
@@ -48,17 +48,17 @@ rooms:
 `;
     const { config, errors } = yamlToConfig(yaml);
     expect(errors).toEqual([]);
-    expect(config.rooms[0].name).toBe('kitchen'); // Defaults to id
+    expect(config.rooms[0]).not.toHaveProperty('name');
   });
 
-  it('should apply default room color if missing', () => {
+  it('should leave a missing room color absent (card default applies)', () => {
     const yaml = `
 rooms:
   - id: room1
     points: [[0,0],[100,0],[100,100],[0,100]]
 `;
     const { config, errors } = yamlToConfig(yaml);
-    expect(config.rooms[0].color).toBe('#e2e8f0');
+    expect(config.rooms[0]).not.toHaveProperty('color');
   });
 
   it('should parse YAML with doors', () => {
@@ -168,7 +168,8 @@ entities:
     room: 'room1'
 `;
     const { config, errors } = yamlToConfig(yaml);
-    expect(config.entities[0].type).toBe('other');
+    // Missing type stays missing so the saved config is unchanged
+    expect(config.entities[0]).not.toHaveProperty('type');
     // Auto-placed by the card at the room's interior centre; pinned so the editor can drag it
     expect(config.entities[0].x).toBe(50);
     expect(config.entities[0].z).toBe(50);

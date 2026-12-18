@@ -49,10 +49,6 @@ function materializeAutoPositions(rooms, entities) {
       ent.z = Math.round(spots[i].z - minZ);
     });
   }
-  for (const ent of entities) {
-    ent.x ??= 0;
-    ent.z ??= 0;
-  }
 }
 
 /**
@@ -78,8 +74,10 @@ function parseRooms(rawRooms, errors, prefix = '') {
     const roomObj = {
       ...extraFields(room, 'room'),
       id: room.id,
-      name: room.name || room.id,
-      color: room.color || '#e2e8f0',
+      // No name = no label on the card; keep it that way
+      ...(room.name ? { name: room.name } : {}),
+      // Absent colour stays absent: the card has its own default
+      ...(room.color ? { color: room.color } : {}),
       points: room.points,
       open_walls: room.open_walls || []
     };
@@ -120,8 +118,9 @@ function parseWindows(rawWindows) {
       ...extraFields(w, 'window'),
       x: w.x ?? 0,
       z: w.z ?? 0,
-      w: w.w ?? WINDOW_WIDTH,
-      h: w.h ?? defaultH,
+      // With width_percent/height_percent the card derives w/h; a default here would override it
+      w: w.w ?? (w.width_percent != null ? undefined : WINDOW_WIDTH),
+      h: w.h ?? (w.height_percent != null ? undefined : defaultH),
       y: w.y ?? defaultY,
       rot: w.rot ?? 0,
       window_type: windowType,
@@ -157,7 +156,7 @@ function parseEntities(rawEntities, roomIds) {
     ...extraFields(entity, 'entity'),
     entity_id: entity.entity_id || 'unknown.entity',
     room: entity.room,
-    type: entity.type || 'other',
+    ...(entity.type ? { type: entity.type } : {}),
     x: entity.x,
     z: entity.z,
     // Absent height_offset keeps the card's per-type default
@@ -246,7 +245,8 @@ export function parseCardConfig(parsed) {
       title: parsed.title || '',
       north_offset: parsed.north_offset || 0,
       scale_factor: typeof parsed.scale_factor === 'number' ? parsed.scale_factor : 1,
-      ...(parsed.default_view ? { default_view: parsed.default_view } : {}),
+      // Always present (possibly undefined) so loading a config clears the previous card's value
+      default_view: parsed.default_view || undefined,
       levels: 1,
       floors: [],
       rooms: [],

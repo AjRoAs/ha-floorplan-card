@@ -20,6 +20,12 @@
   const params = new URLSearchParams(location.search);
   const base = params.get('base') === 'local' ? '/local/floorplan' : '/hacsfiles/ha-floorplan-card';
   if (params.get('dark') === '1') document.body.classList.add('dark');
+  // ?w=500 mimics the narrow editor column of HA's card dialog
+  if (params.get('w')) document.body.style.gridTemplateColumns = `${params.get('w')}px 1fr`;
+  // Long main-thread tasks are logged so hangs show up in the console
+  new PerformanceObserver((list) => list.getEntries().forEach((e) => {
+    if (e.duration > 200) console.warn(`[harness] long task ${Math.round(e.duration)} ms`);
+  })).observe({ type: 'longtask', buffered: true });
   await import(`${base}/floorplan-card.js?hacstag=1234567`);
   await customElements.whenDefined('floorplan-card');
 

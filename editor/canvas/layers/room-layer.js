@@ -85,7 +85,7 @@ export class RoomLayer {
 
       const poly = new Konva.Line({
         points: room.points.flat(),
-        fill: room.color,
+        fill: room.color || '#e2e8f0',
         stroke: 'transparent',
         strokeWidth: 0,
         closed: true,
@@ -159,7 +159,7 @@ export class RoomLayer {
       if (room.name) {
         const cx = room.points.reduce((s, p) => s + p[0], 0) / room.points.length;
         const cy = room.points.reduce((s, p) => s + p[1], 0) / room.points.length;
-        const textColor = _getContrastTextColor(room.color);
+        const textColor = _getContrastTextColor(room.color || '#e2e8f0');
         const areaM2 = polygonAreaM2(room.points, sf);
         const textStr = areaM2 >= 0.1 ? `${room.name}\n${areaM2.toFixed(1)} m²` : room.name;
         const label = new Konva.Text({

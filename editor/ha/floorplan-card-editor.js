@@ -30,9 +30,26 @@ export function buildCardConfig(original, editorConfig) {
   result.type = original.type || out.type;
   if (out.title || 'title' in original) result.title = out.title;
   if (out.north_offset || 'north_offset' in original) result.north_offset = out.north_offset;
+  if (out.default_view) result.default_view = out.default_view;
+  else delete result.default_view;
   result.floorplan = floorplan;
   result.entities = out.entities ?? [];
-  return result;
+  // Drop undefined-valued keys: HA dumps this object to YAML and stores it as JSON
+  return JSON.parse(JSON.stringify(result));
+}
+
+function countRawRooms(config) {
+  const fp = config?.floorplan || config || {};
+  if (Array.isArray(fp.floors) && fp.floors.length) {
+    return fp.floors.reduce((n, f) => n + (Array.isArray(f?.rooms) ? f.rooms.length : 0), 0);
+  }
+  return Array.isArray(fp.rooms) ? fp.rooms.length : 0;
+}
+
+function countRooms(parsed) {
+  return parsed.floors.length
+    ? parsed.floors.reduce((n, f) => n + f.rooms.length, 0)
+    : parsed.rooms.length;
 }
 
 /**
@@ -135,7 +152,8 @@ export class FloorplanCardEditor extends LitElement {
       return;
     }
     const { config: parsed, errors } = parseCardConfig(structuredClone(config));
-    if (!parsed) {
+    // Rooms the parser rejects (no id / bad points) would vanish on the first save: refuse instead.
+    if (!parsed || countRooms(parsed) !== countRawRooms(config)) {
       this._error = t('editor.ha.configError', { error: errors.join('; ') });
       return;
     }
@@ -158,6 +176,8 @@ export class FloorplanCardEditor extends LitElement {
     } finally {
       this._applying = false;
     }
+    // Frame the loaded plan once the canvas has laid out
+    requestAnimationFrame(() => document.dispatchEvent(new CustomEvent('editor-fit-content')));
   }
 
   connectedCallback() {

@@ -217,7 +217,7 @@ export class PropertiesPanel extends LitElement {
     const hass = getHass();
     if (!hass) return '';
     const areas = listAreas(hass);
-    const candidates = room.area_id ? areaPopulateCandidates(hass, room.area_id) : [];
+    const candidates = room.area_id ? areaPopulateCandidates(hass, room.area_id, this.haEntities) : [];
     const existingIds = new Set(store.getFloors().flatMap(f => f.entities || [])
       .concat(this.config.entities || []).map(e => e.entity_id));
     const missing = candidates.filter(c => !existingIds.has(c.entity_id));
@@ -250,7 +250,7 @@ export class PropertiesPanel extends LitElement {
     if (!hass) return '';
     const linked = new Set(item.entities || []);
     const areaIds = roomsAtPoint(this.config.rooms || [], item.x, item.z).map(r => r.area_id);
-    const suggestions = openingCandidates(hass, areaIds, kind).filter(c => !linked.has(c.entity_id));
+    const suggestions = openingCandidates(hass, areaIds, kind, this.haEntities).filter(c => !linked.has(c.entity_id));
     if (!suggestions.length) return '';
     return html`
       <div class="ha-hint">${t('editor.ha.suggested')}</div>

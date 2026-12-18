@@ -109,8 +109,8 @@ const AREA_POPULATE_TYPES = new Set(['light', 'camera', 'climate']);
 /**
  * Entities worth auto-placing for an area: lights, cameras, climate and temperature sensors.
  */
-export function areaPopulateCandidates(hass, areaId) {
-  return listEntities(hass).filter((e) => {
+export function areaPopulateCandidates(hass, areaId, entities = listEntities(hass)) {
+  return entities.filter((e) => {
     if (e.area_id !== areaId) return false;
     if (AREA_POPULATE_TYPES.has(e.type)) return true;
     return e.entity_id.startsWith('sensor.')
@@ -122,10 +122,10 @@ export function areaPopulateCandidates(hass, areaId) {
  * Entities to link to a door/window: covers and door/window binary_sensors from the given areas.
  * @param {'door'|'window'} kind
  */
-export function openingCandidates(hass, areaIds, kind) {
+export function openingCandidates(hass, areaIds, kind, entities = listEntities(hass)) {
   const wanted = kind === 'door' ? ['door', 'garage_door', 'opening'] : ['window', 'opening'];
   const areas = new Set(areaIds.filter(Boolean));
-  return listEntities(hass).filter((e) => {
+  return entities.filter((e) => {
     if (!areas.has(e.area_id)) return false;
     const domain = e.entity_id.split('.')[0];
     if (domain === 'cover') return true;

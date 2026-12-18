@@ -11,8 +11,8 @@ function serializeRooms(rooms, sf = 1) {
   return rooms.map(room => ({
     ...room._extra,
     id: room.id,
-    name: room.name,
-    color: room.color,
+    ...(room.name ? { name: room.name } : {}),
+    ...(room.color ? { color: room.color } : {}),
     points: room.points?.map(pt => [scale(pt[0], sf), scale(pt[1], sf)]),
     ...(room.open_walls?.length > 0 ? { open_walls: room.open_walls } : {}),
     ...(Array.isArray(room.walls) ? { walls: room.walls } : {}),
@@ -107,7 +107,8 @@ function serializeEntities(entities, sf = 1) {
  * @returns {Object} plain object ready for yaml.dump (no type/title/entities)
  */
 function buildFloorplanSection(config, sf) {
-  if (config.floors && config.floors.length > 1) {
+  // A single explicit floor keeps its wrapper (name/elevation/height)
+  if (config.floors?.length > 0) {
     return {
       floors: config.floors.map(floor => {
         const f = { ...floor._extra, id: floor.id, name: floor.name };
@@ -178,7 +179,8 @@ export function configToCardObject(config) {
 
   // ── entities: always at card level ──
   let allEntities;
-  if (config.floors && config.floors.length > 1) {
+  // A single explicit floor keeps its wrapper (name/elevation/height)
+  if (config.floors?.length > 0) {
     // Collect entities from all floors into a flat card-level array
     allEntities = config.floors.flatMap(f => f.entities || []);
   } else {
