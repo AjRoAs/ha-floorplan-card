@@ -7,26 +7,27 @@ const SYNC_DEBOUNCE_MS = 200;
 
 export class PreviewPanel extends LitElement {
   static styles = css`
-    :host { display: flex; flex-direction: column; height: 100%; color: #e5e5e5; }
+    :host { display: flex; flex-direction: column; height: 100%; background: #14171f; color: #e2e8f0; }
     .toolbar {
-      display: flex; gap: 6px; padding: 8px 12px;
-      border-bottom: 1px solid #333; align-items: center; flex-wrap: wrap;
+      display: flex; gap: 6px; padding: 7px 12px;
+      background: #171a21;
+      border-bottom: 1px solid #262c3a; align-items: center; flex-wrap: wrap;
     }
     .toolbar button {
-      padding: 4px 10px; background: #333; border: 1px solid #444;
-      border-radius: 4px; color: #ccc; cursor: pointer; font-size: 11px;
+      padding: 5px 10px; background: #1e2432; border: 1px solid #2e3748;
+      border-radius: 6px; color: #cbd5e1; cursor: pointer; font-size: 11px; font-weight: 600;
     }
-    .toolbar button:hover { background: #444; }
-    .toolbar button.active { background: #0d47a1; border-color: #1565c0; color: white; }
+    .toolbar button:hover { background: #293245; color: #fff; }
+    .toolbar button.active { background: #2563eb; border-color: #3b82f6; color: white; }
     .preview-container {
-      flex: 1; position: relative; overflow: hidden; background: #111;
-      border-radius: 8px; margin: 8px;
+      flex: 1; position: relative; overflow: hidden; background: #0f131a;
+      border: 1px solid #262c3a; border-radius: 10px; margin: 8px;
     }
-    .empty { display: flex; align-items: center; justify-content: center; height: 100%; color: #555; font-size: 13px; }
+    .empty { display: flex; align-items: center; justify-content: center; height: 100%; color: #64748b; font-size: 13px; }
 
     .entities-section {
-      border-top: 1px solid #333; padding: 8px 12px; max-height: 200px;
-      overflow-y: auto; scrollbar-width: thin; scrollbar-color: #444 transparent;
+      border-top: 1px solid #262c3a; background: #171a21; padding: 8px 12px; max-height: 185px;
+      overflow-y: auto; scrollbar-width: thin; scrollbar-color: #334155 transparent;
     }
     .entities-section::-webkit-scrollbar { width: 6px; }
     .entities-section::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }

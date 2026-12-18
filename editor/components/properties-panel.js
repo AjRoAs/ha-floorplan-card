@@ -4,6 +4,7 @@ import { t } from '../../src/i18n/index.js';
 import { DOOR_TYPES, WINDOW_TYPES, AESTHETIC_TYPES } from '../../src/constants.js';
 import { FLOOR_DEFAULTS, WINDOW_ELEVATION } from '../constants.js';
 import { recalculateOpenWalls } from '../utils/geometry.js';
+import { uiIcon } from '../utils/icons.js';
 
 function parseSafeInt(raw, fallback = 0, min = -Infinity, max = Infinity) {
   const n = parseInt(raw, 10);
@@ -20,40 +21,126 @@ function parseSafeFloat(raw, fallback = 0, min = -Infinity, max = Infinity) {
 export class PropertiesPanel extends LitElement {
   static styles = css`
     :host {
-      display: block; padding: 16px; color: #e5e5e5; overflow-y: auto;
-      scrollbar-width: thin; scrollbar-color: #444 transparent;
+      display: block; padding: 12px; color: #e2e8f0; overflow-y: auto;
+      scrollbar-width: thin; scrollbar-color: #334155 transparent;
     }
-    :host::-webkit-scrollbar { width: 6px; }
+    :host::-webkit-scrollbar { width: 5px; }
     :host::-webkit-scrollbar-track { background: transparent; }
-    :host::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
-    :host::-webkit-scrollbar-thumb:hover { background: #555; }
-    .section { margin-bottom: 20px; }
-    .section-title { font-size: 12px; text-transform: uppercase; color: #888; margin-bottom: 8px; font-weight: 600; }
-    .field { margin-bottom: 12px; }
-    label { display: block; font-size: 12px; color: #aaa; margin-bottom: 4px; }
-    input, select { width: 100%; padding: 8px 12px; background: #333; border: 1px solid #444; border-radius: 4px; color: white; font-size: 14px; box-sizing: border-box; }
+    :host::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    .section {
+      margin-bottom: 12px;
+      background: #1b202b;
+      border: 1px solid #283042;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .section-title {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #64748b;
+      margin-bottom: 10px;
+      font-weight: 700;
+    }
+    .field { margin-bottom: 10px; }
+    .field:last-child { margin-bottom: 0; }
+    label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; font-weight: 500; }
+    input, select {
+      width: 100%;
+      padding: 7px 9px;
+      background: #11151d;
+      border: 1px solid #2e3748;
+      border-radius: 6px;
+      color: #f1f5f9;
+      font-size: 12.5px;
+      box-sizing: border-box;
+      transition: border-color 0.14s;
+    }
     input:focus, select:focus { outline: none; border-color: #3b82f6; }
-    .readonly-value { padding: 8px 12px; background: #222; border: 1px solid #333; border-radius: 4px; color: #888; font-size: 14px; }
-    .delete-btn { width: 100%; padding: 10px; background: #dc2626; border: none; border-radius: 4px; color: white; cursor: pointer; font-size: 14px; margin-top: 20px; }
-    .delete-btn:hover { background: #b91c1c; }
-    .color-input { width: 60px; height: 36px; padding: 2px; cursor: pointer; }
-    .points-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px 12px; align-items: center; margin-top: 8px; }
-    .points-grid .col-label { font-size: 11px; color: #888; }
-    .point-input { width: 100%; padding: 6px 8px; font-size: 13px; }
+    .readonly-value { padding: 7px 9px; background: #141821; border: 1px solid #262e3e; border-radius: 6px; color: #94a3b8; font-size: 12.5px; }
+    .delete-btn {
+      width: 100%;
+      padding: 9px;
+      background: rgba(220, 38, 38, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 8px;
+      color: #fca5a5;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-top: 10px;
+      transition: all 0.14s;
+    }
+    .delete-btn:hover { background: #dc2626; border-color: #ef4444; color: #fff; }
+    .action-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 7px 10px;
+      background: #232a3a;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      color: #e2e8f0;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s;
+    }
+    .action-btn:hover { background: #2e384e; border-color: #475569; color: #fff; }
+    .rot-pills {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .rot-pill {
+      padding: 4px 0;
+      background: #141821;
+      border: 1px solid #2e3748;
+      border-radius: 5px;
+      color: #94a3b8;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .rot-pill:hover { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .align-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+    .align-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 30px;
+      background: #141821;
+      border: 1px solid #2e3748;
+      border-radius: 6px;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    .align-btn:hover { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .color-input { width: 54px; height: 32px; padding: 2px; cursor: pointer; }
+    .points-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px 8px; align-items: center; margin-top: 8px; }
+    .points-grid .col-label { font-size: 10.5px; color: #64748b; }
+    .point-input { width: 100%; padding: 5px 7px; font-size: 12px; }
     .row-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .hint { font-size: 11px; color: #555; margin-top: 4px; }
-    .wall-info { padding: 8px 12px; background: #2a2a2a; border-radius: 4px; margin-top: 6px; cursor: pointer; transition: background 0.15s; }
-    .wall-info:hover { background: #333; }
-    .wall-info.active { background: #1e3a5f; border: 1px solid #3b82f6; }
-    .wall-info-row { display: flex; justify-content: space-between; font-size: 12px; color: #aaa; margin: 2px 0; }
-    .wall-info-label { color: #666; }
-    .sub-panel { background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 12px; margin-bottom: 16px; }
-    .sub-title { font-size: 11px; text-transform: uppercase; color: #60a5fa; margin-bottom: 8px; font-weight: 600; }
-
+    .hint { font-size: 11px; color: #64748b; margin-top: 4px; }
+    .wall-info { padding: 8px 10px; background: #141821; border: 1px solid #283042; border-radius: 7px; margin-top: 6px; cursor: pointer; transition: background 0.15s; }
+    .wall-info:hover { background: #232a3a; }
+    .wall-info.active { background: #1e3a5f; border-color: #3b82f6; }
+    .wall-info-row { display: flex; justify-content: space-between; font-size: 11.5px; color: #cbd5e1; margin: 2px 0; }
+    .wall-info-label { color: #64748b; }
+    .sub-panel { background: #162032; border: 1px solid #2d4466; border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+    .sub-title { font-size: 10.5px; text-transform: uppercase; color: #60a5fa; margin-bottom: 8px; font-weight: 700; }
   `;
 
   static properties = {
     selection: { state: true },
+    multiSelection: { state: true },
     subSelection: { state: true },
     multiSubSelection: { state: true },
     config: { state: true },
@@ -85,6 +172,7 @@ export class PropertiesPanel extends LitElement {
   _sync() {
     const state = store.getState();
     this.selection = state.ui.selection;
+    this.multiSelection = state.ui.multiSelection || [];
     this.subSelection = state.ui.subSelection;
     this.multiSubSelection = state.ui.multiSubSelection || [];
     this.config = state.config;
@@ -95,7 +183,8 @@ export class PropertiesPanel extends LitElement {
   }
 
   shouldUpdate(changedProperties) {
-    return changedProperties.has('selection') || changedProperties.has('subSelection')
+    return changedProperties.has('selection') || changedProperties.has('multiSelection')
+      || changedProperties.has('subSelection')
       || changedProperties.has('multiSubSelection')
       || changedProperties.has('config') || changedProperties.has('editPoints')
       || changedProperties.has('bgImage') || changedProperties.has('floors')
@@ -103,6 +192,7 @@ export class PropertiesPanel extends LitElement {
   }
 
   render() {
+    if (this.multiSelection?.length > 1) return html`${this.renderMultiSelection()}`;
     if (!this.selection) return html`${this.renderGlobalConfig()}`;
     switch (this.selection.type) {
       case 'room': return html`${this.renderRoomProperties()}`;
@@ -112,6 +202,36 @@ export class PropertiesPanel extends LitElement {
       case 'aesthetic': return html`${this.renderAestheticProperties()}`;
       default: return html`${this.renderGlobalConfig()}`;
     }
+  }
+
+  renderMultiSelection() {
+    const count = this.multiSelection.length;
+    return html`
+      <div class="section">
+        <div class="section-title">${count} ${t('editor.multi.selected')}</div>
+        <label>${t('editor.align.title')}</label>
+        <div class="align-grid">
+          <button class="align-btn" title="${t('editor.align.left')}" @click="${() => store.alignMultiSelection('left')}">${uiIcon('alignLeft', 15)}</button>
+          <button class="align-btn" title="${t('editor.align.centerX')}" @click="${() => store.alignMultiSelection('centerX')}">${uiIcon('alignCenterH', 15)}</button>
+          <button class="align-btn" title="${t('editor.align.right')}" @click="${() => store.alignMultiSelection('right')}">${uiIcon('alignRight', 15)}</button>
+          <button class="align-btn" title="${t('editor.align.top')}" @click="${() => store.alignMultiSelection('top')}">${uiIcon('alignTop', 15)}</button>
+          <button class="align-btn" title="${t('editor.align.centerY')}" @click="${() => store.alignMultiSelection('centerY')}">${uiIcon('alignCenterV', 15)}</button>
+          <button class="align-btn" title="${t('editor.align.bottom')}" @click="${() => store.alignMultiSelection('bottom')}">${uiIcon('alignBottom', 15)}</button>
+        </div>
+        <div class="row-2col">
+          <button class="action-btn" @click="${() => store.rotateSelection(-90)}">${uiIcon('rotateLeft', 13)} -90°</button>
+          <button class="action-btn" @click="${() => store.rotateSelection(90)}">${uiIcon('rotateRight', 13)} +90°</button>
+        </div>
+        <div style="margin-top:8px;">
+          <button class="action-btn" style="width:100%" @click="${() => store.duplicateMultiSelection()}">
+            ${uiIcon('duplicate', 13)} ${t('editor.multi.duplicate')} (${count})
+          </button>
+        </div>
+      </div>
+      <button class="delete-btn" @click="${() => { store.pushHistory(); store.deleteMultiSelection(); }}">
+        ${t('editor.props.delete')} (${count})
+      </button>
+    `;
   }
 
   renderGlobalConfig() {
@@ -716,6 +836,12 @@ export class PropertiesPanel extends LitElement {
           <div class="field">
             <label>${t('common.rotation')}</label>
             <input type="number" min="0" max="359" step="15" .value="${aesthetic.rot || 0}" @change="${e => this.updateAesthetic(aesthetic.id, { rot: parseSafeInt(e.target.value, aesthetic.rot || 0, 0, 359) })}" />
+            <div class="rot-pills">
+              <button class="rot-pill" @click="${() => store.rotateSelection(-90)}">-90</button>
+              <button class="rot-pill" @click="${() => store.rotateSelection(-15)}">-15</button>
+              <button class="rot-pill" @click="${() => store.rotateSelection(15)}">+15</button>
+              <button class="rot-pill" @click="${() => store.rotateSelection(90)}">+90</button>
+            </div>
           </div>
           <div class="field">
             <label>${t('editor.props.color')}</label>

@@ -1320,6 +1320,7 @@ export class FloorplanViewPixel extends LitElement {
         break;
       }
       case 'plant': {
+        const plantPx = Math.max(1, Math.min(3, Math.round(proj.scale * Math.min(w, d) / 14)));
         const p = this._project(wx, wz, 14, proj);
         this._drawSprite(ctx, SPRITE_PLANT, {
           o: '#0f172a',
@@ -1328,7 +1329,7 @@ export class FloorplanViewPixel extends LitElement {
           D: '#15803d',
           T: '#b45309',
           B: '#78350f',
-        }, p.x, p.y, this._px);
+        }, p.x, p.y, plantPx);
         break;
       }
       case 'stairs': {
@@ -1400,17 +1401,11 @@ export class FloorplanViewPixel extends LitElement {
         break;
       }
       case 'tree': {
-        const p = this._project(wx, wz, 10, proj);
-        const step = this._px;
-        // Trunk + lush pixel tree canopy
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(p.x - step * 2, p.y - step * 8, step * 4, step * 9);
-        ctx.fillStyle = '#15803d';
-        ctx.fillRect(p.x - step * 9, p.y - step * 20, step * 18, step * 13);
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(p.x - step * 7, p.y - step * 24, step * 14, step * 11);
-        ctx.fillStyle = '#86efac';
-        ctx.fillRect(p.x - step * 4, p.y - step * 22, step * 6, step * 4);
+        // World-scaled isometric trunk + multi-tier pixel canopy matching (w, d)
+        this._drawIsoBox(ctx, proj, wx, wz, Math.max(16, w * 0.22), Math.max(16, d * 0.22), 0, 75, '#78350f', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.92, d * 0.92, 65, 55, '#15803d', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.68, d * 0.68, 118, 42, '#22c55e', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.36, d * 0.36, 158, 20, '#86efac', { rot });
         break;
       }
       case 'car':
@@ -1484,7 +1479,7 @@ export class FloorplanViewPixel extends LitElement {
   _drawPixelEntity(ctx, proj, ent, st, isActive, ex, ez, px, py, fx, fy, pendingBadges) {
     const type = ent.type;
     const t = this._animTime;
-    const step = this._px;
+    const step = Math.max(1, Math.min(3, Math.round(this._px * Math.min(1.4, Math.max(0.75, Math.sqrt(this._zoom))))));
 
     // Camera FOV cone on floor
     if (type === 'camera') {

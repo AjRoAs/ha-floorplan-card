@@ -198,12 +198,14 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
     vent.userData.type = 'device-accent';
     grp.add(vent);
   } else if (type === 'ac_portable') {
+    grp.position.y = yOffset;
     const unitMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 });
     const unit = new THREE.Mesh(new THREE.BoxGeometry(38, 72, 34), unitMat);
+    unit.position.y = 36;
     unit.castShadow = true;
     grp.add(unit);
     const vent = new THREE.Mesh(new THREE.BoxGeometry(26, 12, 2), glowMat);
-    vent.position.set(0, 20, 17.2);
+    vent.position.set(0, 56, 17.2);
     vent.userData.type = 'device-accent';
     grp.add(vent);
   } else if (type === 'media') {
@@ -215,24 +217,28 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
     bar.userData.type = 'device-accent';
     grp.add(bar);
   } else if (type === 'fan' || type === 'fan_ceiling') {
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 6, 16), bodyMat);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 18, 10), bodyMat);
+    rod.position.y = 9;
+    grp.add(rod);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 6, 16), bodyMat);
     grp.add(hub);
     for (let i = 0; i < 4; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(48, 1.5, 9), glowMat);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(105, 1.8, 11), glowMat);
       blade.rotation.y = (i * Math.PI) / 4;
       blade.userData.type = 'device-accent';
       grp.add(blade);
     }
   } else if (type === 'fan_pedestal') {
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(16, 18, 4, 16), bodyMat);
-    base.position.y = -45;
+    grp.position.y = yOffset;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(18, 20, 4, 16), bodyMat);
+    base.position.y = 2;
     grp.add(base);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 86, 10), bodyMat);
-    pole.position.y = -2;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 102, 10), bodyMat);
+    pole.position.y = 53;
     grp.add(pole);
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(18, 18, 8, 18), glowMat);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(19, 19, 8, 18), glowMat);
     head.rotation.x = Math.PI / 2;
-    head.position.y = 40;
+    head.position.y = 108;
     head.userData.type = 'device-accent';
     grp.add(head);
   } else if (type === 'desktop_pc') {
@@ -254,25 +260,43 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
     scr.userData.type = 'device-accent';
     grp.add(scr);
   } else if (type === 'person') {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(10, 13, 44, 14), glowMat);
-    body.userData.type = 'device-accent';
-    grp.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(10, 14, 12), new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 }));
-    head.position.y = 32;
+    grp.position.y = yOffset;
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+    const legL = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4, 72, 10), legMat);
+    legL.position.set(-6, 36, 0);
+    grp.add(legL);
+    const legR = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4, 72, 10), legMat);
+    legR.position.set(6, 36, 0);
+    grp.add(legR);
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(13, 11, 56, 14), glowMat);
+    torso.position.y = 98;
+    torso.castShadow = true;
+    torso.userData.type = 'device-accent';
+    grp.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(11.5, 14, 12), new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 }));
+    head.position.y = 140;
+    head.castShadow = true;
     grp.add(head);
   } else if (type === 'garage_door' || type === 'auto_gate' || type === 'auto_door') {
-    const w = type === 'garage_door' ? 220 : type === 'auto_gate' ? 240 : 120;
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(w, 12, 8), bodyMat);
+    grp.position.y = yOffset;
+    const w = type === 'garage_door' ? 230 : type === 'auto_gate' ? 240 : 120;
+    const h = type === 'garage_door' ? 205 : type === 'auto_gate' ? 155 : 210;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(w, h, 7), bodyMat);
+    panel.position.y = h / 2;
+    panel.castShadow = true;
     grp.add(panel);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(w - 16, 4, 10), glowMat);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w - 16, 10, 9), glowMat);
+    bar.position.y = h - 18;
     bar.userData.type = 'device-accent';
     grp.add(bar);
   } else if (type === 'vacuum') {
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(18, 18, 9, 20), bodyMat);
+    grp.position.y = yOffset;
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(17, 17, 9, 20), bodyMat);
+    disc.position.y = 4.5;
     disc.castShadow = true;
     grp.add(disc);
     const turret = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 4, 14), glowMat);
-    turret.position.y = 6;
+    turret.position.y = 10.5;
     turret.userData.type = 'device-accent';
     grp.add(turret);
   } else {

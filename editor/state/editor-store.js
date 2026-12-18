@@ -605,6 +605,210 @@ export class EditorStore extends EventTarget {
     return id;
   }
 
+  /**
+   * Nudge selected element(s) by (dx, dy) in cm.
+   */
+  nudgeSelection(dx, dy) {
+    if (!dx && !dy) return;
+    const { selection, multiSelection, layerLocked = {} } = this.state.ui;
+    const items = multiSelection?.length > 0 ? multiSelection : (selection ? [selection] : []);
+    if (!items.length) return;
+
+    const config = this.state.config;
+    const rooms = config.rooms.map((r) => ({ ...r, points: r.points.map((p) => [...p]) }));
+    const doors = config.doors.map((d) => ({ ...d }));
+    const windows = config.windows.map((w) => ({ ...w }));
+    const entities = config.entities.map((e) => ({ ...e }));
+    const aesthetics = (config.aesthetics || []).map((a) => ({ ...a }));
+
+    let changed = false;
+    for (const sel of items) {
+      if (sel.type === 'room' && !layerLocked.structure) {
+        const room = rooms.find((r) => r.id === sel.id);
+        if (room) {
+          room.points = room.points.map((p) => [Math.round(p[0] + dx), Math.round(p[1] + dy)]);
+          changed = true;
+        }
+      } else if (sel.type === 'door' && !layerLocked.openings && doors[sel.index]) {
+        doors[sel.index].x = Math.round((doors[sel.index].x ?? 0) + dx);
+        doors[sel.index].z = Math.round((doors[sel.index].z ?? 0) + dy);
+        changed = true;
+      } else if (sel.type === 'window' && !layerLocked.openings && windows[sel.index]) {
+        windows[sel.index].x = Math.round((windows[sel.index].x ?? 0) + dx);
+        windows[sel.index].z = Math.round((windows[sel.index].z ?? 0) + dy);
+        changed = true;
+      } else if (sel.type === 'entity' && !layerLocked.entities) {
+        const idx = sel.index ?? entities.findIndex((e) => e.entity_id === sel.id);
+        if (idx >= 0 && entities[idx]) {
+          entities[idx].x = Math.round((entities[idx].x ?? 0) + dx);
+          entities[idx].z = Math.round((entities[idx].z ?? 0) + dy);
+          changed = true;
+        }
+      } else if (sel.type === 'aesthetic' && !layerLocked.aesthetics) {
+        const item = aesthetics.find((a) => a.id === sel.id);
+        if (item) {
+          item.x = Math.round((item.x ?? 0) + dx);
+          item.z = Math.round((item.z ?? 0) + dy);
+          changed = true;
+        }
+      }
+    }
+
+    if (!changed) return;
+    this.pushHistory();
+    this.setConfig({ rooms, doors, windows, entities, aesthetics });
+  }
+
+  /**
+   * Rotate selected element(s) by deltaDeg (wrapping 0..359°).
+   */
+  rotateSelection(deltaDeg) {
+    if (!deltaDeg) return;
+    const { selection, multiSelection, layerLocked = {} } = this.state.ui;
+    const items = multiSelection?.length > 0 ? multiSelection : (selection ? [selection] : []);
+    if (!items.length) return;
+
+    const config = this.state.config;
+    const doors = config.doors.map((d) => ({ ...d }));
+    const windows = config.windows.map((w) => ({ ...w }));
+    const entities = config.entities.map((e) => ({ ...e }));
+    const aesthetics = (config.aesthetics || []).map((a) => ({ ...a }));
+
+    const wrap = (deg) => ((Math.round(deg) % 360) + 360) % 360;
+    let changed = false;
+
+    for (const sel of items) {
+      if (sel.type === 'door' && !layerLocked.openings && doors[sel.index]) {
+        doors[sel.index].rot = wrap((doors[sel.index].rot ?? 0) + deltaDeg);
+        changed = true;
+      } else if (sel.type === 'window' && !layerLocked.openings && windows[sel.index]) {
+        windows[sel.index].rot = wrap((windows[sel.index].rot ?? 0) + deltaDeg);
+        changed = true;
+      } else if (sel.type === 'entity' && !layerLocked.entities) {
+        const idx = sel.index ?? entities.findIndex((e) => e.entity_id === sel.id);
+        if (idx >= 0 && entities[idx]) {
+          entities[idx].rot = wrap((entities[idx].rot ?? 0) + deltaDeg);
+          changed = true;
+        }
+      } else if (sel.type === 'aesthetic' && !layerLocked.aesthetics) {
+        const item = aesthetics.find((a) => a.id === sel.id);
+        if (item) {
+          item.rot = wrap((item.rot ?? 0) + deltaDeg);
+          changed = true;
+        }
+      }
+    }
+
+    if (!changed) return;
+    this.pushHistory();
+    this.setConfig({ doors, windows, entities, aesthetics });
+  }
+
+  /**
+   * Align 2+ multi-selected items along an edge or center axis.
+   * @param {'left'|'centerX'|'right'|'top'|'centerY'|'bottom'} mode
+   */
+  alignMultiSelection(mode) {
+    const { multiSelection, layerLocked = {} } = this.state.ui;
+    if (!multiSelection || multiSelection.length < 2) return;
+
+    const config = this.state.config;
+    const rooms = config.rooms.map((r) => ({ ...r, points: r.points.map((p) => [...p]) }));
+    const doors = config.doors.map((d) => ({ ...d }));
+    const windows = config.windows.map((w) => ({ ...w }));
+    const entities = config.entities.map((e) => ({ ...e }));
+    const aesthetics = (config.aesthetics || []).map((a) => ({ ...a }));
+
+    const roomOrigin = (roomId) => {
+      const r = rooms.find((rm) => rm.id === roomId);
+      if (!r?.points?.length) return { ox: 0, oz: 0 };
+      return {
+        ox: Math.min(...r.points.map((p) => p[0])),
+        oz: Math.min(...r.points.map((p) => p[1])),
+      };
+    };
+
+    // Gather bounding boxes in absolute cm coordinates
+    const entries = [];
+    for (const sel of multiSelection) {
+      if (sel.type === 'room' && !layerLocked.structure) {
+        const room = rooms.find((r) => r.id === sel.id);
+        if (!room?.points?.length) continue;
+        const xs = room.points.map((p) => p[0]);
+        const ys = room.points.map((p) => p[1]);
+        entries.push({
+          sel,
+          minX: Math.min(...xs), maxX: Math.max(...xs),
+          minY: Math.min(...ys), maxY: Math.max(...ys),
+          move: (dx, dy) => {
+            room.points = room.points.map((p) => [Math.round(p[0] + dx), Math.round(p[1] + dy)]);
+          },
+        });
+      } else if (sel.type === 'door' && !layerLocked.openings && doors[sel.index]) {
+        const d = doors[sel.index];
+        const hw = (d.w || 90) / 2;
+        entries.push({
+          sel, minX: d.x - hw, maxX: d.x + hw, minY: d.z - 10, maxY: d.z + 10,
+          move: (dx, dy) => { d.x = Math.round(d.x + dx); d.z = Math.round(d.z + dy); },
+        });
+      } else if (sel.type === 'window' && !layerLocked.openings && windows[sel.index]) {
+        const w = windows[sel.index];
+        const hw = (w.w || 120) / 2;
+        entries.push({
+          sel, minX: w.x - hw, maxX: w.x + hw, minY: w.z - 10, maxY: w.z + 10,
+          move: (dx, dy) => { w.x = Math.round(w.x + dx); w.z = Math.round(w.z + dy); },
+        });
+      } else if (sel.type === 'entity' && !layerLocked.entities) {
+        const idx = sel.index ?? entities.findIndex((e) => e.entity_id === sel.id);
+        const e = entities[idx];
+        if (!e) continue;
+        const { ox, oz } = e.room ? roomOrigin(e.room) : { ox: 0, oz: 0 };
+        const ax = ox + (e.x ?? 0);
+        const az = oz + (e.z ?? 0);
+        entries.push({
+          sel, minX: ax - 15, maxX: ax + 15, minY: az - 15, maxY: az + 15,
+          move: (dx, dy) => { e.x = Math.round((e.x ?? 0) + dx); e.z = Math.round((e.z ?? 0) + dy); },
+        });
+      } else if (sel.type === 'aesthetic' && !layerLocked.aesthetics) {
+        const a = aesthetics.find((it) => it.id === sel.id);
+        if (!a) continue;
+        const { ox, oz } = a.room ? roomOrigin(a.room) : { ox: 0, oz: 0 };
+        const ax = ox + (a.x ?? 0);
+        const az = oz + (a.z ?? 0);
+        const hw = (a.w || 100) / 2;
+        const hd = (a.d || 100) / 2;
+        entries.push({
+          sel, minX: ax - hw, maxX: ax + hw, minY: az - hd, maxY: az + hd,
+          move: (dx, dy) => { a.x = Math.round((a.x ?? 0) + dx); a.z = Math.round((a.z ?? 0) + dy); },
+        });
+      }
+    }
+
+    if (entries.length < 2) return;
+
+    const gMinX = Math.min(...entries.map((e) => e.minX));
+    const gMaxX = Math.max(...entries.map((e) => e.maxX));
+    const gMinY = Math.min(...entries.map((e) => e.minY));
+    const gMaxY = Math.max(...entries.map((e) => e.maxY));
+    const gCenterX = (gMinX + gMaxX) / 2;
+    const gCenterY = (gMinY + gMaxY) / 2;
+
+    for (const entry of entries) {
+      let dx = 0;
+      let dy = 0;
+      if (mode === 'left') dx = gMinX - entry.minX;
+      else if (mode === 'right') dx = gMaxX - entry.maxX;
+      else if (mode === 'centerX') dx = gCenterX - (entry.minX + entry.maxX) / 2;
+      else if (mode === 'top') dy = gMinY - entry.minY;
+      else if (mode === 'bottom') dy = gMaxY - entry.maxY;
+      else if (mode === 'centerY') dy = gCenterY - (entry.minY + entry.maxY) / 2;
+      if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) entry.move(dx, dy);
+    }
+
+    this.pushHistory();
+    this.setConfig({ rooms, doors, windows, entities, aesthetics });
+  }
+
   isInMultiSubSelection(item) {
     return this.state.ui.multiSubSelection.some(
       s => s.kind === item.kind && s.roomId === item.roomId && s.index === item.index

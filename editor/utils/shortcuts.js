@@ -85,6 +85,58 @@ export class ShortcutManager {
     // Do not intercept browser shortcuts (Ctrl+S, Ctrl+G, Ctrl+1..6, Alt+...)
     if (ctrl || alt) return;
 
+    // Arrow keys: nudge selected element(s)
+    if (key === 'arrowup' || key === 'arrowdown' || key === 'arrowleft' || key === 'arrowright') {
+      const ui = store.getState().ui;
+      if (ui.selection || ui.multiSelection?.length > 0) {
+        e.preventDefault();
+        const step = shift ? 1 : (ui.grid?.snap ? (ui.grid?.size || 10) : 5);
+        const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0;
+        const dy = key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0;
+        store.nudgeSelection(dx, dy);
+        return;
+      }
+    }
+
+    // Q / E: rotate selected element(s) by -15/+15 deg (Shift: -90/+90 deg)
+    if (key === 'q' || key === 'e') {
+      const ui = store.getState().ui;
+      if (ui.selection || ui.multiSelection?.length > 0) {
+        e.preventDefault();
+        const step = shift ? 90 : 15;
+        store.rotateSelection(key === 'q' ? -step : step);
+        return;
+      }
+    }
+
+    // R: toggle editPoints on selected room, or rotate +90 deg on selected object
+    if (key === 'r') {
+      const ui = store.getState().ui;
+      if (ui.selection?.type === 'room') {
+        e.preventDefault();
+        store.setUI({ editPoints: !ui.editPoints, subSelection: null });
+        return;
+      } else if (ui.selection || ui.multiSelection?.length > 0) {
+        e.preventDefault();
+        store.rotateSelection(90);
+        return;
+      }
+    }
+
+    // F: Fit floorplan to viewport
+    if (key === 'f') {
+      e.preventDefault();
+      document.dispatchEvent(new CustomEvent('editor-fit-content'));
+      return;
+    }
+
+    // ?: Toggle shortcuts help modal
+    if (e.key === '?') {
+      e.preventDefault();
+      document.dispatchEvent(new CustomEvent('editor-toggle-shortcuts'));
+      return;
+    }
+
     // Delete: Delete or Backspace
     if (key === 'delete' || key === 'backspace') {
       e.preventDefault();
@@ -96,7 +148,9 @@ export class ShortcutManager {
     if (key === 'escape') {
       e.preventDefault();
       const ui = store.getState().ui;
-      if (ui.multiSubSelection?.length > 0) {
+      if (ui.calibrationMode) {
+        store.setUI({ calibrationMode: false, calibrationPoints: [] });
+      } else if (ui.multiSubSelection?.length > 0) {
         store.clearMultiSubSelection();
       } else if (ui.multiSelection?.length > 0) {
         store.clearMultiSelection();
@@ -129,9 +183,10 @@ export class ShortcutManager {
       return;
     }
 
-    // Number keys for tools
+    // Number keys (and V alias) for tools
     switch (key) {
       case '1':
+      case 'v':
         e.preventDefault();
         store.setActiveTool('select');
         break;

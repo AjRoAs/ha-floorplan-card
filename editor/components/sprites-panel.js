@@ -23,8 +23,8 @@ export class SpritesPanel extends LitElement {
     :host {
       display: flex;
       flex-direction: column;
-      background: #1a1b1e;
-      color: #d4d4d4;
+      background: #171a21;
+      color: #cbd5e1;
       font-size: 11px;
       height: 100%;
     }
@@ -32,19 +32,19 @@ export class SpritesPanel extends LitElement {
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 7px 8px;
-      background: #222328;
-      border-bottom: 1px solid #2c2e34;
+      padding: 8px;
+      background: #14171f;
+      border-bottom: 1px solid #262c3a;
     }
-    .search-icon { color: #71717a; display: flex; flex-shrink: 0; }
+    .search-icon { color: #64748b; display: flex; flex-shrink: 0; }
     .search-input {
       flex: 1;
-      background: #16171a;
-      border: 1px solid #32353d;
+      background: #0f1218;
+      border: 1px solid #2b3344;
       border-radius: 6px;
-      color: #e2e8f0;
+      color: #f1f5f9;
       padding: 5px 8px;
-      font-size: 11px;
+      font-size: 11.5px;
       outline: none;
     }
     .search-input:focus { border-color: #3b82f6; }
@@ -53,27 +53,26 @@ export class SpritesPanel extends LitElement {
       display: flex;
       flex-wrap: wrap;
       gap: 4px;
-      padding: 6px 8px;
-      border-bottom: 1px solid #282a30;
-      background: #1e2024;
+      padding: 7px 8px;
+      border-bottom: 1px solid #242a38;
+      background: #14171f;
     }
     .cat-pill {
       padding: 3px 8px;
       border-radius: 999px;
-      background: #272930;
-      border: 1px solid #33363f;
-      color: #9ca3af;
+      background: #1f2430;
+      border: 1px solid #2d3548;
+      color: #94a3b8;
       font-size: 10px;
-      font-weight: 500;
+      font-weight: 600;
       cursor: pointer;
       transition: all 0.12s;
     }
-    .cat-pill:hover { color: #f3f4f6; border-color: #4b5563; }
+    .cat-pill:hover { color: #f8fafc; border-color: #475569; }
     .cat-pill.active {
-      background: #1d4ed8;
+      background: #2563eb;
       border-color: #3b82f6;
       color: #fff;
-      font-weight: 600;
     }
 
     .grid-wrap {
@@ -84,7 +83,7 @@ export class SpritesPanel extends LitElement {
       flex-direction: column;
       gap: 12px;
       scrollbar-width: thin;
-      scrollbar-color: #3a3d46 transparent;
+      scrollbar-color: #334155 transparent;
     }
     .section-header {
       display: flex;
@@ -94,21 +93,21 @@ export class SpritesPanel extends LitElement {
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      color: #71717a;
+      color: #64748b;
       margin-bottom: 6px;
       padding-bottom: 3px;
-      border-bottom: 1px solid #272930;
+      border-bottom: 1px solid #232938;
     }
     .section-count {
       font-size: 9px;
-      color: #52525b;
-      background: #23252b;
+      color: #94a3b8;
+      background: #1f2430;
       padding: 1px 6px;
       border-radius: 999px;
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
       gap: 6px;
     }
     .sprite-card {
@@ -117,9 +116,9 @@ export class SpritesPanel extends LitElement {
       align-items: center;
       justify-content: center;
       gap: 4px;
-      padding: 7px 5px;
-      background: #23252b;
-      border: 1px solid #2f323b;
+      padding: 7px 4px;
+      background: #1d222e;
+      border: 1px solid #2a3142;
       border-radius: 8px;
       cursor: grab;
       transition: all 0.14s ease;
@@ -127,20 +126,20 @@ export class SpritesPanel extends LitElement {
       user-select: none;
     }
     .sprite-card:hover {
-      background: #2c2f37;
-      border-color: #4b5563;
+      background: #262d3d;
+      border-color: #475569;
       transform: translateY(-1px);
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
     }
     .sprite-card:active { cursor: grabbing; }
     .sprite-card.active {
-      background: #1e3a5f;
+      background: rgba(37, 99, 235, 0.25);
       border-color: #3b82f6;
       box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.45);
     }
     .sprite-thumb {
-      width: 36px;
-      height: 36px;
+      width: 34px;
+      height: 34px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -157,15 +156,15 @@ export class SpritesPanel extends LitElement {
     }
     .sprite-dim {
       font-size: 9px;
-      color: #6b7280;
+      color: #64748b;
       font-variant-numeric: tabular-nums;
     }
     .hint {
       padding: 6px 8px;
       font-size: 10px;
-      color: #71717a;
-      background: #16171a;
-      border-top: 1px solid #26282e;
+      color: #64748b;
+      background: #14171f;
+      border-top: 1px solid #242a38;
       text-align: center;
     }
   `;

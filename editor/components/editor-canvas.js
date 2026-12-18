@@ -19,15 +19,364 @@ import { importFile } from '../importers/importer-registry.js';
 import { findContainingRoom } from '../utils/geometry.js';
 import { AESTHETIC_TYPES } from '../../src/constants.js';
 import { t } from '../../src/i18n/index.js';
+import { uiIcon, entitySpriteSvg, furnitureSpriteSvg } from '../utils/icons.js';
 
 export class EditorCanvas extends LitElement {
   static styles = css`
     :host { display: block; width: 100%; height: 100%; position: relative; }
-    #canvas-container { width: 100%; height: 100%; background: #1a1a1a; }
+    #canvas-container { width: 100%; height: 100%; background: #12151c; }
+
+    /* ── Floating Contextual Action Bar (top-center HUD) ── */
+    .canvas-hud {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 8px;
+      background: rgba(20, 24, 33, 0.92);
+      backdrop-filter: blur(10px);
+      border: 1px solid #334155;
+      border-radius: 11px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      color: #e2e8f0;
+      font-size: 11.5px;
+      user-select: none;
+      max-width: calc(100% - 24px);
+    }
+    .hud-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 6px;
+      font-weight: 600;
+      color: #f8fafc;
+      white-space: nowrap;
+    }
+    .hud-hint {
+      font-size: 10.5px;
+      color: #94a3b8;
+      padding-right: 4px;
+      white-space: nowrap;
+    }
+    .hud-sep { width: 1px; height: 18px; background: #2d3748; margin: 0 3px; }
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 8px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.12s;
+      white-space: nowrap;
+    }
+    .hud-btn.icon { width: 28px; padding: 0; }
+    .hud-btn:hover { background: #262e40; border-color: #3f4b63; color: #fff; }
+    .hud-btn.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .hud-btn.danger:hover { background: rgba(239, 68, 68, 0.22); border-color: rgba(239, 68, 68, 0.45); color: #f87171; }
+
+    /* ── Empty Canvas Welcome Card ── */
+    .welcome-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .welcome-card {
+      pointer-events: auto;
+      width: 390px;
+      max-width: calc(100% - 32px);
+      background: rgba(20, 24, 33, 0.92);
+      backdrop-filter: blur(12px);
+      border: 1px solid #2e3748;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      text-align: center;
+      color: #e2e8f0;
+    }
+    .welcome-icon {
+      width: 44px;
+      height: 44px;
+      margin: 0 auto 12px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.25), rgba(20, 184, 166, 0.22));
+      border: 1px solid rgba(96, 165, 250, 0.4);
+      color: #60a5fa;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .welcome-title { font-size: 16px; font-weight: 700; color: #f8fafc; margin-bottom: 6px; }
+    .welcome-sub { font-size: 12px; color: #94a3b8; line-height: 1.45; margin-bottom: 18px; }
+    .welcome-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .welcome-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid #334155;
+      background: #1e2432;
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s;
+    }
+    .welcome-btn:hover { background: #293245; border-color: #475569; transform: translateY(-1px); }
+    .welcome-btn.primary {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      border-color: #3b82f6;
+      color: #ffffff;
+    }
+    .welcome-btn.primary:hover { filter: brightness(1.08); }
+    .welcome-btn.accent {
+      background: rgba(20, 184, 166, 0.16);
+      border-color: rgba(20, 184, 166, 0.45);
+      color: #5eead4;
+    }
+    .welcome-btn.accent:hover { background: rgba(20, 184, 166, 0.25); }
+
+    /* ── Smart Context Menu ── */
+    .ctx-menu {
+      position: absolute;
+      z-index: 60;
+      min-width: 176px;
+      background: #1b202b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 5px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .ctx-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: #e2e8f0;
+      font-size: 12px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .ctx-item:hover { background: #293245; }
+    .ctx-item.danger { color: #f87171; }
+    .ctx-item.danger:hover { background: rgba(239, 68, 68, 0.16); }
+    .ctx-kbd { margin-left: auto; font-size: 10px; color: #64748b; }
+    .ctx-sep { height: 1px; background: #2c3445; margin: 3px 6px; }
   `;
 
+  static properties = {
+    _selection: { state: true },
+    _multiSelection: { state: true },
+    _pendingPreset: { state: true },
+    _calibrationMode: { state: true },
+    _editPoints: { state: true },
+    _isEmpty: { state: true },
+    _ctxMenu: { state: true },
+  };
+
+  constructor() {
+    super();
+    this._selection = null;
+    this._multiSelection = [];
+    this._pendingPreset = null;
+    this._calibrationMode = false;
+    this._editPoints = false;
+    this._isEmpty = true;
+    this._ctxMenu = null;
+    this._syncOverlayState();
+  }
+
+  _syncOverlayState() {
+    const { ui, config } = store.getState();
+    this._selection = ui.selection || null;
+    this._multiSelection = ui.multiSelection || [];
+    this._pendingPreset = ui.pendingPreset || null;
+    this._calibrationMode = !!ui.calibrationMode;
+    this._editPoints = !!ui.editPoints;
+    const hasBg = !!ui.backgroundImage?.url;
+    const hasRooms = (config.rooms?.length || 0) > 0;
+    const hasEntities = (config.entities?.length || 0) > 0;
+    this._isEmpty = !hasRooms && !hasEntities && !hasBg;
+  }
+
+  _uploadBgFromWelcome() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/png,image/jpeg,image/svg+xml,image/webp';
+    input.onchange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      this.dispatchEvent(new CustomEvent('load-background-image', {
+        detail: { url },
+        bubbles: true,
+        composed: true,
+      }));
+    };
+    input.click();
+  }
+
+  _renderHud() {
+    if (this._calibrationMode) {
+      return html`
+        <div class="canvas-hud">
+          <span class="hud-badge">${uiIcon('ruler', 14)} ${t('editor.hud.calibrating')}</span>
+          <div class="hud-sep"></div>
+          <button class="hud-btn danger" @click="${() => store.setUI({ calibrationMode: false, calibrationPoints: [] })}">
+            ${uiIcon('close', 13)} ${t('editor.calibrate.cancel')}
+          </button>
+        </div>
+      `;
+    }
+
+    if (this._pendingPreset) {
+      const { kind, type } = this._pendingPreset;
+      const label = kind === 'entity' ? t(`common.entityType.${type}`) : t(`aesthetic.type.${type}`);
+      const furn = kind === 'aesthetic' ? AESTHETIC_TYPES.find((a) => a.id === type) : null;
+      return html`
+        <div class="canvas-hud">
+          <span class="hud-badge">
+            ${kind === 'entity' ? entitySpriteSvg(type, 20) : furnitureSpriteSvg(type, furn?.color || '#60a5fa', 20)}
+            ${t('editor.hud.placing')}: ${label}
+          </span>
+          <span class="hud-hint">${t('editor.hud.placingHint')}</span>
+          <button class="hud-btn danger" @click="${() => store.setActiveTool('select')}">
+            ${uiIcon('close', 13)}
+          </button>
+        </div>
+      `;
+    }
+
+    const multi = this._multiSelection || [];
+    if (multi.length > 1) {
+      return html`
+        <div class="canvas-hud">
+          <span class="hud-badge">${multi.length} ${t('editor.multi.selected')}</span>
+          <div class="hud-sep"></div>
+          <button class="hud-btn icon" title="${t('editor.align.left')}" @click="${() => store.alignMultiSelection('left')}">${uiIcon('alignLeft', 14)}</button>
+          <button class="hud-btn icon" title="${t('editor.align.centerX')}" @click="${() => store.alignMultiSelection('centerX')}">${uiIcon('alignCenterH', 14)}</button>
+          <button class="hud-btn icon" title="${t('editor.align.right')}" @click="${() => store.alignMultiSelection('right')}">${uiIcon('alignRight', 14)}</button>
+          <div class="hud-sep"></div>
+          <button class="hud-btn icon" title="${t('editor.align.top')}" @click="${() => store.alignMultiSelection('top')}">${uiIcon('alignTop', 14)}</button>
+          <button class="hud-btn icon" title="${t('editor.align.centerY')}" @click="${() => store.alignMultiSelection('centerY')}">${uiIcon('alignCenterV', 14)}</button>
+          <button class="hud-btn icon" title="${t('editor.align.bottom')}" @click="${() => store.alignMultiSelection('bottom')}">${uiIcon('alignBottom', 14)}</button>
+          <div class="hud-sep"></div>
+          <button class="hud-btn icon" title="${t('editor.multi.duplicateTip')}" @click="${() => store.duplicateMultiSelection()}">${uiIcon('duplicate', 14)}</button>
+          <button class="hud-btn icon danger" title="${t('editor.multi.deleteTip')}" @click="${() => { store.pushHistory(); store.deleteMultiSelection(); }}">${uiIcon('trash', 14)}</button>
+        </div>
+      `;
+    }
+
+    const sel = this._selection;
+    if (!sel) return '';
+
+    const canRotate = sel.type !== 'room';
+    return html`
+      <div class="canvas-hud">
+        ${sel.type === 'room' ? html`
+          <button class="hud-btn ${this._editPoints ? 'active' : ''}"
+                  @click="${() => store.setUI({ editPoints: !this._editPoints, subSelection: null })}">
+            ${uiIcon('editPoints', 14)} ${this._editPoints ? t('editor.edit.editing') : t('editor.edit.edit')}
+          </button>
+          <div class="hud-sep"></div>
+        ` : ''}
+        ${canRotate ? html`
+          <button class="hud-btn icon" title="${t('editor.hud.rotateLeft')}" @click="${() => store.rotateSelection(-90)}">${uiIcon('rotateLeft', 14)}</button>
+          <button class="hud-btn icon" title="${t('editor.hud.rotateRight')}" @click="${() => store.rotateSelection(90)}">${uiIcon('rotateRight', 14)}</button>
+          <div class="hud-sep"></div>
+        ` : ''}
+        <button class="hud-btn icon" title="${t('editor.layers.focus')}" @click="${() => this.focusItem(sel)}">${uiIcon('recenter', 14)}</button>
+        <button class="hud-btn icon" title="${t('editor.multi.duplicateTip')}" @click="${() => store.duplicateSelection()}">${uiIcon('duplicate', 14)}</button>
+        <button class="hud-btn icon danger" title="${t('editor.multi.deleteTip')}" @click="${() => { store.pushHistory(); store.deleteSelection(); }}">${uiIcon('trash', 14)}</button>
+      </div>
+    `;
+  }
+
   render() {
-    return html`<div id="canvas-container"></div>`;
+    return html`
+      <div id="canvas-container" @mousedown="${() => { if (this._ctxMenu) this._ctxMenu = null; }}"></div>
+      ${this._renderHud()}
+      ${this._isEmpty ? html`
+        <div class="welcome-wrap">
+          <div class="welcome-card">
+            <div class="welcome-icon">${uiIcon('blueprint', 22)}</div>
+            <div class="welcome-title">${t('editor.welcome.title')}</div>
+            <div class="welcome-sub">${t('editor.welcome.subtitle')}</div>
+            <div class="welcome-grid">
+              <button class="welcome-btn primary" @click="${() => store.setActiveTool('room')}">
+                ${uiIcon('room', 15)} ${t('editor.welcome.drawRoom')}
+              </button>
+              <button class="welcome-btn accent" @click="${() => document.dispatchEvent(new CustomEvent('editor-load-template', { detail: { id: 'demo_house' } }))}">
+                ${uiIcon('sparkles', 15)} ${t('editor.welcome.loadDemo')}
+              </button>
+              <button class="welcome-btn" @click="${() => document.dispatchEvent(new CustomEvent('editor-open-import'))}">
+                ${uiIcon('import', 15)} ${t('editor.welcome.importFile')}
+              </button>
+              <button class="welcome-btn" @click="${this._uploadBgFromWelcome}">
+                ${uiIcon('image', 15)} ${t('editor.welcome.uploadBg')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+      ${this._ctxMenu ? html`
+        <div class="ctx-menu" style="left:${this._ctxMenu.x}px; top:${this._ctxMenu.y}px" @click="${(e) => e.stopPropagation()}">
+          ${this._selection ? html`
+            ${this._selection.type === 'room' ? html`
+              <button class="ctx-item" @click="${() => { store.setUI({ editPoints: !this._editPoints }); this._ctxMenu = null; }}">
+                ${uiIcon('editPoints', 14)} ${t('editor.edit.edit')} <span class="ctx-kbd">R</span>
+              </button>
+            ` : html`
+              <button class="ctx-item" @click="${() => { store.rotateSelection(90); this._ctxMenu = null; }}">
+                ${uiIcon('rotateRight', 14)} ${t('editor.hud.rotateRight')} <span class="ctx-kbd">R</span>
+              </button>
+            `}
+            <button class="ctx-item" @click="${() => { store.duplicateSelection(); this._ctxMenu = null; }}">
+              ${uiIcon('duplicate', 14)} ${t('editor.multi.duplicate')} <span class="ctx-kbd">Ctrl+D</span>
+            </button>
+            <button class="ctx-item" @click="${() => { this.focusItem(this._selection); this._ctxMenu = null; }}">
+              ${uiIcon('recenter', 14)} ${t('editor.layers.focus')}
+            </button>
+            <div class="ctx-sep"></div>
+            <button class="ctx-item danger" @click="${() => { store.pushHistory(); store.deleteSelection(); this._ctxMenu = null; }}">
+              ${uiIcon('trash', 14)} ${t('editor.props.delete')} <span class="ctx-kbd">Del</span>
+            </button>
+          ` : html`
+            <button class="ctx-item" @click="${() => { store.setActiveTool('room'); this._ctxMenu = null; }}">
+              ${uiIcon('room', 14)} ${t('editor.tool.room')} <span class="ctx-kbd">2</span>
+            </button>
+            <button class="ctx-item" @click="${() => { this.fitContent(); this._ctxMenu = null; }}">
+              ${uiIcon('fit', 14)} ${t('editor.status.fit')} <span class="ctx-kbd">F</span>
+            </button>
+            <button class="ctx-item" @click="${() => { this.recenterOrigin(); this._ctxMenu = null; }}">
+              ${uiIcon('recenter', 14)} ${t('editor.status.recenter')}
+            </button>
+          `}
+        </div>
+      ` : ''}
+    `;
   }
 
   firstUpdated() {
@@ -101,6 +450,9 @@ export class EditorCanvas extends LitElement {
         }
         this._updateCalibrationLine();
       }
+      if (e.detail?.type === 'ui' || e.detail?.type === 'config') {
+        this._syncOverlayState();
+      }
     };
     store.addEventListener('change', this._onToolStoreChange);
 
@@ -163,9 +515,12 @@ export class EditorCanvas extends LitElement {
     };
     container.addEventListener('wheel', this._handleWheel, { passive: false });
 
-    // Pan: middle mouse, right-click drag, or Space+left-click drag
+    // Pan: middle mouse, right-click drag, or Space+left-click drag.
+    // Short right-click without drag (< 4px) opens the smart context menu!
     let isPanning = false;
     let lastPos = null;
+    let panStartPos = null;
+    let panButton = null;
     let spaceDown = false;
 
     this._handleKeyDown = (e) => { if (e.code === 'Space' && !e.repeat) spaceDown = true; };
@@ -180,7 +535,9 @@ export class EditorCanvas extends LitElement {
       const btn = e.evt.button;
       if (btn === 1 || btn === 2 || (btn === 0 && spaceDown)) {
         isPanning = true;
+        panButton = btn;
         lastPos = { x: e.evt.clientX, y: e.evt.clientY };
+        panStartPos = { x: e.evt.clientX, y: e.evt.clientY };
         container.style.cursor = 'grabbing';
         e.evt.preventDefault();
       }
@@ -199,9 +556,20 @@ export class EditorCanvas extends LitElement {
     });
 
     // Listen on window so releasing mouse outside canvas never leaves panning stuck
-    this._handleWindowMouseUp = () => {
+    this._handleWindowMouseUp = (e) => {
       if (isPanning) {
+        if (panButton === 2 && panStartPos) {
+          const moved = Math.hypot((e.clientX ?? 0) - panStartPos.x, (e.clientY ?? 0) - panStartPos.y);
+          if (moved < 4) {
+            const rect = container.getBoundingClientRect();
+            const mx = Math.max(8, Math.min(rect.width - 190, e.clientX - rect.left));
+            const my = Math.max(8, Math.min(rect.height - 180, e.clientY - rect.top));
+            this._ctxMenu = { x: mx, y: my };
+          }
+        }
         isPanning = false;
+        panButton = null;
+        panStartPos = null;
         container.style.cursor = 'default';
       }
     };
@@ -388,6 +756,68 @@ export class EditorCanvas extends LitElement {
     const scale = Math.min((cw - pad * 2) / w, (ch - pad * 2) / h, 5);
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
+    this.stage.scale({ x: scale, y: scale });
+    this.stage.x(cw / 2 - cx * scale);
+    this.stage.y(ch / 2 - cy * scale);
+    store.setUI({ zoom: scale, pan: { x: this.stage.x(), y: this.stage.y() } });
+    this.stage.batchDraw();
+  }
+
+  /**
+   * Center & zoom the canvas viewport onto a specific room, door, window, entity, or furniture item.
+   */
+  focusItem(item) {
+    if (!this.stage || !item) return;
+    const cfg = store.getState().config;
+    const roomOrigin = (roomId) => {
+      const r = cfg.rooms?.find((rm) => rm.id === roomId);
+      if (!r?.points?.length) return { ox: 0, oz: 0 };
+      return {
+        ox: Math.min(...r.points.map((p) => p[0])),
+        oz: Math.min(...r.points.map((p) => p[1])),
+      };
+    };
+
+    let cx = null;
+    let cy = null;
+    let span = 220;
+
+    if (item.type === 'room') {
+      const r = cfg.rooms?.find((rm) => rm.id === item.id);
+      if (r?.points?.length) {
+        const xs = r.points.map((p) => p[0]);
+        const ys = r.points.map((p) => p[1]);
+        cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+        cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+        span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 180) * 1.4;
+      }
+    } else if (item.type === 'door' && cfg.doors?.[item.index]) {
+      cx = cfg.doors[item.index].x;
+      cy = cfg.doors[item.index].z;
+    } else if (item.type === 'window' && cfg.windows?.[item.index]) {
+      cx = cfg.windows[item.index].x;
+      cy = cfg.windows[item.index].z;
+    } else if (item.type === 'entity') {
+      const e = cfg.entities?.[item.index] || cfg.entities?.find((en) => en.entity_id === item.id);
+      if (e) {
+        const { ox, oz } = e.room ? roomOrigin(e.room) : { ox: 0, oz: 0 };
+        cx = ox + (e.x ?? 0);
+        cy = oz + (e.z ?? 0);
+      }
+    } else if (item.type === 'aesthetic') {
+      const a = (cfg.aesthetics || []).find((it) => it.id === item.id);
+      if (a) {
+        const { ox, oz } = a.room ? roomOrigin(a.room) : { ox: 0, oz: 0 };
+        cx = ox + (a.x ?? 0);
+        cy = oz + (a.z ?? 0);
+        span = Math.max(a.w || 100, a.d || 100, 180) * 2.2;
+      }
+    }
+
+    if (cx === null || cy === null) return;
+    const cw = this.stage.width();
+    const ch = this.stage.height();
+    const scale = Math.max(0.5, Math.min(3.0, Math.min(cw, ch) / span));
     this.stage.scale({ x: scale, y: scale });
     this.stage.x(cw / 2 - cx * scale);
     this.stage.y(ch / 2 - cy * scale);

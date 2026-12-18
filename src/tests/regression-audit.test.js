@@ -14,6 +14,8 @@ import { en } from '../i18n/en.js';
 import { es } from '../i18n/es.js';
 import { furnitureSpriteHtml, entityIconHtml, entitySpriteHtml, ENTITY_ICON_PATHS } from '../../editor/utils/icons.js';
 import { EditorStore } from '../../editor/state/editor-store.js';
+import { EDITOR_TEMPLATES, getTemplateConfig } from '../../editor/utils/templates.js';
+import { icons } from '../assets/icons/index.js';
 import { FloorplanViewPixel } from '../components/floorplan-view-pixel.js';
 
 describe('Home Assistant modern Lovelace API', () => {
@@ -179,6 +181,52 @@ describe('Audit regression fixes', () => {
     s.setActiveTool('select');
     expect(s.getState().ui.activeTool).toBe('select');
     expect(s.getState().ui.pendingPreset).toBeNull();
+  });
+
+  it('all 2D entity SVG icons define explicit width="24" height="24" so they never blow up in viewBox', () => {
+    const customKeys = ['tv', 'speaker', 'media', 'fan', 'vacuum', 'ac', 'motion', 'door_sensor', 'wifi', 'pc', 'tablet', 'person', 'garage', 'gate'];
+    for (const key of customKeys) {
+      const tpl = icons[key];
+      const raw = tpl?.strings?.join('') || '';
+      expect(raw).toContain('width="24"');
+      expect(raw).toContain('height="24"');
+      expect(raw).toContain('stroke="none"');
+    }
+  });
+
+  it('EditorStore supports nudgeSelection, rotateSelection, alignMultiSelection and templates', () => {
+    const s = new EditorStore();
+    const demo = getTemplateConfig('demo_house');
+    expect(demo.rooms.length).toBeGreaterThan(0);
+    expect(EDITOR_TEMPLATES.length).toBeGreaterThanOrEqual(3);
+
+    s.setConfig({
+      rooms: [{ id: 'r1', name: 'R1', color: '#eee', points: [[0, 0], [400, 0], [400, 400], [0, 400]], open_walls: [] }],
+      doors: [],
+      windows: [],
+      entities: [
+        { entity_id: 'light.a', room: 'r1', type: 'light', x: 50, z: 60, rot: 0 },
+        { entity_id: 'light.b', room: 'r1', type: 'light', x: 200, z: 180, rot: 0 },
+      ],
+      aesthetics: [],
+    });
+
+    s.setUI({ selection: { type: 'entity', id: 'light.a', index: 0 }, multiSelection: [] });
+    s.nudgeSelection(10, -20);
+    expect(s.getState().config.entities[0].x).toBe(60);
+    expect(s.getState().config.entities[0].z).toBe(40);
+
+    s.rotateSelection(-90);
+    expect(s.getState().config.entities[0].rot).toBe(270);
+
+    s.setUI({
+      multiSelection: [
+        { type: 'entity', id: 'light.a', index: 0 },
+        { type: 'entity', id: 'light.b', index: 1 },
+      ],
+    });
+    s.alignMultiSelection('left');
+    expect(s.getState().config.entities[1].x).toBe(60);
   });
 
   it('FloorplanViewPixel projects and unprojects floor coordinates across all 4 rotations', () => {
