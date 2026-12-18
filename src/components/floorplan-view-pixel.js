@@ -1212,6 +1212,69 @@ export class FloorplanViewPixel extends LitElement {
         ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
         break;
       }
+      case 'armchair':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 24, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.28, 24, 20, _shade(color, 0.82), { rot });
+        break;
+      case 'coffee_table':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 14, 7, color, { rot });
+        break;
+      case 'bookshelf':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 96, color, { rot });
+        break;
+      case 'fireplace': {
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 62, color, { rot });
+        // Animated flickering pixel fire inside hearth!
+        const p = this._project(wx, wz, 22, proj);
+        const flicker = Math.floor(this._animTime * 8) % 2;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(p.x - 10, p.y - 8, 20, 12);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(p.x - 6, p.y - 4 - flicker * 2, 12, 6 + flicker * 2);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(p.x - 3, p.y - 2, 6, 4);
+        break;
+      }
+      case 'piano':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 56, '#1e293b', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.92, d * 0.35, 36, 4, '#f8fafc', { rot });
+        break;
+      case 'pool': {
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 4, '#e2e8f0', { rot });
+        const shimmer = Math.sin(this._animTime * 2.5) > 0 ? '#0ea5e9' : '#38bdf8';
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.88, d * 0.86, 4, 2, shimmer, { outline: '#7dd3fc', rot });
+        break;
+      }
+      case 'tree': {
+        const p = this._project(wx, wz, 10, proj);
+        const step = this._px;
+        // Trunk + lush pixel tree canopy
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(p.x - step * 2, p.y - step * 8, step * 4, step * 9);
+        ctx.fillStyle = '#15803d';
+        ctx.fillRect(p.x - step * 9, p.y - step * 20, step * 18, step * 13);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(p.x - step * 7, p.y - step * 24, step * 14, step * 11);
+        ctx.fillStyle = '#86efac';
+        ctx.fillRect(p.x - step * 4, p.y - step * 22, step * 6, step * 4);
+        break;
+      }
+      case 'car':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 6, 30, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.82, d * 0.46, 36, 22, '#0f172a', { outline: '#7dd3fc', rot });
+        break;
+      case 'grill': {
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 48, color, { rot });
+        const p = this._project(wx, wz, 52, proj);
+        const smoke = (Math.floor(this._animTime * 5) % 4) * this._px;
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.45)';
+        ctx.fillRect(p.x - 2, p.y - 6 - smoke, 4, 4);
+        break;
+      }
+      case 'kitchen_island':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 44, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 1.04, d * 1.04, 44, 4, '#e2e8f0', { rot });
+        break;
       default:
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 34, color, { rot });
     }

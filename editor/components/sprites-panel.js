@@ -14,7 +14,7 @@ const ENTITY_ITEMS = [
   { id: 'other',   color: ENTITY_COLORS.other },
 ];
 
-const CATEGORIES = ['all', 'entities', 'living', 'bedroom', 'kitchen', 'bath', 'decor'];
+const CATEGORIES = ['all', 'entities', 'living', 'bedroom', 'kitchen', 'bath', 'outdoor', 'decor'];
 
 /**
  * Interactive visual Sprite Catalog panel for the sidebar.

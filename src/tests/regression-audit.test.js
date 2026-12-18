@@ -139,7 +139,7 @@ describe('Audit regression fixes', () => {
   });
 
   it('all AESTHETIC_TYPES have i18n keys (en/es) and SVG sprites', () => {
-    expect(AESTHETIC_TYPES.length).toBeGreaterThanOrEqual(20);
+    expect(AESTHETIC_TYPES.length).toBeGreaterThanOrEqual(35);
     for (const item of AESTHETIC_TYPES) {
       expect(en[`aesthetic.type.${item.id}`]).toBeTruthy();
       expect(es[`aesthetic.type.${item.id}`]).toBeTruthy();

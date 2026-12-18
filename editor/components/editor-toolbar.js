@@ -6,7 +6,7 @@ import { AESTHETIC_TYPES } from '../../src/constants.js';
 import { uiIcon, entityIcon, furnitureSpriteSvg, ENTITY_COLORS } from '../utils/icons.js';
 
 const QUICK_ENTITY_TYPES = ['light', 'climate', 'cover', 'sensor', 'camera', 'switch', 'other'];
-const QUICK_FURNITURE_IDS = ['sofa', 'bed', 'table_rect', 'chair', 'desk', 'tv', 'stove', 'fridge', 'toilet', 'bathtub', 'plant', 'stairs'];
+const QUICK_FURNITURE_IDS = ['sofa', 'armchair', 'bed', 'table_rect', 'desk', 'tv', 'fireplace', 'stove', 'fridge', 'toilet', 'pool', 'car', 'plant', 'stairs'];
 const QUICK_FURNITURE = QUICK_FURNITURE_IDS
   .map((id) => AESTHETIC_TYPES.find((a) => a.id === id))
   .filter(Boolean);

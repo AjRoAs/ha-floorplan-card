@@ -282,6 +282,133 @@ function _furnitureInnerMarkup(type, color = '#8b7355') {
         <rect x="10" y="15" width="28" height="18" rx="2" fill="none" stroke="${stroke}" stroke-width="1" opacity="0.8"/>
         <polygon points="24,18 30,24 24,30 18,24" fill="${light}" stroke="${stroke}" stroke-width="0.9"/>
       `;
+    case 'armchair':
+      return `
+        <rect x="10" y="10" width="28" height="28" rx="6" fill="${c}" fill-opacity="0.78" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="12" y="11" width="24" height="7" rx="3" fill="${dark}"/>
+        <rect x="11" y="17" width="5" height="19" rx="2" fill="${dark}"/>
+        <rect x="32" y="17" width="5" height="19" rx="2" fill="${dark}"/>
+        <rect x="17" y="19" width="14" height="15" rx="3" fill="${light}"/>
+      `;
+    case 'coffee_table':
+      return `
+        <rect x="8" y="14" width="32" height="20" rx="4" fill="${c}" fill-opacity="0.78" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="12" y="18" width="24" height="12" rx="2" fill="none" stroke="${dark}" stroke-width="1"/>
+        <rect x="15" y="21" width="7" height="5" rx="1" fill="#f8fafc" fill-opacity="0.75"/>
+        <circle cx="30" cy="24" r="2.5" fill="#e0f2fe" stroke="${dark}" stroke-width="0.9"/>
+      `;
+    case 'bookshelf':
+      return `
+        <rect x="5" y="15" width="38" height="18" rx="2" fill="${c}" fill-opacity="0.78" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="9" y="18" width="4" height="12" fill="#ef4444" fill-opacity="0.8"/>
+        <rect x="14" y="19" width="3" height="11" fill="#3b82f6" fill-opacity="0.8"/>
+        <rect x="18" y="18" width="4" height="12" fill="#eab308" fill-opacity="0.8"/>
+        <rect x="25" y="19" width="3" height="11" fill="#22c55e" fill-opacity="0.8"/>
+        <rect x="29" y="18" width="4" height="12" fill="#a855f7" fill-opacity="0.8"/>
+        <rect x="34" y="19" width="5" height="11" fill="#f97316" fill-opacity="0.8"/>
+      `;
+    case 'fireplace':
+      return `
+        <rect x="5" y="14" width="38" height="20" rx="2" fill="${c}" fill-opacity="0.82" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="12" y="18" width="24" height="12" rx="2" fill="#0f172a" stroke="${stroke}" stroke-width="1"/>
+        <path d="M24 20c3 3 4 5 2 8-1.2 1.2-3 1.2-4 0-2-2.5-1-5 2-8z" fill="#f97316"/>
+        <circle cx="24" cy="26" r="2.5" fill="#fde047"/>
+      `;
+    case 'piano':
+      return `
+        <rect x="5" y="11" width="38" height="24" rx="2" fill="${c}" fill-opacity="0.9" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="8" y="26" width="32" height="7" rx="1" fill="#f8fafc"/>
+        <rect x="11" y="26" width="2.5" height="4" fill="#0f172a"/>
+        <rect x="15" y="26" width="2.5" height="4" fill="#0f172a"/>
+        <rect x="21" y="26" width="2.5" height="4" fill="#0f172a"/>
+        <rect x="25" y="26" width="2.5" height="4" fill="#0f172a"/>
+        <rect x="29" y="26" width="2.5" height="4" fill="#0f172a"/>
+        <rect x="35" y="26" width="2.5" height="4" fill="#0f172a"/>
+      `;
+    case 'nightstand':
+      return `
+        <rect x="11" y="11" width="26" height="26" rx="3" fill="${c}" fill-opacity="0.8" stroke="${stroke}" stroke-width="1.4"/>
+        <circle cx="24" cy="22" r="6" fill="#fef08a" fill-opacity="0.85" stroke="${dark}" stroke-width="1"/>
+        <circle cx="24" cy="22" r="2" fill="#f59e0b"/>
+        <line x1="18" y1="33" x2="30" y2="33" stroke="${stroke}" stroke-width="1.6"/>
+      `;
+    case 'crib':
+      return `
+        <rect x="6" y="12" width="36" height="24" rx="3" fill="${c}" fill-opacity="0.72" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="9" y="15" width="30" height="18" rx="2" fill="#e0f2fe" fill-opacity="0.65" stroke="${dark}" stroke-width="1"/>
+        <rect x="11" y="18" width="8" height="12" rx="3" fill="#ffffff" fill-opacity="0.85"/>
+        <line x1="6" y1="16" x2="6" y2="32" stroke="${stroke}" stroke-width="2" stroke-dasharray="2 2"/>
+        <line x1="42" y1="16" x2="42" y2="32" stroke="${stroke}" stroke-width="2" stroke-dasharray="2 2"/>
+      `;
+    case 'kitchen_island':
+      return `
+        <rect x="5" y="12" width="38" height="20" rx="2.5" fill="${c}" fill-opacity="0.8" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="9" y="16" width="30" height="12" rx="1.5" fill="none" stroke="${dark}" stroke-width="1"/>
+        <circle cx="13" cy="37" r="3.5" fill="${light}" stroke="${stroke}" stroke-width="1.1"/>
+        <circle cx="24" cy="37" r="3.5" fill="${light}" stroke="${stroke}" stroke-width="1.1"/>
+        <circle cx="35" cy="37" r="3.5" fill="${light}" stroke="${stroke}" stroke-width="1.1"/>
+      `;
+    case 'dishwasher':
+      return `
+        <rect x="9" y="9" width="30" height="30" rx="3" fill="${c}" fill-opacity="0.82" stroke="${stroke}" stroke-width="1.4"/>
+        <line x1="12" y1="35" x2="36" y2="35" stroke="${dark}" stroke-width="2"/>
+        <circle cx="19" cy="21" r="4" fill="none" stroke="${dark}" stroke-width="1.2"/>
+        <circle cx="29" cy="21" r="4" fill="none" stroke="${dark}" stroke-width="1.2"/>
+        <line x1="15" y1="29" x2="33" y2="29" stroke="#38bdf8" stroke-width="1.4"/>
+      `;
+    case 'microwave':
+      return `
+        <rect x="7" y="13" width="34" height="22" rx="2.5" fill="${c}" fill-opacity="0.85" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="10" y="16" width="21" height="16" rx="1.5" fill="#0f172a" stroke="${stroke}" stroke-width="0.9"/>
+        <circle cx="20.5" cy="24" r="5" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2 2"/>
+        <rect x="33" y="17" width="5" height="6" rx="1" fill="#22c55e" fill-opacity="0.7"/>
+        <circle cx="35.5" cy="28" r="2" fill="${light}"/>
+      `;
+    case 'bidet':
+      return `
+        <rect x="16" y="7" width="16" height="7" rx="2" fill="${c}" fill-opacity="0.88" stroke="${stroke}" stroke-width="1.3"/>
+        <ellipse cx="24" cy="28" rx="9.5" ry="12" fill="${c}" fill-opacity="0.78" stroke="${stroke}" stroke-width="1.4"/>
+        <ellipse cx="24" cy="28" rx="6" ry="8" fill="#e0f2fe" fill-opacity="0.6" stroke="${dark}" stroke-width="1"/>
+        <rect x="22.5" y="12" width="3" height="7" rx="1" fill="#64748b"/>
+      `;
+    case 'pool':
+      return `
+        <rect x="4" y="9" width="40" height="30" rx="5" fill="#e2e8f0" fill-opacity="0.55" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="7" y="12" width="34" height="24" rx="3" fill="${c}" fill-opacity="0.82" stroke="#7dd3fc" stroke-width="1.2"/>
+        <path d="M11 19q4-2 8 0t8 0t8 0" stroke="#e0f2fe" stroke-width="1.2" opacity="0.8"/>
+        <path d="M11 27q4-2 8 0t8 0t8 0" stroke="#e0f2fe" stroke-width="1.2" opacity="0.8"/>
+        <line x1="36" y1="12" x2="36" y2="18" stroke="#f8fafc" stroke-width="1.5"/>
+        <line x1="39" y1="12" x2="39" y2="18" stroke="#f8fafc" stroke-width="1.5"/>
+      `;
+    case 'tree':
+      return `
+        <circle cx="24" cy="24" r="17" fill="#15803d" fill-opacity="0.75" stroke="${stroke}" stroke-width="1.2"/>
+        <circle cx="18" cy="19" r="9" fill="#22c55e" fill-opacity="0.8"/>
+        <circle cx="30" cy="21" r="8" fill="#4ade80" fill-opacity="0.75"/>
+        <circle cx="24" cy="30" r="8" fill="#16a34a" fill-opacity="0.8"/>
+        <circle cx="24" cy="24" r="3.5" fill="#78350f"/>
+      `;
+    case 'car':
+      return `
+        <rect x="13" y="5" width="22" height="38" rx="6" fill="${c}" fill-opacity="0.85" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="16" y="13" width="16" height="7" rx="2" fill="#0f172a" stroke="#7dd3fc" stroke-width="0.9"/>
+        <rect x="16" y="30" width="16" height="5" rx="1.5" fill="#0f172a" stroke="#7dd3fc" stroke-width="0.8"/>
+        <rect x="16" y="20" width="16" height="10" rx="2" fill="${light}"/>
+        <rect x="15" y="6" width="5" height="2" rx="1" fill="#fef08a"/>
+        <rect x="28" y="6" width="5" height="2" rx="1" fill="#fef08a"/>
+        <rect x="15" y="40" width="5" height="2" rx="1" fill="#ef4444"/>
+        <rect x="28" y="40" width="5" height="2" rx="1" fill="#ef4444"/>
+      `;
+    case 'grill':
+      return `
+        <rect x="6" y="13" width="36" height="22" rx="3" fill="${c}" fill-opacity="0.88" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="12" y="16" width="24" height="16" rx="2" fill="#0f172a" stroke="#f97316" stroke-width="1"/>
+        <line x1="16" y1="16" x2="16" y2="32" stroke="#94a3b8" stroke-width="1.1"/>
+        <line x1="20" y1="16" x2="20" y2="32" stroke="#94a3b8" stroke-width="1.1"/>
+        <line x1="24" y1="16" x2="24" y2="32" stroke="#94a3b8" stroke-width="1.1"/>
+        <line x1="28" y1="16" x2="28" y2="32" stroke="#94a3b8" stroke-width="1.1"/>
+        <line x1="32" y1="16" x2="32" y2="32" stroke="#94a3b8" stroke-width="1.1"/>
+      `;
     default:
       return `
         <rect x="8" y="8" width="32" height="32" rx="3" fill="${c}" fill-opacity="0.68" stroke="${stroke}" stroke-width="1.4"/>

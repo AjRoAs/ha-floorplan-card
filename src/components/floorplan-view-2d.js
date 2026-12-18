@@ -156,6 +156,92 @@ function _renderAestheticSymbol2D(type, w, d, color) {
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.22" stroke="${stroke}" stroke-width="1.5" stroke-dasharray="6 4"/>
         <rect x="${-hw + 6}" y="${-hd + 6}" width="${Math.max(2, w - 12)}" height="${Math.max(2, d - 12)}" rx="2" fill="none" stroke="${stroke}" stroke-width="0.9" opacity="0.45"/>
       `;
+    case 'armchair':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="6" fill="${color}" fill-opacity="0.38" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="${-hw + 3}" y="${-hd + 3}" width="${w - 6}" height="${Math.max(6, d * 0.24)}" rx="3" fill="${color}" fill-opacity="0.6"/>
+        <rect x="${-hw + 2}" y="${-hd + 4}" width="${Math.max(5, w * 0.14)}" height="${d - 8}" rx="2" fill="${color}" fill-opacity="0.5"/>
+        <rect x="${hw - Math.max(5, w * 0.14) - 2}" y="${-hd + 4}" width="${Math.max(5, w * 0.14)}" height="${d - 8}" rx="2" fill="${color}" fill-opacity="0.5"/>
+      `;
+    case 'coffee_table':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="5" fill="${color}" fill-opacity="0.38" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="${-hw + 6}" y="${-hd + 6}" width="${Math.max(2, w - 12)}" height="${Math.max(2, d - 12)}" rx="3" fill="none" stroke="${stroke}" stroke-width="1" opacity="0.5"/>
+      `;
+    case 'bookshelf':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="2" fill="${color}" fill-opacity="0.42" stroke="${stroke}" stroke-width="1.8"/>
+        <line x1="${-hw + 6}" y1="0" x2="${hw - 6}" y2="0" stroke="${stroke}" stroke-width="1.5" stroke-dasharray="6 4"/>
+      `;
+    case 'fireplace':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="2" fill="${color}" fill-opacity="0.45" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="${-w * 0.32}" y="${-d * 0.28}" width="${w * 0.64}" height="${d * 0.56}" rx="2" fill="#0f172a" stroke="${stroke}" stroke-width="1"/>
+        <ellipse cx="0" cy="0" rx="${w * 0.16}" ry="${d * 0.18}" fill="#f97316" fill-opacity="0.85"/>
+      `;
+    case 'piano':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="2" fill="${color}" fill-opacity="0.55" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="${-hw + 5}" y="${hd - Math.max(6, d * 0.28) - 2}" width="${w - 10}" height="${Math.max(6, d * 0.28)}" rx="1" fill="#ffffff" fill-opacity="0.9" stroke="#0f172a" stroke-width="1"/>
+      `;
+    case 'nightstand':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.42" stroke="${stroke}" stroke-width="1.6"/>
+        <circle cx="0" cy="0" r="${Math.min(w, d) * 0.24}" fill="#fef08a" fill-opacity="0.65" stroke="${stroke}" stroke-width="1"/>
+      `;
+    case 'crib':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.35" stroke="${stroke}" stroke-width="2" stroke-dasharray="5 3"/>
+        <rect x="${-hw + 6}" y="${-hd + 6}" width="${Math.max(4, w - 12)}" height="${Math.max(4, d - 12)}" rx="2" fill="#e0f2fe" fill-opacity="0.55" stroke="${stroke}" stroke-width="1"/>
+      `;
+    case 'kitchen_island':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.38" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="${-hw + 6}" y="${-hd + 6}" width="${Math.max(4, w - 12)}" height="${Math.max(4, d * 0.62)}" rx="2" fill="none" stroke="${stroke}" stroke-width="1" opacity="0.55"/>
+        <circle cx="${-w * 0.28}" cy="${hd - 10}" r="6" fill="${color}" fill-opacity="0.45" stroke="${stroke}" stroke-width="1"/>
+        <circle cx="0" cy="${hd - 10}" r="6" fill="${color}" fill-opacity="0.45" stroke="${stroke}" stroke-width="1"/>
+        <circle cx="${w * 0.28}" cy="${hd - 10}" r="6" fill="${color}" fill-opacity="0.45" stroke="${stroke}" stroke-width="1"/>
+      `;
+    case 'dishwasher':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.42" stroke="${stroke}" stroke-width="1.6"/>
+        <line x1="${-hw + 4}" y1="${hd - 5}" x2="${hw - 4}" y2="${hd - 5}" stroke="${stroke}" stroke-width="1.8"/>
+        <circle cx="0" cy="-2" r="${Math.min(w, d) * 0.22}" fill="none" stroke="#38bdf8" stroke-width="1.3"/>
+      `;
+    case 'microwave':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="2" fill="${color}" fill-opacity="0.45" stroke="${stroke}" stroke-width="1.5"/>
+        <rect x="${-hw + 4}" y="${-hd + 4}" width="${w * 0.62}" height="${d - 8}" rx="1" fill="#0f172a" fill-opacity="0.7"/>
+      `;
+    case 'bidet':
+      return svg`
+        <rect x="${-w * 0.3}" y="${-hd}" width="${w * 0.6}" height="${d * 0.24}" rx="2" fill="${color}" fill-opacity="0.5" stroke="${stroke}" stroke-width="1.4"/>
+        <ellipse cx="0" cy="${d * 0.14}" rx="${Math.max(2, hw * 0.85)}" ry="${Math.max(2, d * 0.34)}" fill="${color}" fill-opacity="0.35" stroke="${stroke}" stroke-width="1.4"/>
+      `;
+    case 'pool':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="6" fill="#e2e8f0" fill-opacity="0.35" stroke="${stroke}" stroke-width="2"/>
+        <rect x="${-hw + 10}" y="${-hd + 10}" width="${Math.max(8, w - 20)}" height="${Math.max(8, d - 20)}" rx="4" fill="${color}" fill-opacity="0.55" stroke="#7dd3fc" stroke-width="1.5"/>
+      `;
+    case 'tree': {
+      const r = Math.min(hw, hd);
+      return svg`
+        <circle r="${r}" fill="#16a34a" fill-opacity="0.35" stroke="#15803d" stroke-width="1.8"/>
+        <circle cx="${-r * 0.28}" cy="${-r * 0.2}" r="${r * 0.52}" fill="#22c55e" fill-opacity="0.55"/>
+        <circle cx="${r * 0.28}" cy="${r * 0.15}" r="${r * 0.48}" fill="#4ade80" fill-opacity="0.5"/>
+      `;
+    }
+    case 'car':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="12" fill="${color}" fill-opacity="0.45" stroke="${stroke}" stroke-width="2"/>
+        <rect x="${-w * 0.36}" y="${-d * 0.24}" width="${w * 0.72}" height="${d * 0.16}" rx="4" fill="#0f172a" fill-opacity="0.7" stroke="#7dd3fc" stroke-width="1"/>
+        <rect x="${-w * 0.34}" y="${d * 0.16}" width="${w * 0.68}" height="${d * 0.11}" rx="3" fill="#0f172a" fill-opacity="0.7"/>
+      `;
+    case 'grill':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.5" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="${-w * 0.32}" y="${-d * 0.32}" width="${w * 0.64}" height="${d * 0.64}" rx="2" fill="#0f172a" stroke="#f97316" stroke-width="1.3"/>
+      `;
     default:
       return svg`
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.35" stroke="${stroke}" stroke-width="1.5"/>

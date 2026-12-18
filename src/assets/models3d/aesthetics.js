@@ -95,6 +95,64 @@ function _buildProceduralFallback(view, aesthetic, absX, yOffset, absZ, w, h3d, 
     });
     addBox(w, h3d - 8, 2, 0, 8 + (h3d - 8) / 2, d / 2 - 1, glassMat, false);
     addBox(2, h3d - 8, d, w / 2 - 1, 8 + (h3d - 8) / 2, 0, glassMat, false);
+  } else if (aesthetic.type === 'fireplace') {
+    addBox(w, h3d, d, 0, h3d / 2, 0);
+    const hearthMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9, transparent: opacity < 1, opacity });
+    addBox(w * 0.62, h3d * 0.55, d * 0.4, 0, h3d * 0.32, d * 0.35, hearthMat, false);
+    const fireMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.4, roughness: 0.5, transparent: opacity < 1, opacity });
+    addBox(w * 0.42, h3d * 0.24, d * 0.22, 0, h3d * 0.18, d * 0.38, fireMat, false);
+  } else if (aesthetic.type === 'piano') {
+    addBox(w, h3d, d * 0.6, 0, h3d / 2, -d * 0.2);
+    addBox(w, 12, d * 0.45, 0, 72, d * 0.24);
+    const keysMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, transparent: opacity < 1, opacity });
+    addBox(w - 10, 4, d * 0.34, 0, 79, d * 0.26, keysMat);
+  } else if (aesthetic.type === 'bookshelf') {
+    addBox(w, h3d, d, 0, h3d / 2, 0);
+    const shelfColors = [0xef4444, 0x3b82f6, 0xeab308, 0x22c55e];
+    for (let i = 0; i < 4; i++) {
+      const bm = new THREE.MeshStandardMaterial({ color: shelfColors[i], roughness: 0.7, transparent: opacity < 1, opacity });
+      addBox(w * 0.75, 22, 4, 0, 30 + i * 44, d / 2 + 1, bm, false);
+    }
+  } else if (aesthetic.type === 'pool') {
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75, transparent: opacity < 1, opacity });
+    addBox(w, 6, d, 0, 3, 0, deckMat, false);
+    const waterMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.25, roughness: 0.15, metalness: 0.1, transparent: opacity < 1, opacity });
+    addBox(Math.max(10, w - 24), 4, Math.max(10, d - 24), 0, 5, 0, waterMat, false);
+  } else if (aesthetic.type === 'tree') {
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9, transparent: opacity < 1, opacity });
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(8, 12, h3d * 0.45, 10), trunkMat);
+    trunk.position.set(0, h3d * 0.225, 0);
+    trunk.castShadow = opacity >= 1;
+    grp.add(trunk);
+    const leafMat = new THREE.MeshStandardMaterial({ color, roughness: 0.85, transparent: opacity < 1, opacity });
+    const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(Math.min(w, d) * 0.45, 1), leafMat);
+    canopy.position.set(0, h3d * 0.68, 0);
+    canopy.castShadow = opacity >= 1;
+    grp.add(canopy);
+  } else if (aesthetic.type === 'car') {
+    addBox(w, h3d * 0.45, d, 0, h3d * 0.3, 0);
+    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.5, transparent: opacity < 1, opacity });
+    addBox(w * 0.82, h3d * 0.38, d * 0.46, 0, h3d * 0.68, -d * 0.04, cabinMat);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8, transparent: opacity < 1, opacity });
+    [[-w * 0.48, -d * 0.3], [w * 0.48, -d * 0.3], [-w * 0.48, d * 0.3], [w * 0.48, d * 0.3]].forEach(([wx, wz]) => {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 16, 12), wheelMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 28, wz);
+      grp.add(wheel);
+    });
+  } else if (aesthetic.type === 'armchair') {
+    addBox(w, h3d * 0.42, d, 0, h3d * 0.21, 0);
+    addBox(w, h3d * 0.58, d * 0.24, 0, h3d * 0.71, -d * 0.38);
+    addBox(w * 0.16, h3d * 0.36, d * 0.76, -w * 0.42, h3d * 0.52, d * 0.12);
+    addBox(w * 0.16, h3d * 0.36, d * 0.76, w * 0.42, h3d * 0.52, d * 0.12);
+  } else if (aesthetic.type === 'grill') {
+    addBox(w * 0.7, h3d * 0.78, d * 0.85, 0, h3d * 0.39, 0);
+    const hoodMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.6, transparent: opacity < 1, opacity });
+    addBox(w * 0.68, h3d * 0.24, d * 0.8, 0, h3d * 0.88, 0, hoodMat);
+  } else if (aesthetic.type === 'kitchen_island') {
+    addBox(w, h3d - 4, d, 0, (h3d - 4) / 2, 0);
+    const topMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, transparent: opacity < 1, opacity });
+    addBox(w + 6, 4, d + 6, 0, h3d - 2, 0, topMat);
   } else {
     const geomKey = _aestheticGeomKey(aesthetic.type);
     const geom = geomKey === 'cylinder'

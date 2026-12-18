@@ -12,22 +12,43 @@ export const WINDOW_TYPES = ['standard', 'sliding', 'picture', 'picture-double',
 // Aesthetic (furniture/decoration) types — no HA entity logic, purely visual
 // w/d = default footprint in cm; h3d = 3D height in cm; color = default fill color
 export const AESTHETIC_TYPES = [
+  // Living & Dining
   { id: 'sofa',            label: 'Sofa',            category: 'living',  w: 200, d: 90,  h3d: 85,  color: '#8b7355' },
-  { id: 'bed',             label: 'Bed',             category: 'bedroom', w: 160, d: 210, h3d: 55,  color: '#9ea8c8' },
+  { id: 'armchair',        label: 'Armchair',        category: 'living',  w: 85,  d: 85,  h3d: 82,  color: '#9a7b5c' },
+  { id: 'coffee_table',    label: 'Coffee Table',    category: 'living',  w: 110, d: 60,  h3d: 42,  color: '#8b6914' },
   { id: 'table_round',     label: 'Round Table',     category: 'living',  w: 90,  d: 90,  h3d: 75,  color: '#8b6914' },
   { id: 'table_rect',      label: 'Rect. Table',     category: 'living',  w: 140, d: 80,  h3d: 75,  color: '#8b6914' },
   { id: 'chair',           label: 'Chair',           category: 'living',  w: 50,  d: 50,  h3d: 80,  color: '#8b7355' },
-  { id: 'desk',            label: 'Desk',            category: 'bedroom', w: 130, d: 65,  h3d: 75,  color: '#7c6248' },
   { id: 'tv',              label: 'TV Console',      category: 'living',  w: 150, d: 45,  h3d: 55,  color: '#475569' },
+  { id: 'bookshelf',       label: 'Bookshelf',       category: 'living',  w: 120, d: 35,  h3d: 200, color: '#785a3a' },
+  { id: 'fireplace',       label: 'Fireplace',       category: 'living',  w: 120, d: 45,  h3d: 110, color: '#57534e' },
+  { id: 'piano',           label: 'Piano',           category: 'living',  w: 145, d: 60,  h3d: 105, color: '#1e293b' },
+  // Bedroom & Office
+  { id: 'bed',             label: 'Bed',             category: 'bedroom', w: 160, d: 210, h3d: 55,  color: '#9ea8c8' },
+  { id: 'nightstand',      label: 'Nightstand',      category: 'bedroom', w: 50,  d: 45,  h3d: 55,  color: '#7c6248' },
+  { id: 'crib',            label: 'Baby Crib',       category: 'bedroom', w: 120, d: 65,  h3d: 95,  color: '#e2e8f0' },
+  { id: 'desk',            label: 'Desk',            category: 'bedroom', w: 130, d: 65,  h3d: 75,  color: '#7c6248' },
   { id: 'wardrobe',        label: 'Wardrobe',        category: 'bedroom', w: 200, d: 60,  h3d: 220, color: '#8b7355' },
+  // Kitchen & Laundry
   { id: 'kitchen_counter', label: 'Kitchen Counter', category: 'kitchen', w: 180, d: 60,  h3d: 90,  color: '#94a3b8' },
+  { id: 'kitchen_island',  label: 'Kitchen Island',  category: 'kitchen', w: 180, d: 90,  h3d: 90,  color: '#64748b' },
   { id: 'stove',           label: 'Stove',           category: 'kitchen', w: 60,  d: 60,  h3d: 90,  color: '#64748b' },
   { id: 'fridge',          label: 'Fridge',          category: 'kitchen', w: 70,  d: 70,  h3d: 185, color: '#cbd5e1' },
+  { id: 'dishwasher',      label: 'Dishwasher',      category: 'kitchen', w: 60,  d: 60,  h3d: 85,  color: '#cbd5e1' },
+  { id: 'microwave',       label: 'Microwave',       category: 'kitchen', w: 55,  d: 40,  h3d: 35,  color: '#475569' },
   { id: 'washer',          label: 'Washer',          category: 'kitchen', w: 60,  d: 60,  h3d: 85,  color: '#e2e8f0' },
+  // Bath
   { id: 'bathtub',         label: 'Bathtub',         category: 'bath',    w: 75,  d: 175, h3d: 55,  color: '#cce8f4' },
   { id: 'shower',          label: 'Shower',          category: 'bath',    w: 90,  d: 90,  h3d: 210, color: '#bae6fd' },
   { id: 'toilet',          label: 'Toilet',          category: 'bath',    w: 40,  d: 65,  h3d: 40,  color: '#e8e8e8' },
+  { id: 'bidet',           label: 'Bidet',           category: 'bath',    w: 40,  d: 60,  h3d: 40,  color: '#e8e8e8' },
   { id: 'sink',            label: 'Sink',            category: 'bath',    w: 55,  d: 45,  h3d: 85,  color: '#e8e8e8' },
+  // Outdoor & Garage
+  { id: 'pool',            label: 'Pool',            category: 'outdoor', w: 360, d: 220, h3d: 6,   color: '#0ea5e9' },
+  { id: 'tree',            label: 'Tree',            category: 'outdoor', w: 120, d: 120, h3d: 240, color: '#22c55e' },
+  { id: 'car',             label: 'Car',             category: 'outdoor', w: 190, d: 420, h3d: 145, color: '#3b82f6' },
+  { id: 'grill',           label: 'BBQ Grill',       category: 'outdoor', w: 120, d: 60,  h3d: 100, color: '#334155' },
+  // Decor & Architecture
   { id: 'stairs',          label: 'Stairs',          category: 'decor',   w: 100, d: 200, h3d: 0,   color: '#999999' },
   { id: 'plant',           label: 'Plant',           category: 'decor',   w: 45,  d: 45,  h3d: 100, color: '#3a7d44' },
   { id: 'rug',             label: 'Rug',             category: 'decor',   w: 200, d: 140, h3d: 2,   color: '#9b59b6' },

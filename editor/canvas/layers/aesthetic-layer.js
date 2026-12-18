@@ -18,8 +18,8 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
 } = {}) {
   const hw = w / 2;
   const hd = d / 2;
-  const isRound = type === 'table_round' || type === 'plant';
-  const fillOpacity = isGhost ? 0.45 : (type === 'rug' ? 0.55 : 0.82);
+  const isRound = type === 'table_round' || type === 'plant' || type === 'tree';
+  const fillOpacity = isGhost ? 0.45 : (type === 'rug' || type === 'pool' ? 0.65 : 0.84);
   const dark = 'rgba(0,0,0,0.34)';
   const subtle = 'rgba(0,0,0,0.2)';
   const light = 'rgba(255,255,255,0.28)';
@@ -52,7 +52,7 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
       stroke,
       strokeWidth,
       dash: type === 'rug' ? [6, 3] : undefined,
-      cornerRadius: type === 'sofa' ? 8 : type === 'rug' ? 5 : type === 'chair' ? 6 : 3,
+      cornerRadius: type === 'sofa' || type === 'armchair' || type === 'car' ? 10 : type === 'rug' || type === 'pool' ? 6 : type === 'chair' ? 6 : 3,
       ...shadowProps,
     }));
   }
@@ -327,6 +327,169 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
         strokeWidth: 1,
         listening: false,
       }));
+      break;
+    }
+
+    case 'armchair': {
+      const backH = Math.max(5, d * 0.26);
+      const armW = Math.max(5, w * 0.16);
+      group.add(new Konva.Rect({ x: -hw + 2, y: -hd + 2, width: Math.max(2, w - 4), height: backH, fill: dark, cornerRadius: 4, listening: false }));
+      group.add(new Konva.Rect({ x: -hw + 2, y: -hd + backH, width: armW, height: Math.max(2, d - backH - 3), fill: dark, cornerRadius: 3, listening: false }));
+      group.add(new Konva.Rect({ x: hw - armW - 2, y: -hd + backH, width: armW, height: Math.max(2, d - backH - 3), fill: dark, cornerRadius: 3, listening: false }));
+      group.add(new Konva.Rect({ x: -hw + armW + 4, y: -hd + backH + 4, width: Math.max(2, w - armW * 2 - 8), height: Math.max(2, d - backH - 10), fill: light, cornerRadius: 4, listening: false }));
+      break;
+    }
+
+    case 'coffee_table': {
+      const inset = Math.min(8, w * 0.1, d * 0.12);
+      group.add(new Konva.Rect({ x: -hw + inset, y: -hd + inset, width: Math.max(2, w - inset * 2), height: Math.max(2, d - inset * 2), fill: 'none', stroke: dark, strokeWidth: 1.1, cornerRadius: 3, listening: false }));
+      // Book & mug accent
+      group.add(new Konva.Rect({ x: -w * 0.26, y: -d * 0.18, width: Math.min(24, w * 0.24), height: Math.min(16, d * 0.34), fill: 'rgba(248,250,252,0.75)', stroke: subtle, strokeWidth: 0.9, cornerRadius: 1.5, listening: false }));
+      group.add(new Konva.Circle({ x: w * 0.22, y: d * 0.05, radius: Math.min(6, d * 0.12), fill: sheen, stroke: dark, strokeWidth: 1, listening: false }));
+      break;
+    }
+
+    case 'bookshelf': {
+      const bookCols = ['#ef4444', '#3b82f6', '#eab308', '#22c55e', '#a855f7', '#f97316'];
+      const count = Math.max(4, Math.min(10, Math.floor(w / 14)));
+      const bw = (w - 10) / count;
+      for (let i = 0; i < count; i++) {
+        group.add(new Konva.Rect({
+          x: -hw + 5 + i * bw,
+          y: -hd + 4,
+          width: Math.max(2, bw - 2),
+          height: Math.max(3, d - 8),
+          fill: bookCols[i % bookCols.length],
+          opacity: 0.72,
+          cornerRadius: 1,
+          listening: false,
+        }));
+      }
+      break;
+    }
+
+    case 'fireplace': {
+      // Dark hearth + glowing ember fire
+      group.add(new Konva.Rect({ x: -w * 0.34, y: -hd + d * 0.18, width: w * 0.68, height: d * 0.64, fill: '#0f172a', stroke: 'rgba(255,255,255,0.45)', strokeWidth: 1.2, cornerRadius: 3, listening: false }));
+      group.add(new Konva.Ellipse({ x: 0, y: d * 0.05, radiusX: Math.max(4, w * 0.18), radiusY: Math.max(3, d * 0.18), fill: '#f97316', opacity: 0.85, listening: false }));
+      group.add(new Konva.Ellipse({ x: 0, y: d * 0.05, radiusX: Math.max(2, w * 0.09), radiusY: Math.max(2, d * 0.1), fill: '#fde047', listening: false }));
+      break;
+    }
+
+    case 'piano': {
+      // White keybed + black keys along front edge
+      const keyH = Math.max(8, d * 0.28);
+      group.add(new Konva.Rect({ x: -hw + 5, y: hd - keyH - 3, width: Math.max(4, w - 10), height: keyH, fill: '#f8fafc', stroke: dark, strokeWidth: 1, cornerRadius: 1, listening: false }));
+      const numBlack = Math.max(5, Math.floor((w - 16) / 14));
+      const step = (w - 18) / numBlack;
+      for (let i = 0; i < numBlack; i++) {
+        if (i % 7 === 2 || i % 7 === 6) continue;
+        group.add(new Konva.Rect({ x: -hw + 9 + i * step, y: hd - keyH - 3, width: Math.max(2, step * 0.55), height: keyH * 0.58, fill: '#0f172a', listening: false }));
+      }
+      break;
+    }
+
+    case 'nightstand': {
+      group.add(new Konva.Circle({ x: 0, y: -d * 0.05, radius: Math.max(4, Math.min(w, d) * 0.24), fill: 'rgba(254,240,138,0.82)', stroke: dark, strokeWidth: 1, listening: false }));
+      group.add(new Konva.Circle({ x: 0, y: -d * 0.05, radius: 2.5, fill: '#f59e0b', listening: false }));
+      group.add(new Konva.Line({ points: [-w * 0.24, hd - 4, w * 0.24, hd - 4], stroke: 'rgba(255,255,255,0.65)', strokeWidth: 2, listening: false }));
+      break;
+    }
+
+    case 'crib': {
+      const pad = 6;
+      group.add(new Konva.Rect({ x: -hw + pad, y: -hd + pad, width: Math.max(4, w - pad * 2), height: Math.max(4, d - pad * 2), fill: sheen, stroke: dark, strokeWidth: 1, cornerRadius: 3, listening: false }));
+      group.add(new Konva.Rect({ x: -hw + pad + 4, y: -hd + pad + 4, width: Math.max(4, w * 0.2), height: Math.max(4, d - pad * 2 - 8), fill: 'rgba(255,255,255,0.85)', cornerRadius: 4, listening: false }));
+      // Slatted rails
+      group.add(new Konva.Rect({ x: -hw + 1, y: -hd + 1, width: w - 2, height: d - 2, fill: 'none', stroke: 'rgba(255,255,255,0.75)', strokeWidth: 2, dash: [4, 4], cornerRadius: 3, listening: false }));
+      break;
+    }
+
+    case 'kitchen_island': {
+      const inset = 6;
+      group.add(new Konva.Rect({ x: -hw + inset, y: -hd + inset, width: Math.max(4, w - inset * 2), height: Math.max(4, d * 0.65), fill: light, stroke: dark, strokeWidth: 1.1, cornerRadius: 2, listening: false }));
+      // 3 bar stools along front edge
+      const stools = Math.max(2, Math.min(4, Math.round(w / 55)));
+      for (let i = 0; i < stools; i++) {
+        const sx = -hw + (w / (stools + 1)) * (i + 1);
+        group.add(new Konva.Circle({ x: sx, y: hd - 11, radius: Math.min(10, d * 0.12), fill: 'rgba(255,255,255,0.45)', stroke: dark, strokeWidth: 1.2, listening: false }));
+      }
+      break;
+    }
+
+    case 'dishwasher': {
+      group.add(new Konva.Line({ points: [-hw + 4, hd - 6, hw - 4, hd - 6], stroke: dark, strokeWidth: 2, listening: false }));
+      group.add(new Konva.Circle({ x: -w * 0.16, y: -d * 0.08, radius: Math.min(w, d) * 0.15, fill: 'none', stroke: dark, strokeWidth: 1.2, listening: false }));
+      group.add(new Konva.Circle({ x: w * 0.16, y: -d * 0.08, radius: Math.min(w, d) * 0.15, fill: 'none', stroke: dark, strokeWidth: 1.2, listening: false }));
+      group.add(new Konva.Line({ points: [-w * 0.28, d * 0.18, w * 0.28, d * 0.18], stroke: '#38bdf8', strokeWidth: 1.8, listening: false }));
+      break;
+    }
+
+    case 'microwave': {
+      group.add(new Konva.Rect({ x: -hw + 4, y: -hd + 4, width: Math.max(4, w * 0.64), height: Math.max(4, d - 8), fill: '#0f172a', stroke: 'rgba(255,255,255,0.45)', strokeWidth: 1, cornerRadius: 2, listening: false }));
+      group.add(new Konva.Circle({ x: -hw + 4 + w * 0.32, y: 0, radius: Math.max(3, Math.min(w, d) * 0.24), fill: 'none', stroke: '#94a3b8', strokeWidth: 1, dash: [3, 2], listening: false }));
+      group.add(new Konva.Rect({ x: hw - w * 0.24, y: -hd + 5, width: Math.max(4, w * 0.18), height: Math.max(4, d * 0.32), fill: '#22c55e', opacity: 0.75, cornerRadius: 1, listening: false }));
+      break;
+    }
+
+    case 'bidet': {
+      group.add(new Konva.Rect({ x: -w * 0.3, y: -hd + 2, width: w * 0.6, height: Math.max(4, d * 0.22), fill: dark, cornerRadius: 2, listening: false }));
+      group.add(new Konva.Ellipse({ x: 0, y: d * 0.12, radiusX: Math.max(2, hw - 4), radiusY: Math.max(2, d * 0.34), fill: 'rgba(255,255,255,0.6)', stroke: dark, strokeWidth: 1.2, listening: false }));
+      group.add(new Konva.Ellipse({ x: 0, y: d * 0.14, radiusX: Math.max(1.5, (hw - 4) * 0.6), radiusY: Math.max(1.5, d * 0.22), fill: sheen, stroke: subtle, strokeWidth: 1, listening: false }));
+      group.add(new Konva.Rect({ x: -2, y: -hd + 5, width: 4, height: Math.max(5, d * 0.18), fill: '#475569', cornerRadius: 1, listening: false }));
+      break;
+    }
+
+    case 'pool': {
+      const deck = Math.min(14, w * 0.06, d * 0.08);
+      group.add(new Konva.Rect({ x: -hw + deck, y: -hd + deck, width: Math.max(6, w - deck * 2), height: Math.max(6, d - deck * 2), fill: '#38bdf8', opacity: 0.78, stroke: '#e0f2fe', strokeWidth: 1.5, cornerRadius: 4, listening: false }));
+      // Water ripple lines
+      group.add(new Konva.Line({ points: [-hw + deck + 14, -d * 0.16, hw - deck - 14, -d * 0.16], stroke: '#e0f2fe', strokeWidth: 1.5, dash: [14, 10], opacity: 0.7, listening: false }));
+      group.add(new Konva.Line({ points: [-hw + deck + 22, d * 0.14, hw - deck - 10, d * 0.14], stroke: '#e0f2fe', strokeWidth: 1.5, dash: [14, 10], opacity: 0.7, listening: false }));
+      // Pool ladder rails
+      group.add(new Konva.Line({ points: [hw - deck - 16, -hd + deck, hw - deck - 16, -hd + deck + 16], stroke: '#f8fafc', strokeWidth: 2, listening: false }));
+      group.add(new Konva.Line({ points: [hw - deck - 8, -hd + deck, hw - deck - 8, -hd + deck + 16], stroke: '#f8fafc', strokeWidth: 2, listening: false }));
+      break;
+    }
+
+    case 'tree': {
+      const r = Math.max(6, Math.min(hw, hd));
+      const blobs = [
+        [-r * 0.32, -r * 0.25, r * 0.56, 'rgba(34, 197, 94, 0.8)'],
+        [r * 0.34, -r * 0.15, r * 0.52, 'rgba(74, 222, 128, 0.75)'],
+        [0, r * 0.3, r * 0.54, 'rgba(22, 163, 74, 0.8)'],
+        [-r * 0.2, r * 0.2, r * 0.44, 'rgba(21, 128, 61, 0.7)'],
+      ];
+      blobs.forEach(([bx, by, br, fill]) => {
+        group.add(new Konva.Circle({ x: bx, y: by, radius: br, fill, stroke: 'rgba(20,83,45,0.4)', strokeWidth: 1, listening: false }));
+      });
+      group.add(new Konva.Circle({ radius: r * 0.18, fill: '#78350f', stroke: 'rgba(255,255,255,0.35)', strokeWidth: 1, listening: false }));
+      break;
+    }
+
+    case 'car': {
+      // Windshield, cabin roof, rear window, headlights & taillights
+      group.add(new Konva.Rect({ x: -w * 0.38, y: -d * 0.26, width: w * 0.76, height: d * 0.16, fill: '#0f172a', stroke: '#7dd3fc', strokeWidth: 1.2, cornerRadius: 4, listening: false }));
+      group.add(new Konva.Rect({ x: -w * 0.36, y: -d * 0.1, width: w * 0.72, height: d * 0.26, fill: light, stroke: dark, strokeWidth: 1, cornerRadius: 4, listening: false }));
+      group.add(new Konva.Rect({ x: -w * 0.36, y: d * 0.16, width: w * 0.72, height: d * 0.12, fill: '#0f172a', stroke: '#7dd3fc', strokeWidth: 1, cornerRadius: 3, listening: false }));
+      // Headlights (yellow) & taillights (red)
+      group.add(new Konva.Rect({ x: -w * 0.38, y: -hd + 3, width: w * 0.22, height: 5, fill: '#fef08a', cornerRadius: 2, listening: false }));
+      group.add(new Konva.Rect({ x: w * 0.16, y: -hd + 3, width: w * 0.22, height: 5, fill: '#fef08a', cornerRadius: 2, listening: false }));
+      group.add(new Konva.Rect({ x: -w * 0.38, y: hd - 8, width: w * 0.22, height: 5, fill: '#ef4444', cornerRadius: 2, listening: false }));
+      group.add(new Konva.Rect({ x: w * 0.16, y: hd - 8, width: w * 0.22, height: 5, fill: '#ef4444', cornerRadius: 2, listening: false }));
+      break;
+    }
+
+    case 'grill': {
+      // Grill grate with charcoal glow
+      const gw = w * 0.64;
+      const gh = d * 0.68;
+      group.add(new Konva.Rect({ x: -gw / 2, y: -gh / 2, width: gw, height: gh, fill: '#0f172a', stroke: '#f97316', strokeWidth: 1.4, cornerRadius: 3, listening: false }));
+      const bars = Math.max(4, Math.floor(gw / 10));
+      for (let i = 1; i < bars; i++) {
+        const bx = -gw / 2 + (gw * i) / bars;
+        group.add(new Konva.Line({ points: [bx, -gh / 2 + 2, bx, gh / 2 - 2], stroke: '#94a3b8', strokeWidth: 1.2, listening: false }));
+      }
       break;
     }
 

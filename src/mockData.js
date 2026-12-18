@@ -247,6 +247,40 @@ export const MOCK_CONFIG = {
       entities: ["binary_sensor.kitchen_door"],
     },
   ],
+  aesthetics: [
+    // Living Comedor (minX: 872, minZ: 79, width ~789, depth ~410)
+    { id: "rug_living", type: "rug", room: "living", x: 260, z: 140, w: 240, d: 170, rot: 0, color: "#8b5cf6" },
+    { id: "sofa_living", type: "sofa", room: "living", x: 280, z: 260, w: 200, d: 90, rot: 180, color: "#8b7355" },
+    { id: "coffee_living", type: "coffee_table", room: "living", x: 325, z: 175, w: 110, d: 55, rot: 0, color: "#8b6914" },
+    { id: "tv_living", type: "tv", room: "living", x: 305, z: 50, w: 150, d: 42, rot: 0, color: "#475569" },
+    { id: "fireplace_living", type: "fireplace", room: "living", x: 560, z: 20, w: 120, d: 45, rot: 0, color: "#57534e" },
+    { id: "table_dining", type: "table_rect", room: "living", x: 570, z: 210, w: 160, d: 90, rot: 0, color: "#8b6914" },
+    { id: "plant_living", type: "plant", room: "living", x: 720, z: 330, w: 45, d: 45, rot: 0, color: "#3a7d44" },
+    // Oficina (minX: 308, minZ: 403, w: 176, d: 332)
+    { id: "desk_office", type: "desk", room: "office", x: 25, z: 80, w: 120, d: 60, rot: 0, color: "#7c6248" },
+    { id: "bookshelf_office", type: "bookshelf", room: "office", x: 25, z: 260, w: 115, d: 34, rot: 0, color: "#785a3a" },
+    // Cocina (minX: 474, minZ: 210)
+    { id: "counter_kitchen", type: "kitchen_counter", room: "kitchen", x: 40, z: 40, w: 170, d: 58, rot: 0, color: "#94a3b8" },
+    { id: "stove_kitchen", type: "stove", room: "kitchen", x: 215, z: 40, w: 60, d: 58, rot: 0, color: "#64748b" },
+    { id: "fridge_kitchen", type: "fridge", room: "kitchen", x: 195, z: 250, w: 68, d: 68, rot: 0, color: "#cbd5e1" },
+    // Logia (minX: 308, minZ: 735, w: 166, d: 237)
+    { id: "washer_logia", type: "washer", room: "logia", x: 20, z: 30, w: 60, d: 60, rot: 0, color: "#e2e8f0" },
+    // Dormitorio Principal (minX: 1085, minZ: 567)
+    { id: "bed_master", type: "bed", room: "1dorm", x: 340, z: 120, w: 170, d: 210, rot: 0, color: "#9ea8c8" },
+    { id: "nightstand_master", type: "nightstand", room: "1dorm", x: 280, z: 125, w: 48, d: 44, rot: 0, color: "#7c6248" },
+    { id: "wardrobe_master", type: "wardrobe", room: "1dorm", x: 20, z: 10, w: 180, d: 55, rot: 0, color: "#8b7355" },
+    // Dormitorio Secundario (minX: 658, minZ: 647, w: 286, d: 325)
+    { id: "bed_2dorm", type: "bed", room: "2dorm", x: 80, z: 70, w: 140, d: 200, rot: 0, color: "#93c5fd" },
+    // Magdalenita (minX: 944, minZ: 647, w: 320, d: 325)
+    { id: "crib_mdorm", type: "crib", room: "mdorm", x: 100, z: 90, w: 120, d: 65, rot: 0, color: "#e2e8f0" },
+    // Baño Principal (minX: 1388, minZ: 489, w: 273, d: 158)
+    { id: "bathtub_1bath", type: "bathtub", room: "1bath", x: 185, z: 10, w: 72, d: 138, rot: 0, color: "#cce8f4" },
+    { id: "toilet_1bath", type: "toilet", room: "1bath", x: 25, z: 15, w: 40, d: 62, rot: 0, color: "#e8e8e8" },
+    { id: "sink_1bath", type: "sink", room: "1bath", x: 95, z: 12, w: 55, d: 44, rot: 0, color: "#e8e8e8" },
+    // Balcón Living (minX: 1661, minZ: 79, w: 129, d: 410)
+    { id: "grill_balcony", type: "grill", room: "balcony_living", x: 25, z: 60, w: 80, d: 50, rot: 90, color: "#334155" },
+    { id: "plant_balcony", type: "plant", room: "balcony_living", x: 40, z: 320, w: 45, d: 45, rot: 0, color: "#22c55e" },
+  ],
   }, // end floorplan
   entities: [
     {
