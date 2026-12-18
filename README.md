@@ -83,24 +83,32 @@ Abre el navegador en la URL que imprime Vite. La página incluye controles de de
 ## 🔨 Build para Home Assistant
 
 ```bash
-npm run build
+pnpm build:card
+node scripts/check-bundle.mjs   # carga inicial ≤ 400 kB, Three.js solo en chunk diferido
 ```
 
-El build genera `dist/floorplan-card.js` como módulo ES único.
+El build genera `dist/floorplan-card.js` más chunks `dist/floorplan-card-*.js` que se cargan bajo
+demanda (vista 3D, editor visual). Se resuelven relativos al archivo principal, así que **copia
+todos juntos** en la misma carpeta.
 
 ## 📦 Instalación en Home Assistant
 
-### 1. Copiar el archivo
+### Opción A — HACS (recomendada)
 
-Copia `dist/floorplan-card.js` a tu carpeta `www/` (por ejemplo `config/www/`).
+1. HACS → menú ⋮ → **Repositorios personalizados** → URL `https://github.com/AjRoAs/ha-floorplan-card`,
+   tipo **Dashboard**.
+2. Instala **Floorplan Card** y recarga el navegador. HACS registra el recurso solo.
+3. Edita un dashboard → **Añadir tarjeta** → **Floorplan Card** → ✏️ para dibujar el plano con el
+   editor visual integrado y tus entidades reales.
 
-### 2. Agregar recurso
+### Opción B — Manual
 
-En Lovelace, agrega el recurso:
+1. Copia **todos** los `dist/floorplan-card*.js` a `config/www/floorplan/`.
+2. Agrega el recurso en Lovelace:
 
 ```yaml
 resources:
-  - url: /local/floorplan-card.js
+  - url: /local/floorplan/floorplan-card.js
     type: module
 ```
 

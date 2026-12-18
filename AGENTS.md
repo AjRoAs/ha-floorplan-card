@@ -83,7 +83,7 @@ pnpm dev:editor       # Dev server editor (http://localhost:5173/editor/)
 pnpm build            # Build card + editor
 pnpm build:card       # Solo tarjeta → dist/floorplan-card.js
 pnpm build:editor     # Solo editor → dist/editor/
-pnpm test             # Vitest (422 tests, jsdom)
+pnpm test             # Vitest (jsdom)
 pnpm test:ui          # Vitest UI interactivo
 pnpm test:coverage    # Coverage con v8
 ```
@@ -103,6 +103,8 @@ pnpm test:coverage    # Coverage con v8
 - **Mock en dev**: `import.meta.env.DEV` activa `MOCK_HASS` / `MOCK_CONFIG` en la tarjeta; `editor/utils/mock-hass.js` para el preview del editor
 - **HA API**: `setConfig(config)`, `set hass(value)`, `getCardSize()`, `getStubConfig()` — métodos obligatorios del Lovelace API
 - **Registro**: `customElements.define('floorplan-card', ...)` + `window.customCards.push(...)` en `src/main.js`
-- **Editor no es `getConfigElement()`**: es una SPA standalone, no el editor inline de Lovelace
+- **Editor dual**: SPA standalone (`editor/main.js`) **y** editor de Lovelace (`editor/ha/floorplan-card-editor.js`, devuelto por `getConfigElement()` vía `import()` dinámico — única excepción a "no importar Konva desde src/": siempre dinámico, nunca estático). `editor-app embedded` desactiva autosave; `editor/ha/hass-context.js` expone el `hass` real (null en standalone → mock)
+- **Chunks del card**: `dist/floorplan-card*.js` — el release debe adjuntarlos TODOS (HACS descarga todos los .js del release). `node scripts/check-bundle.mjs` valida carga inicial ≤ 400 kB sin Three.js
+- **Harness HA local**: `node scripts/ha-harness/server.mjs` sirve `dist/` como `/hacsfiles/...` y `/local/...` e imita el flujo `getConfigElement`/`config-changed`
 - **Tests co-localizados**: `src/utils/foo.js` → `src/utils/foo.test.js`; vitest los descubre automáticamente
 - **Auto-save**: editor guarda cada 5s en localStorage; IndexedDB para imágenes de fondo
