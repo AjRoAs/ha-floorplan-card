@@ -169,9 +169,11 @@ entities:
 `;
     const { config, errors } = yamlToConfig(yaml);
     expect(config.entities[0].type).toBe('other');
-    expect(config.entities[0].x).toBe(0);
-    expect(config.entities[0].z).toBe(0);
-    expect(config.entities[0].height_offset).toBe(0.8);
+    // Auto-placed by the card at the room's interior centre; pinned so the editor can drag it
+    expect(config.entities[0].x).toBe(50);
+    expect(config.entities[0].z).toBe(50);
+    // Absent height_offset stays absent so the card applies its per-type default
+    expect(config.entities[0].height_offset).toBeUndefined();
   });
 
   it('should handle entity with optional properties', () => {

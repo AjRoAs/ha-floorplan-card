@@ -34,6 +34,31 @@ describe('Home Assistant modern Lovelace API', () => {
     expect(entry.preview).toBe(true);
     expect(entry.documentationURL).toContain('CONFIG_FORMAT.md');
   });
+
+  it('getStubConfig is accepted by setConfig and draws one room', () => {
+    const card = new FloorplanCard();
+    const stub = FloorplanCard.getStubConfig({});
+    expect(() => card.setConfig({ type: 'custom:floorplan-card', ...stub })).not.toThrow();
+    expect(stub.floorplan.rooms).toHaveLength(1);
+  });
+
+  it('getConfigElement lazily returns the visual editor element', async () => {
+    const el = await FloorplanCard.getConfigElement();
+    expect(el.tagName.toLowerCase()).toBe('floorplan-card-editor');
+    expect(typeof el.setConfig).toBe('function');
+  });
+
+  it('default_view picks the initial view only (3D when absent)', () => {
+    const base = { floorplan: { rooms: [] } };
+    const card = new FloorplanCard();
+    card.setConfig(base);
+    expect(card._viewMode).toBe('3D');
+    card.setConfig({ ...base, default_view: '2d' });
+    expect(card._viewMode).toBe('2D');
+    card._viewMode = '3D';
+    card.setConfig({ ...base, default_view: '2d', title: 'x' });
+    expect(card._viewMode).toBe('3D');
+  });
 });
 
 describe('Audit regression fixes', () => {

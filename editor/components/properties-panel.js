@@ -5,6 +5,7 @@ import { DOOR_TYPES, WINDOW_TYPES, AESTHETIC_TYPES } from '../../src/constants.j
 import { FLOOR_DEFAULTS, WINDOW_ELEVATION } from '../constants.js';
 import { recalculateOpenWalls } from '../utils/geometry.js';
 import { uiIcon } from '../utils/icons.js';
+import { getHass, onHassChange, listEntities, inferEntityType } from '../ha/hass-context.js';
 
 function parseSafeInt(raw, fallback = 0, min = -Infinity, max = Infinity) {
   const n = parseInt(raw, 10);
@@ -162,11 +163,36 @@ export class PropertiesPanel extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     store.addEventListener('change', this._onStoreChange);
+    // hass changes on every state update; only registry changes affect the pickers
+    this._offHass = onHassChange(() => {
+      const h = getHass();
+      const regs = [h?.entities, h?.areas, h?.devices];
+      if (this._hassRegs && regs.every((r, i) => r === this._hassRegs[i])) return;
+      this._hassRegs = regs;
+      this._haEntities = null;
+      this.requestUpdate();
+    });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     store.removeEventListener('change', this._onStoreChange);
+    this._offHass?.();
+  }
+
+  /** Real HA entities (embedded mode), memoized until the registries change. */
+  get haEntities() {
+    if (!getHass()) return [];
+    this._haEntities ??= listEntities(getHass());
+    return this._haEntities;
+  }
+
+  renderEntityDatalist() {
+    const list = this.haEntities;
+    if (!list.length) return '';
+    return html`<datalist id="ha-entities">
+      ${list.map(e => html`<option value="${e.entity_id}">${e.area_name ? `${e.area_name} · ` : ''}${e.name}</option>`)}
+    </datalist>`;
   }
 
   _sync() {
@@ -246,6 +272,15 @@ export class PropertiesPanel extends LitElement {
         <div class="field">
           <label>${t('editor.props.northOffset')}</label>
           <input type="number" .value="${this.config.north_offset || 0}" @change="${e => this.updateConfig({ north_offset: parseSafeInt(e.target.value, this.config.north_offset || 0, -360, 360) })}" />
+        </div>
+        <div class="field">
+          <label>${t('editor.props.defaultView')}</label>
+          <select .value="${this.config.default_view || ''}" @change="${e => this.updateConfig({ default_view: e.target.value || undefined })}">
+            <option value="">${t('editor.props.defaultViewAuto')}</option>
+            <option value="2d">2D</option>
+            <option value="3d">3D</option>
+            <option value="pixel">${t('card.view.pixel')}</option>
+          </select>
         </div>
       </div>
 
@@ -674,12 +709,15 @@ export class PropertiesPanel extends LitElement {
         <div class="section-title">${t('editor.props.entity')}</div>
         <div class="field">
           <label>${t('editor.props.entityId')}</label>
-          <input .value="${entity.entity_id}" @change="${e => {
+          <input list="ha-entities" .value="${entity.entity_id}" @change="${e => {
             const newId = e.target.value.trim();
             if (!newId) return;
-            this.updateEntity(idx, { entity_id: newId });
+            const hass = getHass();
+            const inferred = hass?.states?.[newId] ? inferEntityType(newId, hass.states[newId]) : null;
+            this.updateEntity(idx, { entity_id: newId, ...(inferred ? { type: inferred } : {}) });
             store.setUI({ selection: { ...this.selection, id: newId } });
           }}" />
+          ${this.renderEntityDatalist()}
         </div>
         <div class="field">
           <label>${t('common.name')}</label>

@@ -921,14 +921,24 @@ export class FloorplanCard extends LitElement {
     };
   }
 
-  // HA Lovelace API: stub config for visual card picker
+  // HA Lovelace API: stub config for visual card picker (one room so the preview is not blank)
   static getStubConfig(_hass, _entities) {
     return {
       title: t('card.name'),
       north_offset: 0,
-      floorplan: { rooms: [], windows: [], doors: [] },
+      floorplan: {
+        rooms: [{ id: 'room_1', name: t('card.stub.room'), points: [[0, 0], [500, 0], [500, 400], [0, 400]] }],
+        windows: [],
+        doors: [],
+      },
       entities: [],
     };
+  }
+
+  // HA Lovelace API: visual editor. Konva/CodeMirror live in a lazy chunk, never in the card load.
+  static async getConfigElement() {
+    await import('../editor/ha/floorplan-card-editor.js');
+    return document.createElement('floorplan-card-editor');
   }
 
   // HA Lovelace API: setConfig with validation
@@ -944,6 +954,9 @@ export class FloorplanCard extends LitElement {
     if (!Array.isArray(fp.rooms) && (!Array.isArray(fp.floors) || fp.floors.length === 0)) {
       throw new Error(t('card.error.roomsRequired'));
     }
+    // Optional initial view; applied only when it changes so a user's toggle survives re-renders
+    const view = { '2d': '2D', '3d': '3D', pixel: 'PIXEL' }[String(normalized.default_view || '').toLowerCase()];
+    if (view && normalized.default_view !== this.config?.default_view) this._viewMode = view;
     this.config = normalized;
   }
 

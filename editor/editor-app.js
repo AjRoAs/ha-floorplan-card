@@ -135,6 +135,8 @@ export class EditorApp extends LitElement {
   `;
 
   static properties = {
+    // Embedded in the Lovelace card editor: HA owns persistence and language
+    embedded: { type: Boolean, reflect: true },
     _leftWidth: { state: true },
     _rightWidth: { state: true },
     _leftOpen: { state: true },
@@ -167,14 +169,14 @@ export class EditorApp extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    detectLanguage();
     shortcuts.init();
-    autoSave.init();
-
     store.addEventListener('change', this._onStoreChange);
     document.addEventListener('editor-fit-content', this._onFitContent);
     document.addEventListener('editor-focus-item', this._onFocusItem);
+    if (this.embedded) return;
 
+    detectLanguage();
+    autoSave.init();
     const savedState = autoSave.load();
     if (savedState) {
       store.setConfig(savedState.config);
