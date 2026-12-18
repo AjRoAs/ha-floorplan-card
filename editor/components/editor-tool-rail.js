@@ -162,6 +162,7 @@ export class EditorToolRail extends LitElement {
     gridVisible: { state: true },
     gridSnap: { state: true },
     calibrationMode: { state: true },
+    traceMode: { state: true },
     bgHasImage: { state: true },
     bgVisible: { state: true },
     bgOpacity: { state: true },
@@ -201,6 +202,7 @@ export class EditorToolRail extends LitElement {
     this.gridVisible = ui.grid?.visible ?? true;
     this.gridSnap = ui.grid?.snap ?? true;
     this.calibrationMode = ui.calibrationMode ?? false;
+    this.traceMode = ui.traceMode ?? false;
     const bg = ui.backgroundImage || {};
     this.bgHasImage = !!bg.url;
     this.bgVisible = bg.visible ?? true;
@@ -316,6 +318,14 @@ export class EditorToolRail extends LitElement {
                 title="${t('editor.calibrate.tip')}">
           ${uiIcon('ruler', 17)}
         </button>
+
+        ${this.bgHasImage ? html`
+          <button class="rail-btn ${this.traceMode ? 'on' : ''}"
+                  @click="${() => store.setUI({ traceMode: !this.traceMode, calibrationMode: false, activeTool: 'select' })}"
+                  title="${t('editor.trace.tip')}">
+            ${uiIcon('sparkles', 17)}
+          </button>
+        ` : ''}
 
         <button class="rail-btn ${this.bgHasImage ? 'on' : ''}"
                 @click="${(e) => { e.stopPropagation(); this._bgPopoverOpen = !this._bgPopoverOpen; }}"

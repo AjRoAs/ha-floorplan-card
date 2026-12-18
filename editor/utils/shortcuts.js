@@ -176,7 +176,9 @@ export class ShortcutManager {
     if (key === 'escape') {
       e.preventDefault();
       const ui = store.getState().ui;
-      if (ui.calibrationMode) {
+      if (ui.traceMode) {
+        store.setUI({ traceMode: false });
+      } else if (ui.calibrationMode) {
         store.setUI({ calibrationMode: false, calibrationPoints: [] });
       } else if (ui.multiSubSelection?.length > 0) {
         store.clearMultiSubSelection();

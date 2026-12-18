@@ -93,7 +93,8 @@ export class EditorStore extends EventTarget {
         },
         importPending: null,  // { file, result, summary, warnings } when YAML import awaits Replace/Merge
         calibrationMode: false,
-        calibrationPoints: []  // [{ x, y }, { x, y }] content coords when calibrating scale
+        calibrationPoints: [],  // [{ x, y }, { x, y }] content coords when calibrating scale
+        traceMode: false        // click inside a room of the background image to trace its outline
       }
     };
   }

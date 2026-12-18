@@ -19,6 +19,7 @@ import { importFile } from '../importers/importer-registry.js';
 import { findContainingRoom, stageToContent } from '../utils/geometry.js';
 import { IsolationLayer } from '../canvas/layers/isolation-layer.js';
 import { LengthHandles } from '../canvas/layers/length-handles.js';
+import { traceRoom, orthogonalize } from '../utils/room-tracer.js';
 import { AESTHETIC_TYPES } from '../../src/constants.js';
 import { t } from '../../src/i18n/index.js';
 import { uiIcon, entitySpriteSvg, furnitureSpriteSvg } from '../utils/icons.js';
@@ -202,6 +203,8 @@ export class EditorCanvas extends LitElement {
     _roomShape: { state: true },
     _isEmpty: { state: true },
     _ctxMenu: { state: true },
+    _traceMode: { state: true },
+    _traceMsg: { state: true },
   };
 
   constructor() {
@@ -222,6 +225,8 @@ export class EditorCanvas extends LitElement {
     this._multiSelection = ui.multiSelection || [];
     this._pendingPreset = ui.pendingPreset || null;
     this._calibrationMode = !!ui.calibrationMode;
+    if (this._traceMode && !ui.traceMode) this._traceMsg = '';
+    this._traceMode = !!ui.traceMode;
     this._editPoints = !!ui.editPoints;
     this._isolatedRoom = ui.isolatedRoomId ? (config.rooms || []).find((r) => r.id === ui.isolatedRoomId) || null : null;
     this._activeTool = ui.activeTool;
@@ -262,7 +267,63 @@ export class EditorCanvas extends LitElement {
     `;
   }
 
+  /**
+   * Trace the room under `pos` (content cm) on the background image and add it as a room.
+   * The image is analysed downsampled (longest side ≤ TRACE_MAX_PX) for speed.
+   */
+  _traceRoomAt(pos) {
+    const img = this.backgroundImageLayer?._nativeImage;
+    const bg = store.getState().ui.backgroundImage;
+    if (!img || !bg?.url) return;
+    const TRACE_MAX_PX = 1000;
+    const k = Math.min(1, TRACE_MAX_PX / Math.max(img.width, img.height));
+    if (this._traceCache?.img !== img) {
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      this._traceCache = { img, data: ctx.getImageData(0, 0, c.width, c.height) };
+    }
+    const rad = ((bg.rotation || 0) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    // content → image pixels: undo translate, rotation, then scale
+    const lx = pos.x - bg.x;
+    const ly = pos.y - bg.y;
+    const px = (lx * cos + ly * sin) / bg.scaleX;
+    const py = (-lx * sin + ly * cos) / bg.scaleY;
+    const poly = traceRoom(this._traceCache.data, { x: px * k, y: py * k });
+    if (!poly) {
+      this._traceMsg = t('editor.trace.notFound');
+      return;
+    }
+    const points = orthogonalize(poly).map(([ix, iy]) => {
+      const sx = (ix / k) * bg.scaleX;
+      const sy = (iy / k) * bg.scaleY;
+      return [Math.round(bg.x + sx * cos - sy * sin), Math.round(bg.y + sx * sin + sy * cos)];
+    });
+    const rooms = store.getState().config.rooms || [];
+    const id = store._uniqueId('room_traced', new Set(rooms.map((r) => r.id)));
+    store.pushHistory();
+    store.setConfig({ rooms: [...rooms, { id, name: `${t('editor.props.room')} ${rooms.length + 1}`, points, open_walls: [] }] });
+    store.setUI({ selection: { type: 'room', id } });
+    this._traceMsg = t('editor.trace.added', { count: points.length });
+  }
+
   _renderHud() {
+    if (this._traceMode) {
+      return html`
+        <div class="canvas-hud">
+          <span class="hud-badge">${uiIcon('sparkles', 14)} ${this._traceMsg || t('editor.trace.hint')}</span>
+          <div class="hud-sep"></div>
+          <button class="hud-btn" @click="${() => store.setUI({ traceMode: false })}">
+            ${uiIcon('close', 13)} ${t('editor.trace.done')}
+          </button>
+        </div>
+      `;
+    }
+
     if (this._calibrationMode) {
       return html`
         <div class="canvas-hud">
@@ -637,6 +698,8 @@ export class EditorCanvas extends LitElement {
     this._handleKeyUp = (e) => { if (e.code === 'Space') spaceDown = false; };
     document.addEventListener('keydown', this._handleKeyDown);
     document.addEventListener('keyup', this._handleKeyUp);
+    this._handleTraceRoom = (e) => this._traceRoomAt(e.detail);
+    document.addEventListener('editor-trace-room', this._handleTraceRoom);
 
     this._handleContextMenu = (e) => e.preventDefault();
     container.addEventListener('contextmenu', this._handleContextMenu);
@@ -820,6 +883,7 @@ export class EditorCanvas extends LitElement {
     }
     document.removeEventListener('keydown', this._handleKeyDown);
     document.removeEventListener('keyup', this._handleKeyUp);
+    document.removeEventListener('editor-trace-room', this._handleTraceRoom);
     window.removeEventListener('mouseup', this._handleWindowMouseUp);
 
     this.roomTool?.deactivate();

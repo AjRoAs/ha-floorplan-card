@@ -91,6 +91,11 @@ export class SelectTool {
     const uiState = store.getState().ui;
     const additive = e.evt.ctrlKey || e.evt.shiftKey || e.evt.metaKey;
 
+    if (uiState.traceMode) {
+      document.dispatchEvent(new CustomEvent('editor-trace-room', { detail: { x: contentPos.x, y: contentPos.y } }));
+      return;
+    }
+
     if (uiState.calibrationMode) {
       const points = [...(uiState.calibrationPoints || []), { x: contentPos.x, y: contentPos.y }];
       store.setUI({ calibrationPoints: points.slice(0, 2) });
