@@ -234,3 +234,18 @@ describe('room shape helpers & wall connection', () => {
     expect(Math.max(...e.map((p) => p[1]))).toBe(40);
   });
 });
+
+import { wallClearances } from './geometry.js';
+
+describe('wallClearances', () => {
+  it('measures box edges to the nearest wall on each side, including L-shaped rooms', () => {
+    // L room: 0..400 wide at the top, right part only 0..200 tall
+    const L = [[0, 0], [400, 0], [400, 200], [200, 200], [200, 400], [0, 400]];
+    const c = wallClearances({ minX: 50, maxX: 150, minY: 250, maxY: 300 }, L);
+    expect(c.left.dist).toBe(50);
+    expect(c.right.dist).toBe(50); // inner corner wall at x=200
+    expect(c.up.dist).toBe(250);
+    expect(c.down.dist).toBe(100);
+    expect(c.right.to).toEqual([200, 275]);
+  });
+});

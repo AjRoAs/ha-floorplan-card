@@ -269,3 +269,46 @@ export function isPointOnSegment(point, segStart, segEnd, tolerance = 1) {
   if (proj.distance > tolerance) return false;
   return proj.t >= -0.01 && proj.t <= 1.01;
 }
+
+/**
+ * Free distance from each side of an axis-aligned box to the nearest wall of a polygon,
+ * measured along the box's mid-lines (what an "edge-to-wall" dimension shows while dragging).
+ * @param {{minX:number,maxX:number,minY:number,maxY:number}} box
+ * @param {Array<[number,number]>} polygon
+ * @returns {{left?:Object,right?:Object,up?:Object,down?:Object}} each `{from:[x,y], to:[x,y], dist}`
+ */
+export function wallClearances(box, polygon) {
+  const out = {};
+  if (!polygon || polygon.length < 3) return out;
+  const cx = (box.minX + box.maxX) / 2;
+  const cy = (box.minY + box.maxY) / 2;
+  // dir: 'h' casts along x at y=cy, 'v' along y at x=cx; sign picks the side
+  const cast = (axis, origin, line, sign) => {
+    let best = null;
+    for (let i = 0; i < polygon.length; i++) {
+      const a = polygon[i];
+      const b = polygon[(i + 1) % polygon.length];
+      const [a0, a1, b0, b1] = axis === 'h' ? [a[0], a[1], b[0], b[1]] : [a[1], a[0], b[1], b[0]];
+      if (a1 === b1 || line < Math.min(a1, b1) || line > Math.max(a1, b1)) continue;
+      const hit = a0 + ((line - a1) * (b0 - a0)) / (b1 - a1);
+      const d = (hit - origin) * sign;
+      if (d >= -0.5 && (best === null || d < best)) best = d;
+    }
+    return best === null ? null : Math.max(0, best);
+  };
+  const sides = [
+    ['left', 'h', box.minX, cy, -1],
+    ['right', 'h', box.maxX, cy, 1],
+    ['up', 'v', box.minY, cx, -1],
+    ['down', 'v', box.maxY, cx, 1],
+  ];
+  for (const [name, axis, origin, line, sign] of sides) {
+    const dist = cast(axis, origin, line, sign);
+    if (dist === null) continue;
+    const end = origin + dist * sign;
+    out[name] = axis === 'h'
+      ? { from: [origin, line], to: [end, line], dist }
+      : { from: [line, origin], to: [line, end], dist };
+  }
+  return out;
+}

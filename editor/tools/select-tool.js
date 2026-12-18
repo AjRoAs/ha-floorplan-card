@@ -2,7 +2,7 @@ import Konva from 'konva';
 import { store } from '../state/editor-store.js';
 import { hitAny, hitEntitiesInRect, hitDoorsInRect, hitWindowsInRect, hitRoomsInRect, hitVerticesInRect, hitWallsInRect, hitAestheticsInRect } from '../utils/hit-test.js';
 import { snapToGridIfEnabled } from '../utils/snap.js';
-import { stageToContent, findContainingRoom, buildRoomBoundsMap, isPointOnPolygonEdge } from '../utils/geometry.js';
+import { stageToContent, findContainingRoom, buildRoomBoundsMap, isPointOnPolygonEdge, wallClearances } from '../utils/geometry.js';
 import { snapOpeningToWall } from '../utils/wall-detector.js';
 import { DOOR_WIDTH, WINDOW_WIDTH } from '../constants.js';
 import { DIMENSIONS } from '../../src/constants.js';
@@ -260,6 +260,8 @@ export class SelectTool {
           : ent
       );
       store.setConfig({ entities });
+      this._clearAlignGuides();
+      this._drawLiveDims(this.draggedSelection);
     } else if (this.draggedSelection.type === 'aesthetic') {
       const aesthetics = config.aesthetics.map(a => {
         if (a.id !== this.draggedSelection.id) return a;
@@ -278,6 +280,7 @@ export class SelectTool {
         return { ...a, x: snapped.x, z: snapped.z };
       });
       store.setConfig({ aesthetics });
+      this._drawLiveDims(this.draggedSelection);
     }
 
     this.dragStart = { ...contentPos };
@@ -746,6 +749,51 @@ export class SelectTool {
       });
       this.marqueeLayer.add(line);
       this._alignGuideLines.push(line);
+    }
+    this.marqueeLayer.batchDraw();
+  }
+
+  /**
+   * Edge-to-wall dimensions (cm) for the dragged entity/furniture, against the room it is over.
+   * Drawn into the guide list so they clear with the alignment guides.
+   */
+  _drawLiveDims(sel) {
+    const config = store.getState().config;
+    const item = store.selectionItem(sel);
+    const b = item?.room ? buildRoomBoundsMap(config.rooms).get(item.room) : null;
+    if (!item || !b) return;
+    let box;
+    if (sel.type === 'aesthetic') {
+      const w = item.w || 100;
+      const d = item.d || 100;
+      const rad = ((item.rot || 0) * Math.PI) / 180;
+      const hw = (Math.abs(Math.cos(rad)) * w + Math.abs(Math.sin(rad)) * d) / 2;
+      const hd = (Math.abs(Math.sin(rad)) * w + Math.abs(Math.cos(rad)) * d) / 2;
+      const cx = b.minX + (item.x || 0) + w / 2;
+      const cz = b.minZ + (item.z || 0) + d / 2;
+      box = { minX: cx - hw, maxX: cx + hw, minY: cz - hd, maxY: cz + hd };
+    } else {
+      const x = b.minX + (item.x || 0);
+      const z = b.minZ + (item.z || 0);
+      box = { minX: x, maxX: x, minY: z, maxY: z };
+    }
+    const centre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+    const room = findContainingRoom(config.rooms, centre) || config.rooms.find((r) => r.id === item.room);
+    const inv = 1 / this.stage.scaleX();
+    for (const dim of Object.values(wallClearances(box, room?.points))) {
+      if (dim.dist < 1) continue;
+      const line = new Konva.Arrow({
+        points: [...dim.from, ...dim.to], pointerAtBeginning: true,
+        pointerLength: 5 * inv, pointerWidth: 5 * inv,
+        stroke: '#f472b6', fill: '#f472b6', strokeWidth: 1.2 * inv, listening: false,
+      });
+      const label = new Konva.Label({ x: (dim.from[0] + dim.to[0]) / 2, y: (dim.from[1] + dim.to[1]) / 2, listening: false });
+      label.add(new Konva.Tag({ fill: '#831843', cornerRadius: 3 * inv, pointerDirection: 'none' }));
+      label.add(new Konva.Text({ text: `${Math.round(dim.dist)} cm`, fontSize: 11 * inv, padding: 2 * inv, fill: '#fdf2f8' }));
+      label.offsetX(label.width() / 2);
+      label.offsetY(label.height() / 2);
+      this.marqueeLayer.add(line, label);
+      this._alignGuideLines.push(line, label);
     }
     this.marqueeLayer.batchDraw();
   }
