@@ -35,6 +35,8 @@ export class EditorCanvas extends LitElement {
       z-index: 30;
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
       gap: 4px;
       padding: 5px 8px;
       background: rgba(20, 24, 33, 0.92);
@@ -286,7 +288,6 @@ export class EditorCanvas extends LitElement {
               ${uiIcon(icon, 14)} ${t(`editor.roomShape.${id}`)}
             </button>
           `)}
-          <div class="hud-sep"></div>
           <span class="hud-hint">${t(this._roomShape === 'polygon' ? 'editor.roomShape.polygonHint' : 'editor.roomShape.shapeHint')}</span>
         </div>
       `;

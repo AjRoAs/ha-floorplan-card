@@ -188,7 +188,20 @@ export class RoomTool {
       }
     }
 
-    // 4) Grid snap fallback
+    // 4) Grid snap fallback. With an angle lock, snap only the length so the
+    // segment keeps its exact angle (an off-grid start vertex would otherwise drift).
+    if (angleSnap > 0 && prevVertex) {
+      const { grid } = store.getState().ui;
+      const len = Math.hypot(pt.x - prevVertex[0], pt.y - prevVertex[1]);
+      const step = grid?.snap && grid.size > 0 ? grid.size : 1;
+      const k = len > 0 ? (Math.round(len / step) * step) / len : 0;
+      return {
+        x: Math.round(prevVertex[0] + (pt.x - prevVertex[0]) * k),
+        y: Math.round(prevVertex[1] + (pt.y - prevVertex[1]) * k),
+        snapKind: 'grid',
+        snappedWall: null,
+      };
+    }
     const snapped = snapToGridIfEnabled(pt, store);
     return {
       x: Math.round(snapped.x),

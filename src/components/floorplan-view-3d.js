@@ -257,10 +257,25 @@ export class FloorplanView3D extends LitElement {
    */
   requestRender() {
     this._needsRender = true;
-    if (!this._inTick && !this.animationId && this.renderer && this.scene && this.camera) {
-      this._lastFrameTime = performance.now();
-      this.animationId = requestAnimationFrame(this._boundTick);
+    if (this._inTick || this.animationId || this._compiling || !this.renderer || !this.scene || !this.camera) return;
+
+    // Compile shaders off the frame (KHR_parallel_shader_compile) once per scene build;
+    // a synchronous first render blocks the rAF handler for hundreds of ms.
+    if (this.renderer.compileAsync && this._compiledGeneration !== this._sceneGeneration) {
+      const gen = this._sceneGeneration;
+      this._compiling = true;
+      this.renderer.compileAsync(this.scene, this.camera)
+        .catch(() => {})
+        .finally(() => {
+          this._compiling = false;
+          this._compiledGeneration = gen;
+          this.requestRender();
+        });
+      return;
     }
+
+    this._lastFrameTime = performance.now();
+    this.animationId = requestAnimationFrame(this._boundTick);
   }
 
   /**
