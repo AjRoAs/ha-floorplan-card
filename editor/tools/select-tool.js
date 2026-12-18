@@ -2,9 +2,32 @@ import Konva from 'konva';
 import { store } from '../state/editor-store.js';
 import { hitAny, hitEntitiesInRect, hitDoorsInRect, hitWindowsInRect, hitRoomsInRect, hitVerticesInRect, hitWallsInRect, hitAestheticsInRect } from '../utils/hit-test.js';
 import { snapToGridIfEnabled } from '../utils/snap.js';
-import { stageToContent } from '../utils/geometry.js';
+import { stageToContent, findContainingRoom, buildRoomBoundsMap, isPointOnPolygonEdge } from '../utils/geometry.js';
 import { snapOpeningToWall } from '../utils/wall-detector.js';
 import { DOOR_WIDTH, WINDOW_WIDTH } from '../constants.js';
+import { DIMENSIONS } from '../../src/constants.js';
+import { t } from '../../src/i18n/index.js';
+import { LENGTH_HANDLE_NAME } from '../canvas/layers/length-handles.js';
+
+/** True when a door/window centre sits on one of the room's walls. */
+function openingOnRoom(o, room) {
+  const rad = ((o.rot ?? 0) * Math.PI) / 180;
+  const off = typeof o.offset === 'number' ? o.offset : 0;
+  return isPointOnPolygonEdge({ x: o.x + Math.cos(rad) * off, y: o.z + Math.sin(rad) * off }, room.points, DIMENSIONS.WALL_THICKNESS);
+}
+
+/** Whether a hit/selection item belongs to the isolated room (its furniture, devices and openings). */
+export function belongsToRoom(item, config, roomId) {
+  const room = config.rooms.find(r => r.id === roomId);
+  if (!room) return false;
+  switch (item.type) {
+    case 'entity': return config.entities[item.index]?.room === roomId;
+    case 'aesthetic': return (config.aesthetics || []).find(a => a.id === item.id)?.room === roomId;
+    case 'door': return Boolean(config.doors[item.index]) && openingOnRoom(config.doors[item.index], room);
+    case 'window': return Boolean(config.windows[item.index]) && openingOnRoom(config.windows[item.index], room);
+    default: return false;
+  }
+}
 
 export class SelectTool {
   constructor(stage, layer, marqueeLayer = null) {
@@ -45,6 +68,7 @@ export class SelectTool {
     this.stage.off('mouseup', this.handleMouseUp);
     this._clearMarquee();
     this._clearAlignGuides();
+    this._roomContents = null;
     if (this._didPushHistory) {
       store.endTransaction();
       this._didPushHistory = false;
@@ -59,6 +83,8 @@ export class SelectTool {
     if (e.target && (e.target.getClassName?.() === 'Transformer' || e.target.getParent?.()?.getClassName?.() === 'Transformer')) {
       return;
     }
+    // Resize handles drag themselves
+    if (e.target?.hasName?.(LENGTH_HANDLE_NAME)) return;
 
     const contentPos = stageToContent(this.stage);
     if (!contentPos) return;
@@ -73,11 +99,13 @@ export class SelectTool {
 
     const config = store.getState().config;
     // Filter hidden/locked layers directly inside hitAny so they never block layers underneath
-    const hit = hitAny(config, contentPos, {
+    let hit = hitAny(config, contentPos, {
       visible: uiState.layerVisibility,
       locked: uiState.layerLocked,
       zoom: this.stage.scaleX(),
     });
+    // Isolated room: only its contents are interactive; its floor behaves as empty space (marquee)
+    if (hit && uiState.isolatedRoomId && !belongsToRoom(hit, config, uiState.isolatedRoomId)) hit = null;
 
     if (hit) {
       if (hit.type === 'room' && uiState.editPoints) {
@@ -101,6 +129,7 @@ export class SelectTool {
       if (multi.length > 1 && store.isInMultiSelection(hit)) {
         this.draggedSelection = null;
         this.isDragging = true;
+        this._dragArmed = true;
         this.dragStart = { ...contentPos };
         store.setUI({ selection: hit });
         return;
@@ -109,8 +138,10 @@ export class SelectTool {
       // Normal mode: select + start drag in content space
       this._openingRaw = null;
       this._openingOnWall = false;
+      this._aestheticRaw = null;
       this.draggedSelection = hit;
       this.isDragging = true;
+      this._dragArmed = true;
       this.dragStart = { ...contentPos };
       store.setUI({ selection: hit });
       store.clearMultiSubSelection();
@@ -176,6 +207,11 @@ export class SelectTool {
     const dx = contentPos.x - this.dragStart.x;
     const dy = contentPos.y - this.dragStart.y;
     if (dx === 0 && dy === 0) return;
+    // Ignore jitter below the pan threshold so a plain click never nudges the item
+    if (this._dragArmed) {
+      if (Math.hypot(dx, dy) * this.stage.scaleX() < DIMENSIONS.PAN_DRAG_THRESHOLD) return;
+      this._dragArmed = false;
+    }
     const config = store.getState().config;
 
     // Start single atomic history transaction for the entire drag
@@ -204,12 +240,8 @@ export class SelectTool {
     if (this.draggedSelection.type === 'room') {
       const room = config.rooms.find(r => r.id === this.draggedSelection.id);
       if (!room) return;
-      const updatedPoints = room.points.map(p => [p[0] + dx, p[1] + dy]);
-      store.setConfig({
-        rooms: config.rooms.map(r =>
-          r.id === room.id ? { ...r, points: updatedPoints } : r
-        )
-      });
+      if (!this._roomContents) this._roomContents = this._collectRoomContents(config, room);
+      this._translateRoom(config, room.id, dx, dy);
     } else if (this.draggedSelection.type === 'door' || this.draggedSelection.type === 'window') {
       this._dragOpening(this.draggedSelection, dx, dy, config);
     } else if (this.draggedSelection.type === 'entity') {
@@ -222,24 +254,17 @@ export class SelectTool {
     } else if (this.draggedSelection.type === 'aesthetic') {
       const aesthetics = config.aesthetics.map(a => {
         if (a.id !== this.draggedSelection.id) return a;
-        const room = config.rooms.find(r => r.id === a.room);
-        let newX = (a.x || 0) + dx;
-        let newZ = (a.z || 0) + dy;
-        if (room && room.points?.length) {
-          const xs = room.points.map(p => p[0]);
-          const zs = room.points.map(p => p[1]);
-          const roomW = Math.max(...xs) - Math.min(...xs);
-          const roomD = Math.max(...zs) - Math.min(...zs);
-          newX = Math.max(0, Math.min(newX, Math.max(0, roomW - (a.w || 100))));
-          newZ = Math.max(0, Math.min(newZ, Math.max(0, roomD - (a.d || 100))));
-        }
+        // Snap from the unsnapped cursor-driven position, otherwise a guide never lets go.
+        // No room clamp: the item may cross into another room (reassigned on mouseup).
+        if (!this._aestheticRaw) this._aestheticRaw = { x: a.x || 0, z: a.z || 0 };
+        this._aestheticRaw = { x: this._aestheticRaw.x + dx, z: this._aestheticRaw.z + dy };
+        const newX = this._aestheticRaw.x;
+        const newZ = this._aestheticRaw.z;
 
-        const snapped = this._snapAestheticAlignment(
-          { ...a, x: newX, z: newZ },
-          config.aesthetics,
-          config.rooms,
-          newX, newZ
-        );
+        // Alt = fine positioning: no alignment guides
+        const snapped = e.evt.altKey
+          ? { x: Math.round(newX), z: Math.round(newZ), guides: [] }
+          : this._snapAestheticAlignment({ ...a, x: newX, z: newZ }, config.aesthetics, config.rooms, newX, newZ);
         this._drawAlignGuides(snapped.guides);
         return { ...a, x: snapped.x, z: snapped.z };
       });
@@ -269,9 +294,9 @@ export class SelectTool {
     }
     this._openingRaw = { x: this._openingRaw.x + dx, y: this._openingRaw.y + dy };
 
-    const invScale = 1 / Math.max(this.stage.scaleX(), 0.15);
     const width = item.w || (isDoor ? DOOR_WIDTH : WINDOW_WIDTH);
-    const snap = snapOpeningToWall(config.rooms, this._openingRaw, width, rot, 40 * Math.max(1, invScale));
+    // Openings live in walls: always ride the nearest wall, never float free
+    const snap = snapOpeningToWall(config.rooms, this._openingRaw, width, rot, Infinity);
 
     let next;
     if (snap) {
@@ -329,6 +354,7 @@ export class SelectTool {
             items.push(...hitAestheticsInRect(config.aesthetics, config.rooms, rect));
           }
 
+          if (ui.isolatedRoomId) items = items.filter(it => belongsToRoom(it, config, ui.isolatedRoomId));
           const additive = e.evt.ctrlKey || e.evt.shiftKey || e.evt.metaKey;
           if (additive) {
             for (const item of items) store.addToMultiSelection(item);
@@ -354,7 +380,7 @@ export class SelectTool {
       const isOpening = this.draggedSelection.type === 'door' || this.draggedSelection.type === 'window';
       if (isOpening && this._openingOnWall) {
         // already wall-snapped; grid snapping would pull it off the wall
-      } else if (grid.snap) {
+      } else if (grid.snap && !e.evt.altKey) {
         this._snapDraggedSelection();
       } else if (this.draggedSelection.type === 'entity') {
         const config = store.getState().config;
@@ -365,9 +391,22 @@ export class SelectTool {
         );
         store.setConfig({ entities });
       }
+      if (!this._dragArmed) this._reassignRoom(this.draggedSelection);
+      const roomContents = this._roomContents;
+      if (roomContents?.count > 0 && this._didPushHistory) {
+        const room = store.getState().config.rooms.find(r => r.id === this.draggedSelection.id);
+        const ok = confirm(t('editor.room.confirmMove', { name: room?.name || room?.id || '', count: roomContents.count }));
+        if (!ok) {
+          store.cancelTransaction();
+          this._didPushHistory = false;
+        }
+      }
     }
     this._clearAlignGuides();
     this._openingRaw = null;
+    this._aestheticRaw = null;
+    this._roomContents = null;
+    this._dragArmed = false;
     this._openingOnWall = false;
     if (this._didPushHistory) {
       store.endTransaction();
@@ -496,16 +535,10 @@ export class SelectTool {
 
     if (sel.type === 'room') {
       const room = config.rooms.find(r => r.id === sel.id);
-      if (room) {
-        const snappedPoints = room.points.map(p => {
-          const s = snapToGridIfEnabled({ x: p[0], y: p[1] }, store);
-          return [Math.round(s.x), Math.round(s.y)];
-        });
-        store.setConfig({
-          rooms: config.rooms.map(r =>
-            r.id === room.id ? { ...r, points: snappedPoints } : r
-          )
-        });
+      if (room?.points?.length) {
+        const [px, py] = room.points[0];
+        const s = snapToGridIfEnabled({ x: px, y: py }, store);
+        this._translateRoom(config, room.id, Math.round(s.x) - px, Math.round(s.y) - py);
       }
     } else if (sel.type === 'door') {
       const d = config.doors[sel.index];
@@ -552,10 +585,68 @@ export class SelectTool {
     }
   }
 
+  /**
+   * What travels with a room: entities/aesthetics follow automatically (room-relative coords),
+   * doors/windows are absolute so the ones sitting on its walls are captured by index.
+   */
+  _collectRoomContents(config, room) {
+    const onWall = (o) => openingOnRoom(o, room);
+    const doors = (config.doors || []).flatMap((o, i) => (onWall(o) ? [i] : []));
+    const windows = (config.windows || []).flatMap((o, i) => (onWall(o) ? [i] : []));
+    const count = doors.length + windows.length
+      + (config.entities || []).filter(e => e.room === room.id).length
+      + (config.aesthetics || []).filter(a => a.room === room.id).length;
+    return { doors: new Set(doors), windows: new Set(windows), count };
+  }
+
+  _translateRoom(config, roomId, dx, dy) {
+    if (!dx && !dy) return;
+    const c = this._roomContents;
+    const shift = (set) => (o, i) => (set?.has(i) ? { ...o, x: o.x + dx, z: o.z + dy } : o);
+    store.setConfig({
+      rooms: config.rooms.map(r => (r.id === roomId ? { ...r, points: r.points.map(p => [p[0] + dx, p[1] + dy]) } : r)),
+      ...(c?.doors.size ? { doors: config.doors.map(shift(c.doors)) } : {}),
+      ...(c?.windows.size ? { windows: config.windows.map(shift(c.windows)) } : {}),
+    });
+  }
+
+  /**
+   * Entities and aesthetics store room-relative coordinates: when a drag ends with the item's
+   * anchor (entity position / aesthetic centre) inside another room, move it to that room
+   * keeping its absolute position.
+   */
+  _reassignRoom(sel) {
+    if (sel.type !== 'entity' && sel.type !== 'aesthetic') return;
+    // Isolation pins items to the room being edited
+    if (store.getState().ui.isolatedRoomId) return;
+    const config = store.getState().config;
+    const bounds = buildRoomBoundsMap(config.rooms);
+    const isEntity = sel.type === 'entity';
+    const item = isEntity ? config.entities[sel.index] : config.aesthetics.find(a => a.id === sel.id);
+    const from = item && bounds.get(item.room);
+    if (!from) return;
+
+    const halfW = isEntity ? 0 : (item.w || 100) / 2;
+    const halfD = isEntity ? 0 : (item.d || 100) / 2;
+    const absX = from.minX + (item.x || 0) + halfW;
+    const absZ = from.minZ + (item.z || 0) + halfD;
+    const target = findContainingRoom(config.rooms, { x: absX, y: absZ });
+    if (!target || target.id === item.room) return;
+
+    const to = bounds.get(target.id);
+    const moved = { ...item, room: target.id, x: Math.round(absX - to.minX - halfW), z: Math.round(absZ - to.minZ - halfD) };
+    if (isEntity) {
+      store.setConfig({ entities: config.entities.map((e, i) => (i === sel.index ? moved : e)) });
+    } else {
+      store.setConfig({ aesthetics: config.aesthetics.map(a => (a.id === sel.id ? moved : a)) });
+    }
+  }
+
   // ─── Aesthetic alignment snap (smart guides) ────────────────────────────
 
   _snapAestheticAlignment(aesthetic, allAesthetics, rooms, rawX, rawZ) {
-    const THRESHOLD = 15;
+    // ~8 screen px regardless of zoom
+    const THRESHOLD = 8 / Math.max(this.stage.scaleX?.() || 1, 0.05);
     const w = aesthetic.w || 100;
     const d = aesthetic.d || 100;
 
@@ -576,8 +667,9 @@ export class SelectTool {
     const guides = [];
 
     // Collect candidate edges from all other aesthetics
+    // Only align against furniture of the same room: guides from across the plan are noise
     for (const other of allAesthetics) {
-      if (other.id === aesthetic.id) continue;
+      if (other.id === aesthetic.id || other.room !== aesthetic.room) continue;
       const otherRoom = rooms.find(r => r.id === other.room);
       if (!otherRoom) continue;
       const orMinX = Math.min(...otherRoom.points.map(p => p[0]));
@@ -615,6 +707,13 @@ export class SelectTool {
       }
     }
 
+    const roomZs = room ? room.points.map(p => p[1]) : [];
+    const roomXs = room ? room.points.map(p => p[0]) : [];
+    for (const g of guides) {
+      g.span = g.axis === 'x'
+        ? [Math.min(...roomZs), Math.max(...roomZs)]
+        : [Math.min(...roomXs), Math.max(...roomXs)];
+    }
     return {
       x: Math.round(snappedAbsX - roomMinX),
       z: Math.round(snappedAbsZ - roomMinZ),
@@ -627,8 +726,8 @@ export class SelectTool {
     for (const g of guides) {
       const line = new Konva.Line({
         points: g.axis === 'x'
-          ? [g.value, -99999, g.value, 99999]
-          : [-99999, g.value, 99999, g.value],
+          ? [g.value, g.span[0], g.value, g.span[1]]
+          : [g.span[0], g.value, g.span[1], g.value],
         stroke: '#06b6d4',
         strokeWidth: 1,
         dash: [4, 4],

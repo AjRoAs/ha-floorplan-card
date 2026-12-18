@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { AESTHETIC_TYPES } from '../../constants.js';
+import { AESTHETIC_TYPES, DIMENSIONS } from '../../constants.js';
 import { loadModel } from './loader.js';
 
 const AESTHETIC_TYPE_MAP = new Map(AESTHETIC_TYPES.map((t) => [t.id, t]));
 
 function _aestheticGeomKey(type) {
-  if (type === 'table_round' || type === 'plant' || type === 'side_table') return 'cylinder';
+  if (type === 'table_round' || type === 'plant' || type === 'side_table' || type === 'rug_round') return 'cylinder';
   if (type === 'rug') return 'rug';
   return 'box';
 }
@@ -19,7 +19,7 @@ function _parseSafeColor(colorStr, fallback = '#607d8b') {
 }
 
 function _buildProceduralFallback(view, aesthetic, absX, yOffset, absZ, w, h3d, d, rot, color, opacity) {
-  const isRug = aesthetic.type === 'rug';
+  const isRug = aesthetic.type === 'rug' || aesthetic.type === 'rug_round';
   const mat = new THREE.MeshStandardMaterial({
     color,
     roughness: 0.72,
@@ -62,6 +62,28 @@ function _buildProceduralFallback(view, aesthetic, absX, yOffset, absZ, w, h3d, 
     const screenMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.6, transparent: opacity < 1, opacity });
     addBox(w * 0.82, 58, 4, 0, cabH + 34, -d * 0.15, screenMat);
     addBox(w * 0.25, 6, 12, 0, cabH + 3, -d * 0.15, screenMat);
+  } else if (aesthetic.type === 'tv_wall') {
+    const y0 = DIMENSIONS.TV_WALL_MOUNT_HEIGHT;
+    addBox(w, h3d, d, 0, y0 + h3d / 2, 0);
+    const screenMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x1e3a8a, emissiveIntensity: 0.25, roughness: 0.15, metalness: 0.6, transparent: opacity < 1, opacity });
+    addBox(w - 4, h3d - 4, 1, 0, y0 + h3d / 2, d / 2 + 0.5, screenMat, false);
+  } else if (aesthetic.type === 'kitchen_sink') {
+    addBox(w, h3d - 4, d, 0, (h3d - 4) / 2, 0);
+    const topMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.15, transparent: opacity < 1, opacity });
+    addBox(w + 2, 4, d + 2, 0, h3d - 2, 0, topMat);
+    const basinMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.15, metalness: 0.8, transparent: opacity < 1, opacity });
+    addBox(w * 0.55, 2, d * 0.6, 0, h3d + 0.2, 0, basinMat, false);
+    addBox(3, 26, 3, 0, h3d + 13, -d * 0.38, basinMat);
+  } else if (aesthetic.type === 'oven') {
+    addBox(w, h3d, d, 0, h3d / 2, 0);
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x7c2d12, emissiveIntensity: 0.2, roughness: 0.2, metalness: 0.5, transparent: opacity < 1, opacity });
+    addBox(w * 0.8, h3d * 0.22, 1, 0, h3d * 0.45, d / 2 + 0.5, glassMat, false);
+    addBox(w * 0.8, h3d * 0.16, 1, 0, h3d * 0.72, d / 2 + 0.5, glassMat, false);
+  } else if (aesthetic.type === 'upper_cabinet') {
+    const y0 = DIMENSIONS.UPPER_CABINET_ELEVATION;
+    addBox(w, h3d, d, 0, y0 + h3d / 2, 0);
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5, transparent: opacity < 1, opacity });
+    addBox(1, h3d - 6, 1, 0, y0 + h3d / 2, d / 2 + 0.5, lineMat, false);
   } else if (aesthetic.type === 'stove') {
     addBox(w, h3d, d, 0, h3d / 2, 0);
     const burnerMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4, transparent: opacity < 1, opacity });
@@ -219,7 +241,8 @@ async function _buildFurnitureAsync(view, aesthetic, typeInfo, absX, yOffset, ab
   box.getSize(size);
   box.getCenter(center);
 
-  const targetH = aesthetic.type === 'rug' ? 2 : Math.max(h3d, 2);
+  const isRug = aesthetic.type === 'rug' || aesthetic.type === 'rug_round';
+  const targetH = isRug ? 2 : Math.max(h3d, 2);
   const sx = size.x > 0.01 ? w / size.x : 1;
   const sy = size.y > 0.01 ? targetH / size.y : 1;
   const sz = size.z > 0.01 ? d / size.z : 1;
@@ -227,7 +250,6 @@ async function _buildFurnitureAsync(view, aesthetic, typeInfo, absX, yOffset, ab
   model.position.set(-center.x * sx, -box.min.y * sy, -center.z * sz);
   model.scale.set(sx, sy, sz);
 
-  const isRug = aesthetic.type === 'rug';
   model.traverse((child) => {
     if (!child.isMesh) return;
     child.castShadow = !isRug && opacity >= 1;

@@ -278,7 +278,8 @@ export function updateLightsState(view) {
     const bundle = view.lightsMap[confEnt.entity_id];
     const isOn = Boolean(stateObj && stateObj.state === 'on');
 
-    const color = new THREE.Color(E.LIGHT_COLOR);
+    // Fluorescent tubes default to a cool white unless HA reports a colour
+    const color = new THREE.Color(bundle.type === 'tube' ? 0xf0f9ff : E.LIGHT_COLOR);
     if (stateObj?.attributes?.rgb_color && Array.isArray(stateObj.attributes.rgb_color)) {
       const [r, g, b] = stateObj.attributes.rgb_color;
       color.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
@@ -290,7 +291,7 @@ export function updateLightsState(view) {
 
     let maxLightInt = E.MAX_INTENSITY_BULB;
     if (bundle.type === 'spot') maxLightInt = E.MAX_INTENSITY_SPOT;
-    if (bundle.type === 'strip') maxLightInt = E.MAX_INTENSITY_STRIP;
+    if (bundle.type === 'strip' || bundle.type === 'tube') maxLightInt = E.MAX_INTENSITY_STRIP;
 
     bundle.light.color.copy(color);
     bundle.light.intensity = isOn ? level * maxLightInt : 0;

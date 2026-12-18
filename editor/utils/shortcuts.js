@@ -158,6 +158,8 @@ export class ShortcutManager {
         store.setUI({ editPoints: false, subSelection: null, selection: null });
       } else if (ui.selection) {
         store.setUI({ selection: null, subSelection: null });
+      } else if (ui.isolatedRoomId) {
+        store.setUI({ isolatedRoomId: null });
       }
       store.setActiveTool('select');
       return;

@@ -7,14 +7,37 @@ import { ENTITY_COLORS, entitySpriteHtml } from '../utils/icons.js';
 import { buildEntitySpriteGroup } from '../canvas/layers/entity-layer.js';
 
 const ENTITY_TYPE_IDS = [
-  'light', 'climate', 'ac_wall', 'ac_portable', 'fan_ceiling', 'fan_pedestal',
-  'cover', 'auto_door', 'auto_gate', 'garage_door', 'switch',
-  'tv', 'tv_wall', 'speaker', 'speaker_ceiling', 'media', 'vacuum',
+  'light', 'light_spot', 'light_strip', 'light_tube', 'light_lamp', 'climate', 'ac_wall', 'ac_portable', 'fan_ceiling', 'fan_pedestal',
+  'cover', 'auto_door', 'auto_gate', 'garage_door', 'switch', 'plug',
+  'tv', 'projector', 'speaker', 'speaker_ceiling', 'media', 'vacuum', 'vacuum_dock',
   'camera', 'alarm', 'lock', 'motion_sensor', 'door_sensor', 'sensor',
   'access_point', 'desktop_pc', 'tablet', 'person', 'other',
 ];
 
+// Catalog presets that are a `light` with a fixture variant
+const LIGHT_PRESETS = {
+  light_spot: { light_type: 'spot', height_offset: 0.98 },
+  light_strip: { light_type: 'strip', height_offset: 0.95, length: DIMENSIONS.ENTITIES_3D.STRIP_LENGTH_DEFAULT },
+  light_tube: { light_type: 'tube', height_offset: 0.95, length: DIMENSIONS.ENTITIES_3D.TUBE_LENGTH_DEFAULT },
+  light_lamp: { light_type: 'lamp', height_offset: 0.6 },
+};
+
+/** Entity fields a catalog preset id stands for (type + variant fields). */
+export function presetEntityFields(presetType) {
+  const light = LIGHT_PRESETS[presetType];
+  if (light) return { type: 'light', ...light };
+  if (presetType === 'light') return { type: 'light', light_type: 'bulb' };
+  return { type: presetType };
+}
+
 const ENTITY_DOMAIN_MAP = {
+  light_spot: 'light',
+  light_strip: 'light',
+  light_tube: 'light',
+  light_lamp: 'light',
+  projector: 'media_player',
+  plug: 'switch',
+  vacuum_dock: 'vacuum',
   tv: 'media_player',
   tv_wall: 'media_player',
   speaker: 'media_player',
@@ -88,20 +111,23 @@ export class EntityTool {
   }
 
   handleMouseMove() {
-    if (!this.isActive || !this.overlayLayer) return;
+    if (!this.isActive) return;
+    this._updateGhost(stageToContent(this.stage));
+  }
+
+  _updateGhost(pos) {
+    if (!this.overlayLayer) return;
     const presetType = this._getPresetType();
-    if (!presetType) {
+    if (!presetType || !pos) {
       this._clearGhost();
       return;
     }
-    const pos = stageToContent(this.stage);
-    if (!pos) return;
     const snapped = snapToGridIfEnabled(pos, store);
     const room = findContainingRoom(store.getState().config.rooms, snapped);
 
     if (this._ghostGroup) this._ghostGroup.destroy();
     this._ghostGroup = buildEntitySpriteGroup(
-      { type: presetType, entity_id: `${presetType}.new` },
+      { ...presetEntityFields(presetType), entity_id: `${presetType}.new` },
       snapped.x,
       snapped.y,
       { isGhost: true, isSelected: Boolean(room) }
@@ -228,18 +254,17 @@ export class EntityTool {
     const domain = ENTITY_DOMAIN_MAP[type] || type;
     const baseName = ENTITY_DOMAIN_MAP[type] ? `${domain}.${type}` : `${domain}.unnamed`;
     const entityId = store._uniqueId(baseName, existingIds);
-    const typeDefaults = DIMENSIONS.ENTITY_POSITION_DEFAULTS[type] || {};
+    const fields = presetEntityFields(type);
+    const typeDefaults = DIMENSIONS.ENTITY_POSITION_DEFAULTS[fields.type] || {};
 
     const entity = {
       entity_id: entityId,
       room: room.id,
-      type,
       x: Math.round(snapped.x - roomMinX),
       z: Math.round(snapped.y - roomMinZ),
       height_offset: typeDefaults.height_offset ?? 0.8,
+      ...fields,
     };
-
-    if (type === 'light') entity.light_type = 'bulb';
 
     store.pushHistory();
     const entities = [...store.getState().config.entities, entity];

@@ -29,6 +29,13 @@ export const ENTITY_COLORS = {
   alarm: '#ef4444',
   lock: '#f59e0b',
   vacuum: '#818cf8',
+  vacuum_dock: '#818cf8',
+  projector: '#a78bfa',
+  plug: '#84cc16',
+  light_spot: '#fbbf24',
+  light_strip: '#fbbf24',
+  light_tube: '#e0f2fe',
+  light_lamp: '#fbbf24',
   climate: '#03a9f4',
   cover: '#fb923c',
   auto_door: '#fb923c',
@@ -54,6 +61,11 @@ export const ENTITY_ICON_PATHS = {
   light: 'M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2zm-2 18h4v1a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-1z',
   light_spot: 'M6 4h12l-2 6H8L6 4zm3 8l-3 8h2l2.5-8H9zm4 0l2.5 8h2l-3-8H13zm-1 0v8h1.5v-8H12z',
   light_strip: 'M3 10h18v4H3v-4zm3-4h2v2H6V6zm5 0h2v2h-2V6zm5 0h2v2h-2V6zM6 16h2v2H6v-2zm5 0h2v2h-2v-2zm5 0h2v2h-2v-2z',
+  light_tube: 'M2 10h2v4H2v-4zm18 0h2v4h-2v-4zM5 9.5h14a2.5 2.5 0 0 1 0 5H5a2.5 2.5 0 0 1 0-5z',
+  light_lamp: 'M8 2h8l3 8H5l3-8zm3 9h2v9h3v2H8v-2h3v-9z',
+  projector: 'M3 8h18a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zm12 2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4 11v2h5v-2H4zm5-7h6v3H9V4z',
+  plug: 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm3 6v4h2V9H9zm4 0v4h2V9h-2zm-2 6v2h2v-2h-2z',
+  vacuum_dock: 'M4 2h16v5H4V2zm8 7a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 3a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z',
   tv: 'M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18v12z',
   tv_wall: 'M22 4H2a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h20a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1zm-1 13H3V6h18v11z',
   speaker: 'M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-5 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 14a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-6.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
@@ -505,6 +517,40 @@ function _furnitureInnerMarkup(type, color = '#8b7355') {
         <rect x="19" y="18" width="2" height="11" rx="1" fill="#475569"/>
         <rect x="27" y="18" width="2" height="11" rx="1" fill="#475569"/>
       `;
+    case 'tv_wall':
+      return `
+        <rect x="3" y="21" width="42" height="6" rx="1" fill="${c}" fill-opacity="0.9" stroke="${stroke}" stroke-width="1.2"/>
+        <line x1="5" y1="29" x2="43" y2="29" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>
+        <line x1="3" y1="18" x2="45" y2="18" stroke="${dark}" stroke-width="2.5"/>
+      `;
+    case 'rug_round':
+      return `
+        <circle cx="24" cy="24" r="18" fill="${c}" fill-opacity="0.58" stroke="${stroke}" stroke-width="1.4" stroke-dasharray="4 2"/>
+        <circle cx="24" cy="24" r="12" fill="none" stroke="${stroke}" stroke-width="1" opacity="0.8"/>
+        <circle cx="24" cy="24" r="4" fill="${light}" stroke="${stroke}" stroke-width="0.9"/>
+      `;
+    case 'kitchen_sink':
+      return `
+        <rect x="4" y="13" width="40" height="22" rx="2" fill="${c}" fill-opacity="0.72" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="9" y="17" width="14" height="14" rx="3" fill="#e0f2fe" fill-opacity="0.7" stroke="${dark}" stroke-width="1"/>
+        <rect x="25" y="17" width="14" height="14" rx="3" fill="#e0f2fe" fill-opacity="0.7" stroke="${dark}" stroke-width="1"/>
+        <circle cx="16" cy="24" r="1.4" fill="${dark}"/><circle cx="32" cy="24" r="1.4" fill="${dark}"/>
+        <path d="M24 13v4" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/>
+      `;
+    case 'oven':
+      return `
+        <rect x="10" y="8" width="28" height="32" rx="2" fill="${c}" fill-opacity="0.8" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="14" y="12" width="20" height="14" rx="2" fill="#0f172a" fill-opacity="0.75" stroke="#fb923c" stroke-width="1"/>
+        <line x1="15" y1="30" x2="33" y2="30" stroke="${stroke}" stroke-width="1.8"/>
+        <circle cx="17" cy="35" r="1.5" fill="${dark}"/><circle cx="24" cy="35" r="1.5" fill="${dark}"/><circle cx="31" cy="35" r="1.5" fill="${dark}"/>
+      `;
+    case 'upper_cabinet':
+      return `
+        <rect x="4" y="17" width="40" height="14" rx="1.5" fill="${c}" fill-opacity="0.55" stroke="${stroke}" stroke-width="1.4" stroke-dasharray="4 2"/>
+        <line x1="17.3" y1="17" x2="17.3" y2="31" stroke="${dark}" stroke-width="1.2"/>
+        <line x1="30.6" y1="17" x2="30.6" y2="31" stroke="${dark}" stroke-width="1.2"/>
+        <line x1="4" y1="17" x2="44" y2="31" stroke="${dark}" stroke-width="0.9" stroke-dasharray="3 3"/>
+      `;
     case 'dryer':
       return `
         <rect x="9" y="9" width="30" height="30" rx="3" fill="${c}" fill-opacity="0.82" stroke="${stroke}" stroke-width="1.4"/>
@@ -627,6 +673,57 @@ function _entitySpriteMarkup(type) {
         <rect x="10" y="7" width="28" height="34" rx="6" fill="#1e293b" stroke="${c}" stroke-width="2"/>
         <rect x="17" y="13" width="14" height="22" rx="7" fill="${c}" fill-opacity="0.25" stroke="${c}" stroke-width="1.5"/>
         <circle cx="24" cy="20" r="5" fill="${c}"/>
+      `;
+    case 'light_spot':
+      return `
+        <circle cx="24" cy="24" r="16" fill="${c}" fill-opacity="0.14"/>
+        <path d="M14 8h20l-4 12H18L14 8z" fill="#334155" stroke="${c}" stroke-width="1.8"/>
+        <path d="M18 20l-8 20h28l-8-20" fill="${c}" fill-opacity="0.35"/>
+      `;
+    case 'light_strip':
+      return `
+        <rect x="4" y="20" width="40" height="8" rx="4" fill="#1e293b" stroke="${c}" stroke-width="1.6"/>
+        <circle cx="10" cy="24" r="2" fill="${c}"/><circle cx="17" cy="24" r="2" fill="${c}"/><circle cx="24" cy="24" r="2" fill="${c}"/>
+        <circle cx="31" cy="24" r="2" fill="${c}"/><circle cx="38" cy="24" r="2" fill="${c}"/>
+        <rect x="4" y="14" width="40" height="20" rx="8" fill="${c}" fill-opacity="0.14"/>
+      `;
+    case 'light_tube':
+      return `
+        <rect x="4" y="12" width="40" height="24" rx="10" fill="${c}" fill-opacity="0.16"/>
+        <rect x="4" y="20" width="3" height="8" rx="1" fill="#94a3b8"/>
+        <rect x="41" y="20" width="3" height="8" rx="1" fill="#94a3b8"/>
+        <rect x="7" y="20.5" width="34" height="7" rx="3.5" fill="#f8fafc" stroke="#7dd3fc" stroke-width="1.4"/>
+      `;
+    case 'light_lamp':
+      return `
+        <circle cx="24" cy="17" r="15" fill="${c}" fill-opacity="0.14"/>
+        <path d="M16 6h16l5 14H11L16 6z" fill="${c}" stroke="#fef9c3" stroke-width="1.4"/>
+        <rect x="22.8" y="20" width="2.4" height="18" fill="#94a3b8"/>
+        <rect x="15" y="38" width="18" height="4" rx="2" fill="#64748b"/>
+      `;
+    case 'projector':
+      return `
+        <path d="M30 24l14-10v20z" fill="${c}" fill-opacity="0.22"/>
+        <rect x="4" y="15" width="30" height="18" rx="4" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <circle cx="25" cy="24" r="5.5" fill="#0f172a" stroke="${c}" stroke-width="1.6"/>
+        <circle cx="25" cy="24" r="2.2" fill="#e0f2fe"/>
+        <rect x="8" y="20" width="9" height="2" rx="1" fill="#475569"/><rect x="8" y="25" width="9" height="2" rx="1" fill="#475569"/>
+        <rect x="16" y="8" width="6" height="7" fill="#64748b"/>
+      `;
+    case 'plug':
+      return `
+        <rect x="9" y="9" width="30" height="30" rx="7" fill="#f8fafc" stroke="${c}" stroke-width="2"/>
+        <circle cx="24" cy="24" r="9" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.2"/>
+        <circle cx="20.5" cy="24" r="1.8" fill="#334155"/><circle cx="27.5" cy="24" r="1.8" fill="#334155"/>
+        <circle cx="34" cy="14" r="2" fill="${c}"/>
+      `;
+    case 'vacuum_dock':
+      return `
+        <rect x="12" y="4" width="24" height="10" rx="3" fill="#334155" stroke="${c}" stroke-width="1.6"/>
+        <circle cx="24" cy="9" r="1.8" fill="#22c55e"/>
+        <circle cx="24" cy="29" r="14" fill="#1e293b" stroke="${c}" stroke-width="2.2"/>
+        <circle cx="24" cy="24" r="3" fill="${c}"/>
+        <path d="M17 34h14" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
       `;
     case 'tv_wall':
       return `
@@ -762,5 +859,6 @@ export function entitySpriteSvg(type, size = 34) {
 }
 
 export function entitySpriteHtml(type, size = 34) {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" aria-hidden="true">${_entitySpriteMarkup(type)}</svg>`;
+  // xmlns lets the same string load as an <img>/data-URL (canvas sprites), not only inline
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" aria-hidden="true">${_entitySpriteMarkup(type)}</svg>`;
 }

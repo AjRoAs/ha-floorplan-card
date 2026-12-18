@@ -23,6 +23,7 @@ export const AESTHETIC_TYPES = [
   { id: 'table_rect',      label: 'Rect. Table',     category: 'living',  w: 140, d: 80,  h3d: 75,  color: '#8b6914' },
   { id: 'chair',           label: 'Chair',           category: 'living',  w: 50,  d: 50,  h3d: 80,  color: '#8b7355' },
   { id: 'tv',              label: 'TV Console',      category: 'living',  w: 150, d: 45,  h3d: 55,  color: '#475569' },
+  { id: 'tv_wall',         label: 'Wall TV',         category: 'living',  w: 125, d: 8,   h3d: 72,  color: '#0f172a' },
   { id: 'bookshelf',       label: 'Bookshelf',       category: 'living',  w: 120, d: 35,  h3d: 200, color: '#785a3a' },
   { id: 'fireplace',       label: 'Fireplace',       category: 'living',  w: 120, d: 45,  h3d: 110, color: '#57534e' },
   { id: 'piano',           label: 'Piano',           category: 'living',  w: 145, d: 60,  h3d: 105, color: '#1e293b' },
@@ -42,6 +43,9 @@ export const AESTHETIC_TYPES = [
   { id: 'microwave',       label: 'Microwave',       category: 'kitchen', w: 55,  d: 40,  h3d: 35,  color: '#475569' },
   { id: 'washer',          label: 'Washer',          category: 'kitchen', w: 60,  d: 60,  h3d: 85,  color: '#e2e8f0' },
   { id: 'dryer',           label: 'Dryer',           category: 'kitchen', w: 60,  d: 60,  h3d: 85,  color: '#cbd5e1' },
+  { id: 'kitchen_sink',    label: 'Kitchen Sink',    category: 'kitchen', w: 120, d: 60,  h3d: 90,  color: '#94a3b8' },
+  { id: 'oven',            label: 'Oven Column',     category: 'kitchen', w: 60,  d: 60,  h3d: 210, color: '#64748b' },
+  { id: 'upper_cabinet',   label: 'Wall Cabinet',    category: 'kitchen', w: 120, d: 35,  h3d: 70,  color: '#cbd5e1' },
   // Bath
   { id: 'bathtub',         label: 'Bathtub',         category: 'bath',    w: 75,  d: 175, h3d: 55,  color: '#cce8f4' },
   { id: 'shower',          label: 'Shower',          category: 'bath',    w: 90,  d: 90,  h3d: 210, color: '#bae6fd' },
@@ -57,6 +61,7 @@ export const AESTHETIC_TYPES = [
   { id: 'stairs',          label: 'Stairs',          category: 'decor',   w: 100, d: 200, h3d: 0,   color: '#999999' },
   { id: 'plant',           label: 'Plant',           category: 'decor',   w: 45,  d: 45,  h3d: 100, color: '#3a7d44' },
   { id: 'rug',             label: 'Rug',             category: 'decor',   w: 200, d: 140, h3d: 2,   color: '#9b59b6' },
+  { id: 'rug_round',       label: 'Round Rug',       category: 'decor',   w: 160, d: 160, h3d: 2,   color: '#c084fc' },
   { id: 'custom',          label: 'Custom',          category: 'decor',   w: 100, d: 100, h3d: 80,  color: '#607d8b' },
 ];
 
@@ -81,6 +86,8 @@ export const DIMENSIONS = {
 
   // Entity sizes
   SWITCH_HEIGHT: 110,
+  TV_WALL_MOUNT_HEIGHT: 110, // Bottom edge of a wall-mounted TV (cm)
+  UPPER_CABINET_ELEVATION: 145, // Bottom edge of kitchen wall cabinets (cm)
   SENSOR_SIZE: 10,
   LIGHT_BULB_SIZE: 15,
 
@@ -107,6 +114,9 @@ export const DIMENSIONS = {
     alarm: { x: 60, z: 25, height_offset: 0.55 },
     lock: { x: 60, z: 40, height_offset: 0.45 },
     vacuum: { x: 100, z: 100, height_offset: 0.08 },
+    vacuum_dock: { x: 30, z: 15, height_offset: 0.05 },
+    projector: { x: 100, z: 100, height_offset: 0.95 },
+    plug: { x: 40, z: 8, height_offset: 0.12 },
     access_point: { x: 100, z: 100, height_offset: 0.95 },
     desktop_pc: { x: 100, z: 80, height_offset: 0.38 },
     tablet: { x: 80, z: 30, height_offset: 0.52 },
@@ -193,6 +203,7 @@ export const DIMENSIONS = {
     POINT_DISTANCE: 2500,
     STRIP_DISTANCE: 2500,
     STRIP_LENGTH_DEFAULT: 100,
+    TUBE_LENGTH_DEFAULT: 120,
     MAX_INTENSITY_BULB: 50000,
     MAX_INTENSITY_SPOT: 120000,
     MAX_INTENSITY_STRIP: 40000,
@@ -229,9 +240,11 @@ export const COLORS = {
   GROUND: 0x333333,
   WINDOW_GLASS: 0xa5f3fc,
   WINDOW_GLASS_STROKE: "#64748b",
-  DOOR_FRAME: "#5a3b1d",
-  DOOR_LEAF: "#8b5a2b",
-  DOOR_STROKE: "#3e2723",
+  DOOR_FRAME: "#3f3f46",
+  DOOR_LEAF: "#c8a27a",
+  DOOR_STROKE: "#5b3a1e",
+  DOOR_HANDLE: "#e5e7eb",
+  DOOR_THRESHOLD: "rgba(241, 245, 249, 0.75)",
   WINDOW_SILL: "#f0f0f0",
   WINDOW_FRAME: "#333333",
   WALL_2D: "#333333",

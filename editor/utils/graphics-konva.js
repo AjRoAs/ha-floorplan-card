@@ -1,11 +1,14 @@
 import Konva from 'konva';
 import { getDoorSymbol, getWindowSymbol, arcPath } from '../../src/utils/graphics.js';
+import { COLORS } from '../../src/constants.js';
 
 // Default color maps for editor rendering
 const DOOR_COLORS = {
-  leaf: '#8B4513',
-  leafStroke: '#654321',
-  frame: '#5a3b1d',
+  leaf: COLORS.DOOR_LEAF,
+  leafStroke: COLORS.DOOR_STROKE,
+  frame: COLORS.DOOR_FRAME,
+  handle: COLORS.DOOR_HANDLE,
+  threshold: COLORS.DOOR_THRESHOLD,
 };
 
 const WINDOW_COLORS = {
@@ -84,9 +87,10 @@ export function renderWindowKonva(group, windowType, w, h, opts = {}) {
  */
 function _addShape(group, shape, colorMap, selStroke, selStrokeWidth, overrideStroke = false) {
   const fill = resolveColor(shape.fill, colorMap);
+  // Explicit `stroke: 'none'` means no outline; an absent stroke falls back to the selection stroke
   const stroke = overrideStroke
     ? selStroke
-    : (resolveColor(shape.stroke, colorMap) || selStroke);
+    : (resolveColor(shape.stroke, colorMap) || (shape.stroke === 'none' ? undefined : selStroke));
   const sw = overrideStroke
     ? Math.max(shape.strokeWidth ?? 1, selStrokeWidth)
     : (shape.strokeWidth ?? selStrokeWidth);
@@ -133,7 +137,7 @@ function _addShape(group, shape, colorMap, selStroke, selStrokeWidth, overrideSt
       group.add(new Konva.Circle({
         x: shape.cx, y: shape.cy,
         radius: shape.r,
-        fill, stroke,
+        fill, stroke, strokeWidth: shape.strokeWidth ?? 0, opacity,
       }));
       break;
 

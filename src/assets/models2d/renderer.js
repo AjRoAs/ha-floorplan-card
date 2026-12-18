@@ -17,6 +17,8 @@ const DOOR_COLOR_MAP = {
   leaf: toCssColor(COLORS.DOOR_LEAF),
   leafStroke: toCssColor(COLORS.DOOR_STROKE),
   frame: toCssColor(COLORS.DOOR_FRAME),
+  handle: toCssColor(COLORS.DOOR_HANDLE),
+  threshold: COLORS.DOOR_THRESHOLD,
   none: 'none',
 };
 
@@ -118,7 +120,7 @@ function _renderShape(shape, colorMap) {
 
     case 'circle':
       return svg`<circle cx="${shape.cx}" cy="${shape.cy}" r="${shape.r}"
-        fill="${fill}" stroke="${stroke}" />`;
+        fill="${fill}" stroke="${stroke}" stroke-width="${sw || 0}" opacity="${opacity ?? 1}" />`;
 
     case 'polygon':
       return svg`<polygon points="${_pointsStr(shape.points)}"

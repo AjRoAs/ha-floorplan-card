@@ -59,6 +59,7 @@ export function inferEntityType(entityId, stateObj) {
   const deviceClass = stateObj?.attributes?.device_class;
   if (domain === 'binary_sensor') return BINARY_SENSOR_TYPES[deviceClass] || 'sensor';
   if (domain === 'cover') return COVER_TYPES[deviceClass] || 'cover';
+  if (domain === 'switch' && deviceClass === 'outlet') return 'plug';
   if (domain === 'media_player') return MEDIA_TYPES[deviceClass] || 'media';
   return DOMAIN_TYPES[domain] || null;
 }

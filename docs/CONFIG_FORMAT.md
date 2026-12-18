@@ -229,7 +229,8 @@ type DoorType =
 interface EntityConfig {
   entity_id: string;
   room: string | null;
-  type: 'light' | 'climate' | 'cover' | 'camera' | 'sensor' | 'switch' | 'other';
+  type: 'light' | 'climate' | 'cover' | 'camera' | 'sensor' | 'switch' | 'plug'
+      | 'projector' | 'vacuum' | 'vacuum_dock' | 'other'; // + más tipos: ver ENTITY_POSITION_DEFAULTS
   x?: number;
   z?: number;
   height_offset?: number;  // fracción de la altura del muro (0-1, default 0.8)
@@ -237,11 +238,11 @@ interface EntityConfig {
   name_override?: string;  // nombre visible en tooltip 2D (default: entity_id)
   icon?: string;           // id de icono personalizado
   // Luces
-  light_type?: 'bulb' | 'spot' | 'strip';
+  light_type?: 'bulb' | 'spot' | 'strip' | 'tube' | 'lamp'; // tube = tubo fluorescente, lamp = lámpara de pie
   fov?: number;            // Spot: ángulo del cono en grados (ej. 90)
   fov_range?: number;      // Cámara: alcance del cono FOV en cm (ej. 300)
   target_offset?: { x?: number; z?: number }; // Spot y Cámara: dirección de foco
-  length?: number;         // Strip: longitud de la tira en cm
+  length?: number;         // Strip/Tube: longitud en cm (default 100 / 120)
   angle?: number;          // Strip: ángulo en grados
 }
 
@@ -261,7 +262,8 @@ interface AestheticConfig {
 type AestheticType =
   | 'sofa' | 'bed' | 'table_round' | 'table_rect' | 'chair'
   | 'bathtub' | 'toilet' | 'sink' | 'wardrobe'
-  | 'stairs' | 'plant' | 'rug' | 'custom';
+  | 'kitchen_sink' | 'oven' | 'upper_cabinet' | 'tv_wall'
+  | 'stairs' | 'plant' | 'rug' | 'rug_round' | 'custom'; // lista completa: AESTHETIC_TYPES en src/constants.js
 ```
 
 ---

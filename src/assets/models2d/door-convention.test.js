@@ -20,7 +20,7 @@ describe('door swing convention (2D symbol == editor == 3D)', () => {
 
     it(`single door opens ${label} with the arc centred on the hinge`, () => {
       const shapes = visible('single', true, swingOut);
-      const leaf = shapes.find((s) => s.type === 'rect');
+      const leaf = shapes.find((s) => s.role === 'leaf');
       const arc = shapes.find((s) => s.type === 'arc');
       expect(Math.sign(leaf.y + leaf.h / 2)).toBe(sign);
       expect([arc.cx, arc.cy, arc.r]).toEqual([-W / 2, 0, W]);

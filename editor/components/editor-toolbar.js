@@ -626,6 +626,7 @@ export class EditorToolbar extends LitElement {
               <div class="shortcut-row"><span>${t('editor.shortcuts.nudge')}</span><kbd>↑ ↓ ← →</kbd></div>
               <div class="shortcut-row"><span>${t('editor.shortcuts.nudgeFine')}</span><kbd>Shift + ↑↓←→</kbd></div>
               <div class="shortcut-row"><span>${t('editor.shortcuts.rotate15')}</span><kbd>Q / E</kbd></div>
+              <div class="shortcut-row"><span>${t('editor.shortcuts.rotateWheel')}</span><kbd>Alt + Wheel</kbd></div>
               <div class="shortcut-row"><span>${t('editor.shortcuts.rotate90')}</span><kbd>R</kbd></div>
               <div class="shortcut-row"><span>${t('editor.shortcuts.duplicate')}</span><kbd>Ctrl + D</kbd></div>
               <div class="shortcut-row"><span>${t('editor.shortcuts.delete')}</span><kbd>Del / Backspace</kbd></div>

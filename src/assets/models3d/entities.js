@@ -296,8 +296,37 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
     bar.position.y = h - 18;
     bar.userData.type = 'device-accent';
     grp.add(bar);
-  } else if (type === 'vacuum') {
+  } else if (type === 'projector') {
+    const mount = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 12, 8), bodyMat);
+    mount.position.y = 6;
+    grp.add(mount);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(32, 11, 26), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 }));
+    box.castShadow = true;
+    grp.add(box);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.5, 3, 16), glowMat);
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(8, 0, 14);
+    lens.userData.type = 'device-accent';
+    grp.add(lens);
+  } else if (type === 'plug') {
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(8, 8, 1.5), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
+    grp.add(plate);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(6, 6, 4), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 }));
+    body.position.z = 2.5;
+    grp.add(body);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), glowMat);
+    led.position.set(2, 2, 4.6);
+    led.userData.type = 'device-accent';
+    grp.add(led);
+  } else if (type === 'vacuum' || type === 'vacuum_dock') {
     grp.position.y = yOffset;
+    if (type === 'vacuum_dock') {
+      // Charging dock behind the robot (local -z)
+      const dock = new THREE.Mesh(new THREE.BoxGeometry(30, 12, 10), bodyMat);
+      dock.position.set(0, 6, -22);
+      dock.castShadow = true;
+      grp.add(dock);
+    }
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(17, 17, 9, 20), bodyMat);
     disc.position.y = 4.5;
     disc.castShadow = true;
@@ -436,7 +465,8 @@ function _addClimateGeometry(grp) {
 function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
   let hRatio = 0.8;
   if (resolvedEnt.light_type === 'spot') hRatio = 0.98;
-  if (resolvedEnt.light_type === 'strip') hRatio = 0.95;
+  if (resolvedEnt.light_type === 'strip' || resolvedEnt.light_type === 'tube') hRatio = 0.95;
+  if (resolvedEnt.light_type === 'lamp') hRatio = 0.6;
   if (typeof resolvedEnt.height_offset === 'number') hRatio = resolvedEnt.height_offset;
 
   const y = yOffset + hRatio * WALL_HEIGHT;
@@ -479,13 +509,16 @@ function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
     lens.position.y = -(sz * 0.7) / 2 - 0.1;
     simpleFixture.add(lens);
     bulbMesh = lens;
-  } else if (resolvedEnt.light_type === 'strip') {
+  } else if (resolvedEnt.light_type === 'strip' || resolvedEnt.light_type === 'tube') {
+    const isTube = resolvedEnt.light_type === 'tube';
     light = new THREE.PointLight(DIMENSIONS.ENTITIES_3D.LIGHT_COLOR, 0, DIMENSIONS.ENTITIES_3D.STRIP_DISTANCE, 2);
     light.position.set(x, y, z);
     view.modelGroup.add(light);
 
-    const len = resolvedEnt.length ?? DIMENSIONS.ENTITIES_3D.STRIP_LENGTH_DEFAULT;
-    const geom = new THREE.BoxGeometry(len, 3, 3);
+    const len = resolvedEnt.length
+      ?? (isTube ? DIMENSIONS.ENTITIES_3D.TUBE_LENGTH_DEFAULT : DIMENSIONS.ENTITIES_3D.STRIP_LENGTH_DEFAULT);
+    // Tube: 4 cm cylinder laid along local X
+    const geom = isTube ? new THREE.CylinderGeometry(2, 2, len, 12).rotateZ(Math.PI / 2) : new THREE.BoxGeometry(len, 3, 3);
     const mat = new THREE.MeshStandardMaterial({ color: COLORS.WALL, emissive: COLORS.BLACK });
     const stripMesh = new THREE.Mesh(geom, mat);
     stripMesh.position.set(x, y, z);
@@ -495,6 +528,29 @@ function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
     view.modelGroup.add(stripMesh);
     mesh = stripMesh;
     bulbMesh = stripMesh;
+  } else if (resolvedEnt.light_type === 'lamp') {
+    // Floor lamp: pole from the floor up to a shade; the light sits inside the shade
+    light = new THREE.PointLight(DIMENSIONS.ENTITIES_3D.LIGHT_COLOR, 0, DIMENSIONS.ENTITIES_3D.POINT_DISTANCE, 2);
+    light.position.set(x, y, z);
+    view.modelGroup.add(light);
+
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 });
+    const poleH = Math.max(10, y - yOffset - 10);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(14, 16, 3, 20), poleMat);
+    base.position.set(x, yOffset + 1.5, z);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, poleH, 10), poleMat);
+    pole.position.set(x, yOffset + poleH / 2, z);
+    pole.castShadow = true;
+    view.modelGroup.add(base, pole);
+
+    const shade = new THREE.Mesh(
+      new THREE.CylinderGeometry(12, 20, 26, 20, 1, true),
+      new THREE.MeshStandardMaterial({ color: COLORS.WALL, emissive: COLORS.BLACK, side: THREE.DoubleSide, roughness: 0.8 })
+    );
+    shade.position.set(x, y + 3, z);
+    view.modelGroup.add(shade);
+    mesh = shade;
+    bulbMesh = shade;
   } else {
     light = new THREE.PointLight(DIMENSIONS.ENTITIES_3D.LIGHT_COLOR, 0, DIMENSIONS.ENTITIES_3D.POINT_DISTANCE, 2);
     light.position.set(x, y, z);
@@ -526,7 +582,7 @@ function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
   });
   const glowSprite = new THREE.Sprite(glowMat);
   glowSprite.position.set(x, y, z);
-  const glowSize = resolvedEnt.light_type === 'strip' ? 90 : 72;
+  const glowSize = resolvedEnt.light_type === 'strip' || resolvedEnt.light_type === 'tube' ? 90 : 72;
   glowSprite.scale.set(glowSize, glowSize, 1);
   glowSprite.visible = false;
   view.modelGroup.add(glowSprite);

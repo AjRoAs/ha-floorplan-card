@@ -53,6 +53,8 @@ export const icons = {
   tablet: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v14h16V5H4zm14 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>`,
   person: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="7" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6v1H4v-1z"/></svg>`,
   garage: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M22 9L12 2 2 9v11h3v-9h14v9h3V9zM7 13h10v2H7v-2zm0 4h10v2H7v-2z"/></svg>`,
+  projector: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M4 8h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-1v1h-2v-1H7v1H5v-1H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zm11 2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM5 11v1h4v-1H5zM11 3h2v4h-2V3z"/></svg>`,
+  plug: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm3 6a1 1 0 0 0-1 1v3h2v-3a1 1 0 0 0-1-1zm6 0a1 1 0 0 0-1 1v3h2v-3a1 1 0 0 0-1-1zm-3 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>`,
   gate: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M2 6h2v12H2V6zm18 0h2v12h-2V6zM5 8h6v2H5V8zm8 0h6v2h-6V8zM5 14h6v2H5v-2zm8 0h6v2h-6v-2zM7 6h2v12H7V6zm8 0h2v12h-2V6z"/></svg>`,
 };
 
@@ -62,11 +64,13 @@ export function getIcon(name, isActive = true, type = null) {
   if (t === 'garage_door' || n.includes('garage')) return icons.garage;
   if (t === 'auto_gate' || n.includes('gate') || n.includes('porton')) return icons.gate;
   if (t === 'auto_door') return icons.door_sensor;
+  if (t === 'projector' || n.includes('projector') || n.includes('proyector')) return icons.projector;
+  if (t === 'plug' || n.includes('plug') || n.includes('enchufe') || n.includes('outlet')) return icons.plug;
   if (t === 'tv' || t === 'tv_wall' || n.includes('tv') || n.includes('television')) return icons.tv;
   if (t === 'speaker' || t === 'speaker_ceiling' || n.includes('speaker') || n.includes('parlante') || n.includes('sonos') || n.includes('homepod') || n.includes('echo')) return icons.speaker;
   if (t === 'media' || t === 'media_player' || n.startsWith('media_player.')) return icons.media;
   if (t === 'fan' || t === 'fan_ceiling' || t === 'fan_pedestal' || n.startsWith('fan.')) return icons.fan;
-  if (t === 'vacuum' || n.startsWith('vacuum.')) return icons.vacuum;
+  if (t === 'vacuum' || t === 'vacuum_dock' || n.startsWith('vacuum.')) return icons.vacuum;
   if (t === 'ac_wall' || t === 'ac_portable') return icons.ac;
   if (t === 'motion_sensor' || n.includes('motion') || n.includes('occupancy')) return icons.motion;
   if (t === 'door_sensor' || n.includes('door') || n.includes('contact')) return icons.door_sensor;

@@ -4,9 +4,13 @@ import { AESTHETIC_TYPES } from '../../src/constants.js';
 import { t } from '../../src/i18n/index.js';
 import { uiIcon, entitySpriteSvg, furnitureSpriteSvg, ENTITY_COLORS } from '../utils/icons.js';
 
+// 1×1 transparent GIF: suppresses the native drag snapshot
+const EMPTY_DRAG_IMAGE = new Image();
+EMPTY_DRAG_IMAGE.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
 const ENTITY_GROUPS = [
-  { key: 'control',  ids: ['light', 'climate', 'ac_wall', 'ac_portable', 'fan_ceiling', 'fan_pedestal', 'cover', 'auto_door', 'auto_gate', 'garage_door', 'switch'] },
-  { key: 'media',    ids: ['tv', 'tv_wall', 'speaker', 'speaker_ceiling', 'media', 'vacuum'] },
+  { key: 'control',  ids: ['light', 'light_spot', 'light_strip', 'light_tube', 'light_lamp', 'climate', 'ac_wall', 'ac_portable', 'fan_ceiling', 'fan_pedestal', 'cover', 'auto_door', 'auto_gate', 'garage_door', 'switch', 'plug'] },
+  { key: 'media',    ids: ['tv', 'projector', 'speaker', 'speaker_ceiling', 'media', 'vacuum', 'vacuum_dock'] },
   { key: 'security', ids: ['camera', 'alarm', 'lock', 'motion_sensor', 'door_sensor', 'sensor'] },
   { key: 'tech',     ids: ['access_point', 'desktop_pc', 'tablet', 'person', 'other'] },
 ];
@@ -209,6 +213,14 @@ export class SpritesPanel extends LitElement {
   _onDragStart(e, kind, type) {
     e.dataTransfer.effectAllowed = 'copy';
     e.dataTransfer.setData('application/x-floorplan-sprite', JSON.stringify({ kind, type }));
+    // The canvas draws a real-scale ghost instead of the browser's tile snapshot
+    e.dataTransfer.setDragImage(EMPTY_DRAG_IMAGE, 0, 0);
+    store.setActivePreset(kind, type);
+  }
+
+  _onDragEnd(e) {
+    // Drop cancelled (Esc or released outside the canvas): disarm the placement tool
+    if (e.dataTransfer.dropEffect === 'none') store.setUI({ activeTool: 'select', pendingPreset: null });
   }
 
   _buildSections() {
@@ -288,7 +300,8 @@ export class SpritesPanel extends LitElement {
                        draggable="true"
                        title="${item.label}${item.dim ? ` (${item.dim} cm)` : ''}"
                        @click="${() => this._armPreset(item.kind, item.id)}"
-                       @dragstart="${(e) => this._onDragStart(e, item.kind, item.id)}">
+                       @dragstart="${(e) => this._onDragStart(e, item.kind, item.id)}"
+                       @dragend="${(e) => this._onDragEnd(e)}">
                     <div class="sprite-thumb">
                       ${item.kind === 'entity'
                         ? entitySpriteSvg(item.id, 34)

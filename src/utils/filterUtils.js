@@ -11,11 +11,11 @@ export function getEntityFilterType(entity) {
   const type = entity.type;
   const id = (entity.entity_id || "").toLowerCase();
   if (type === "light" || id.startsWith("light.")) return "light";
-  if (["media", "tv", "tv_wall", "speaker", "speaker_ceiling", "media_player", "tablet"].includes(type) || id.startsWith("media_player.")) return "media";
+  if (["media", "tv", "tv_wall", "speaker", "speaker_ceiling", "projector", "media_player", "tablet"].includes(type) || id.startsWith("media_player.")) return "media";
   if (["cover", "auto_door", "auto_gate", "garage_door"].includes(type) || id.startsWith("cover.")) return "cover";
   if (["climate", "ac_wall", "ac_portable", "fan", "fan_ceiling", "fan_pedestal"].includes(type) || id.startsWith("climate.") || id.startsWith("fan.")) return "climate";
   if (["sensor", "motion_sensor", "door_sensor"].includes(type) || id.startsWith("sensor.")) return "sensor";
-  if (type === "switch" || id.startsWith("switch.")) return "switch";
+  if (type === "switch" || type === "plug" || id.startsWith("switch.")) return "switch";
   if (type === "camera" || id.startsWith("camera.")) return "camera";
   return "other";
 }

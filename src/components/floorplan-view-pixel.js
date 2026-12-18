@@ -1213,7 +1213,7 @@ export class FloorplanViewPixel extends LitElement {
       const rot = item.rot || 0;
       const color = item.color || AESTHETIC_COLOR_MAP.get(item.type) || '#8b7355';
       const p = this._project(wx, wz, 0, proj);
-      const isRug = item.type === 'rug';
+      const isRug = item.type === 'rug' || item.type === 'rug_round';
       const linkedState = item.entity_id ? this.entities?.[item.entity_id] : null;
       const linkedActive = Boolean(linkedState && isEntityActive(linkedState));
 
@@ -1321,6 +1321,7 @@ export class FloorplanViewPixel extends LitElement {
   _drawPixelFurniture(ctx, proj, type, wx, wz, w, d, rot, color) {
     switch (type) {
       case 'rug':
+      case 'rug_round':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 2, color, { outline: _shade(color, 0.55), rot });
         this._drawIsoBox(ctx, proj, wx, wz, w * 0.72, d * 0.72, 2, 1, _shade(color, 1.22), { outline: null, rot });
         break;
@@ -1350,6 +1351,13 @@ export class FloorplanViewPixel extends LitElement {
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 24, color, { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w * 0.78, 8, 24, 34, '#0f172a', { rot, oz: -d / 2 + 8 });
         const p = this._project(wx, wz, 42, proj);
+        ctx.fillStyle = (Math.floor(this._animTime * 3) % 2 === 0) ? '#38bdf8' : '#818cf8';
+        ctx.fillRect(p.x - 8, p.y - 4, 16, 8);
+        break;
+      }
+      case 'tv_wall': {
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 30, 34, color, { rot });
+        const p = this._project(wx, wz, 47, proj);
         ctx.fillStyle = (Math.floor(this._animTime * 3) % 2 === 0) ? '#38bdf8' : '#818cf8';
         ctx.fillRect(p.x - 8, p.y - 4, 16, 8);
         break;
@@ -1455,6 +1463,16 @@ export class FloorplanViewPixel extends LitElement {
         ctx.fillRect(p.x - 2, p.y - 6 - smoke, 4, 4);
         break;
       }
+      case 'kitchen_sink':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 44, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.5, d * 0.5, 44, 1, '#38bdf8', { outline: '#0284c7', rot });
+        break;
+      case 'oven':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 100, color, { rot });
+        break;
+      case 'upper_cabinet':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 70, 30, color, { rot });
+        break;
       case 'kitchen_island':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 44, color, { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w * 1.04, d * 1.04, 44, 4, '#e2e8f0', { rot });
@@ -1626,7 +1644,17 @@ export class FloorplanViewPixel extends LitElement {
         W: '#fed7aa',
         D: '#9a3412',
       }, px, y, step);
-    } else if (type === 'tv' || type === 'tv_wall' || type === 'desktop_pc' || type === 'tablet') {
+    } else if (type === 'tv' || type === 'tv_wall' || type === 'desktop_pc' || type === 'tablet' || type === 'projector') {
+      if (type === 'projector' && isActive) {
+        // Light beam cone under the projector
+        ctx.fillStyle = 'rgba(167, 139, 250, 0.25)';
+        ctx.beginPath();
+        ctx.moveTo(px, y);
+        ctx.lineTo(px - 14, y + 22);
+        ctx.lineTo(px + 14, y + 22);
+        ctx.closePath();
+        ctx.fill();
+      }
       const alt = Math.floor(t * 3) % 2 === 0;
       this._drawSprite(ctx, SPRITE_TV, {
         o: '#020617',
@@ -1693,7 +1721,13 @@ export class FloorplanViewPixel extends LitElement {
       ctx.fillRect(px + 2, y - 7, 2, 2);
       ctx.fillStyle = isActive ? '#4ade80' : '#64748b';
       ctx.fillRect(px - 4, y - 1, 8, 9);
-    } else if (type === 'vacuum') {
+    } else if (type === 'vacuum' || type === 'vacuum_dock') {
+      if (type === 'vacuum_dock') {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(px - 8, y - 16, 16, 6);
+        ctx.fillStyle = isActive ? '#818cf8' : '#22c55e';
+        ctx.fillRect(px - 2, y - 14, 4, 2);
+      }
       this._drawSprite(ctx, SPRITE_VACUUM, {
         o: '#020617',
         D: '#1e293b',
@@ -1704,7 +1738,7 @@ export class FloorplanViewPixel extends LitElement {
       this._drawSprite(ctx, SPRITE_SWITCH, {
         o: '#0f172a',
         W: '#f8fafc',
-        C: isActive ? '#34d399' : '#64748b',
+        C: isActive ? (type === 'plug' ? '#84cc16' : '#34d399') : '#64748b',
       }, px, y, step);
     }
   }

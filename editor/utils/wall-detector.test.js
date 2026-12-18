@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { findNearestWall } from './wall-detector.js';
+import { findNearestWall, reattachOpenings } from './wall-detector.js';
 
 describe('findNearestWall', () => {
   const rooms = [
@@ -226,5 +226,29 @@ describe('snapOpeningToWall', () => {
 
   it('returns null away from walls', () => {
     expect(snapOpeningToWall([a], { x: 200, y: 150 }, 90, 0)).toBeNull();
+  });
+});
+
+describe('reattachOpenings', () => {
+  const before = [{ id: 'a', points: [[0, 0], [200, 0], [200, 100], [0, 100]] }];
+
+  it('keeps the distance to the wall end that did not move', () => {
+    // corner (200,0) moves to (300,0): the door stays 100 cm from the fixed (0,0) end
+    const after = [{ id: 'a', points: [[0, 0], [300, 0], [200, 100], [0, 100]] }];
+    const res = reattachOpenings(before, after, [{ x: 100, z: 0, w: 80, rot: 0 }]);
+    expect(res[0]).toMatchObject({ x: 100, z: 0, rot: 0 });
+  });
+
+  it('follows a translated wall and leaves other openings alone', () => {
+    const after = [{ id: 'a', points: [[0, -20], [200, -20], [200, 100], [0, 100]] }];
+    const res = reattachOpenings(before, after, [{ x: 100, z: 0, rot: 0 }, { x: 0, z: 50, rot: 90 }]);
+    expect(res[0]).toMatchObject({ x: 100, z: -20 });
+    expect(res[1]).toMatchObject({ x: 0, z: 50, rot: 90 });
+  });
+
+  it('returns null when vertex count changed or nothing is attached', () => {
+    const inserted = [{ id: 'a', points: [[0, 0], [100, 0], [200, 0], [200, 100], [0, 100]] }];
+    expect(reattachOpenings(before, inserted, [{ x: 100, z: 0 }])).toBeNull();
+    expect(reattachOpenings(before, before.map(r => ({ ...r, points: r.points.map(p => [...p]) })), [{ x: 100, z: 0 }])).toBeNull();
   });
 });

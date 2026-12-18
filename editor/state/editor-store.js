@@ -1,5 +1,6 @@
 // Simple reactive store using EventTarget
 import { history } from './history.js';
+import { reattachOpenings } from '../utils/wall-detector.js';
 import { FLOOR_DEFAULTS } from '../constants.js';
 import { t } from '../../src/i18n/index.js';
 
@@ -72,6 +73,7 @@ export class EditorStore extends EventTarget {
         grid: { size: 10, snap: true, visible: true },
         angleSnap: 15, // 0=off, 15, 45, 90 degrees
         editPoints: false, // show vertex+wall handles on selected room
+        isolatedRoomId: null, // room focus mode: only this room's contents are editable
         zoom: 1,
         pan: { x: 0, y: 0 },
         mousePos: { x: 0, y: 0 },
@@ -112,6 +114,16 @@ export class EditorStore extends EventTarget {
       }
     }
     
+    // Room geometry edits drag the openings on the edited walls along, unless the caller
+    // already positions them (room move, YAML/import, history restore).
+    if ('rooms' in filtered && !('doors' in filtered) && !('windows' in filtered) && !('floors' in filtered)) {
+      const prevRooms = this.state.config.rooms;
+      const doors = reattachOpenings(prevRooms, filtered.rooms, this.state.config.doors);
+      const windows = reattachOpenings(prevRooms, filtered.rooms, this.state.config.windows);
+      if (doors) filtered.doors = doors;
+      if (windows) filtered.windows = windows;
+    }
+
     this.state.config = { ...this.state.config, ...filtered };
 
     // When floors[] is replaced wholesale (e.g. YAML import), reset floor index
@@ -138,7 +150,7 @@ export class EditorStore extends EventTarget {
     }
 
     this._configRevision++;
-    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config', keys: Object.keys(updates) } }));
+    this.dispatchEvent(new CustomEvent('change', { detail: { type: 'config', keys: Object.keys(filtered) } }));
   }
 
   /**
@@ -921,6 +933,15 @@ export class EditorStore extends EventTarget {
   endTransaction() {
     this._inTransaction = false;
     this._historyCheckpointed = false;
+  }
+
+  /** Abort the current transaction: restore its checkpoint without leaving a redo entry. */
+  cancelTransaction() {
+    if (!this._inTransaction) return;
+    this.endTransaction();
+    this.undo();
+    history.redoStack.pop();
+    this.updateHistoryUI();
   }
 
   get inTransaction() {

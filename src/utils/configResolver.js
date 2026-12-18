@@ -262,10 +262,11 @@ export function resolveEntityPosition(entity) {
     // Use explicit coordinates if provided, otherwise use type defaults
     x: entity.x !== undefined ? entity.x : typeDefaults.x,
     z: entity.z !== undefined ? entity.z : typeDefaults.z,
+    // Light variants (spot/strip/tube/lamp) keep their own mounting height from the 3D builder
     height_offset:
       entity.height_offset !== undefined
         ? entity.height_offset
-        : typeDefaults.height_offset,
+        : (entity.type === 'light' && entity.light_type && entity.light_type !== 'bulb' ? undefined : typeDefaults.height_offset),
   };
   if (usedDefaultPos) {
     Object.defineProperty(resolved, '_defaultPos', { value: true, enumerable: false });

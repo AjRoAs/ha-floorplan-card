@@ -18,16 +18,19 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
 } = {}) {
   const hw = w / 2;
   const hd = d / 2;
-  const isRound = type === 'table_round' || type === 'plant' || type === 'tree' || type === 'side_table';
-  const fillOpacity = isGhost ? 0.45 : (type === 'rug' || type === 'pool' ? 0.65 : 0.84);
+  const isRound = type === 'table_round' || type === 'plant' || type === 'tree' || type === 'side_table' || type === 'rug_round';
+  const isRug = type === 'rug' || type === 'rug_round';
+  const fillOpacity = isGhost ? 0.45 : (isRug || type === 'pool' ? 0.65 : 0.84);
   const dark = 'rgba(0,0,0,0.34)';
   const subtle = 'rgba(0,0,0,0.2)';
   const light = 'rgba(255,255,255,0.28)';
   const sheen = 'rgba(224,242,254,0.62)';
-  const shadowProps = isGhost || type === 'rug' ? {} : {
+  const shadowProps = isGhost || isRug ? {} : {
     shadowColor: 'rgba(0,0,0,0.35)',
     shadowBlur: 5,
     shadowOffset: { x: 1.5, y: 2.5 },
+    shadowForStrokeEnabled: false,
+    perfectDrawEnabled: false,
   };
 
   // Base footprint shape
@@ -39,6 +42,7 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
       opacity: fillOpacity,
       stroke,
       strokeWidth,
+      dash: isRug ? [6, 3] : undefined,
       ...shadowProps,
     }));
   } else {
@@ -51,7 +55,7 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
       opacity: fillOpacity,
       stroke,
       strokeWidth,
-      dash: type === 'rug' ? [6, 3] : undefined,
+      dash: type === 'rug' || type === 'upper_cabinet' ? [6, 3] : undefined,
       cornerRadius: type === 'sofa' || type === 'armchair' || type === 'car' ? 10 : type === 'rug' || type === 'pool' ? 6 : type === 'chair' ? 6 : 3,
       ...shadowProps,
     }));
@@ -106,14 +110,14 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
 
     case 'table_round': {
       const r = Math.max(2, Math.min(hw, hd));
-      group.add(new Konva.Circle({ radius: Math.max(1, r - 6), stroke: dark, strokeWidth: 1.2, fill: 'none', listening: false }));
+      group.add(new Konva.Circle({ radius: Math.max(1, r - 6), stroke: dark, strokeWidth: 1.2, listening: false }));
       group.add(new Konva.Circle({ radius: Math.max(2, r * 0.22), fill: subtle, stroke: dark, strokeWidth: 1, listening: false }));
       break;
     }
 
     case 'table_rect': {
       const inset = Math.min(8, w * 0.08, d * 0.1);
-      group.add(new Konva.Rect({ x: -hw + inset, y: -hd + inset, width: Math.max(2, w - inset * 2), height: Math.max(2, d - inset * 2), fill: 'none', stroke: dark, strokeWidth: 1.2, cornerRadius: 2, listening: false }));
+      group.add(new Konva.Rect({ x: -hw + inset, y: -hd + inset, width: Math.max(2, w - inset * 2), height: Math.max(2, d - inset * 2), stroke: dark, strokeWidth: 1.2, cornerRadius: 2, listening: false }));
       // Subtle wood grain lines
       group.add(new Konva.Line({ points: [-hw + inset + 4, -hd * 0.25, hw - inset - 4, -hd * 0.25], stroke: light, strokeWidth: 1, opacity: 0.5, listening: false }));
       group.add(new Konva.Line({ points: [-hw + inset + 4, hd * 0.25, hw - inset - 4, hd * 0.25], stroke: light, strokeWidth: 1, opacity: 0.5, listening: false }));
@@ -145,6 +149,51 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
       group.add(new Konva.Rect({ x: -scrW / 2, y: -hd + d * 0.18, width: scrW, height: Math.max(4, d * 0.2), fill: '#0f172a', stroke: '#38bdf8', strokeWidth: 1.2, cornerRadius: 1.5, listening: false }));
       // Console drawer divider
       group.add(new Konva.Line({ points: [-hw + 6, hd * 0.4, hw - 6, hd * 0.4], stroke: dark, strokeWidth: 1.2, listening: false }));
+      break;
+    }
+
+    case 'rug_round': {
+      const r = Math.max(2, Math.min(hw, hd));
+      group.add(new Konva.Circle({ radius: Math.max(1, r * 0.72), stroke: 'rgba(255,255,255,0.42)', strokeWidth: 1.4, listening: false }));
+      group.add(new Konva.Circle({ radius: Math.max(1, r * 0.22), fill: light, stroke: 'rgba(255,255,255,0.42)', strokeWidth: 1, listening: false }));
+      break;
+    }
+
+    case 'kitchen_sink': {
+      group.add(new Konva.Rect({ x: -hw, y: -hd, width: w, height: Math.max(4, d * 0.12), fill: dark, listening: false }));
+      const bW = Math.max(6, w * 0.36);
+      const bH = Math.max(6, d * 0.56);
+      [-1, 1].forEach((s) => {
+        const bx = s < 0 ? -bW - 3 : 3;
+        group.add(new Konva.Rect({ x: bx, y: -hd + d * 0.26, width: bW, height: bH, fill: sheen, stroke: dark, strokeWidth: 1.1, cornerRadius: 3, listening: false }));
+        group.add(new Konva.Circle({ x: bx + bW / 2, y: -hd + d * 0.26 + bH / 2, radius: 2.2, fill: dark, listening: false }));
+      });
+      // Faucet on the back edge
+      group.add(new Konva.Line({ points: [0, -hd + 2, 0, -hd + d * 0.24], stroke: '#e2e8f0', strokeWidth: 2.4, lineCap: 'round', listening: false }));
+      break;
+    }
+
+    case 'oven': {
+      // Oven door glass + handle on the front (+y) edge
+      group.add(new Konva.Rect({ x: -hw + w * 0.15, y: -hd + d * 0.18, width: w * 0.7, height: d * 0.45, fill: '#0f172a', opacity: 0.75, stroke: '#fb923c', strokeWidth: 1, cornerRadius: 2, listening: false }));
+      group.add(new Konva.Line({ points: [-hw + w * 0.2, hd - 5, hw - w * 0.2, hd - 5], stroke: light, strokeWidth: 2, lineCap: 'round', listening: false }));
+      break;
+    }
+
+    case 'upper_cabinet': {
+      // Wall-mounted: dashed outline reads as "above head height" in plan
+      const doors = Math.max(1, Math.round(w / 40));
+      for (let i = 1; i < doors; i++) {
+        const sx = -hw + (w * i) / doors;
+        group.add(new Konva.Line({ points: [sx, -hd + 2, sx, hd - 2], stroke: dark, strokeWidth: 1.2, listening: false }));
+      }
+      group.add(new Konva.Line({ points: [-hw, -hd, hw, hd], stroke: subtle, strokeWidth: 1, dash: [4, 4], listening: false }));
+      break;
+    }
+
+    case 'tv_wall': {
+      // Screen face along the front (+y) edge
+      group.add(new Konva.Line({ points: [-hw + 2, hd, hw - 2, hd], stroke: '#38bdf8', strokeWidth: 2, lineCap: 'round', listening: false }));
       break;
     }
 
@@ -189,7 +238,7 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
       ];
       burners.forEach(([bx, by, br]) => {
         group.add(new Konva.Circle({ x: bx, y: by, radius: br, fill: '#1e293b', stroke: 'rgba(255,255,255,0.55)', strokeWidth: 1.2, listening: false }));
-        group.add(new Konva.Circle({ x: bx, y: by, radius: br * 0.45, fill: 'none', stroke: 'rgba(255,255,255,0.35)', strokeWidth: 0.9, listening: false }));
+        group.add(new Konva.Circle({ x: bx, y: by, radius: br * 0.45, stroke: 'rgba(255,255,255,0.35)', strokeWidth: 0.9, listening: false }));
       });
       // Control knob bar
       group.add(new Konva.Rect({ x: -hw + 4, y: hd - 6, width: Math.max(2, w - 8), height: 4, fill: dark, cornerRadius: 1, listening: false }));
@@ -241,7 +290,7 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
       // Center drain
       group.add(new Konva.Circle({ x: 0, y: 0, radius: 5, fill: dark, stroke: 'rgba(255,255,255,0.65)', strokeWidth: 1.2, listening: false }));
       // Showerhead in corner
-      group.add(new Konva.Circle({ x: -hw + 14, y: -hd + 14, radius: 6, fill: 'none', stroke: '#475569', strokeWidth: 1.6, listening: false }));
+      group.add(new Konva.Circle({ x: -hw + 14, y: -hd + 14, radius: 6, stroke: '#475569', strokeWidth: 1.6, listening: false }));
       // Glass enclosure highlight on two sides
       group.add(new Konva.Line({ points: [-hw, hd, hw, hd, hw, -hd], stroke: '#38bdf8', strokeWidth: 2.5, listening: false }));
       break;
@@ -311,7 +360,7 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
         y: -hd + inset,
         width: Math.max(2, w - inset * 2),
         height: Math.max(2, d - inset * 2),
-        fill: 'none',
+       
         stroke: 'rgba(255,255,255,0.42)',
         strokeWidth: 1.4,
         cornerRadius: 3,
@@ -342,7 +391,7 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
 
     case 'coffee_table': {
       const inset = Math.min(8, w * 0.1, d * 0.12);
-      group.add(new Konva.Rect({ x: -hw + inset, y: -hd + inset, width: Math.max(2, w - inset * 2), height: Math.max(2, d - inset * 2), fill: 'none', stroke: dark, strokeWidth: 1.1, cornerRadius: 3, listening: false }));
+      group.add(new Konva.Rect({ x: -hw + inset, y: -hd + inset, width: Math.max(2, w - inset * 2), height: Math.max(2, d - inset * 2), stroke: dark, strokeWidth: 1.1, cornerRadius: 3, listening: false }));
       // Book & mug accent
       group.add(new Konva.Rect({ x: -w * 0.26, y: -d * 0.18, width: Math.min(24, w * 0.24), height: Math.min(16, d * 0.34), fill: 'rgba(248,250,252,0.75)', stroke: subtle, strokeWidth: 0.9, cornerRadius: 1.5, listening: false }));
       group.add(new Konva.Circle({ x: w * 0.22, y: d * 0.05, radius: Math.min(6, d * 0.12), fill: sheen, stroke: dark, strokeWidth: 1, listening: false }));
@@ -401,7 +450,7 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
       group.add(new Konva.Rect({ x: -hw + pad, y: -hd + pad, width: Math.max(4, w - pad * 2), height: Math.max(4, d - pad * 2), fill: sheen, stroke: dark, strokeWidth: 1, cornerRadius: 3, listening: false }));
       group.add(new Konva.Rect({ x: -hw + pad + 4, y: -hd + pad + 4, width: Math.max(4, w * 0.2), height: Math.max(4, d - pad * 2 - 8), fill: 'rgba(255,255,255,0.85)', cornerRadius: 4, listening: false }));
       // Slatted rails
-      group.add(new Konva.Rect({ x: -hw + 1, y: -hd + 1, width: w - 2, height: d - 2, fill: 'none', stroke: 'rgba(255,255,255,0.75)', strokeWidth: 2, dash: [4, 4], cornerRadius: 3, listening: false }));
+      group.add(new Konva.Rect({ x: -hw + 1, y: -hd + 1, width: w - 2, height: d - 2, stroke: 'rgba(255,255,255,0.75)', strokeWidth: 2, dash: [4, 4], cornerRadius: 3, listening: false }));
       break;
     }
 
@@ -419,15 +468,15 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
 
     case 'dishwasher': {
       group.add(new Konva.Line({ points: [-hw + 4, hd - 6, hw - 4, hd - 6], stroke: dark, strokeWidth: 2, listening: false }));
-      group.add(new Konva.Circle({ x: -w * 0.16, y: -d * 0.08, radius: Math.min(w, d) * 0.15, fill: 'none', stroke: dark, strokeWidth: 1.2, listening: false }));
-      group.add(new Konva.Circle({ x: w * 0.16, y: -d * 0.08, radius: Math.min(w, d) * 0.15, fill: 'none', stroke: dark, strokeWidth: 1.2, listening: false }));
+      group.add(new Konva.Circle({ x: -w * 0.16, y: -d * 0.08, radius: Math.min(w, d) * 0.15, stroke: dark, strokeWidth: 1.2, listening: false }));
+      group.add(new Konva.Circle({ x: w * 0.16, y: -d * 0.08, radius: Math.min(w, d) * 0.15, stroke: dark, strokeWidth: 1.2, listening: false }));
       group.add(new Konva.Line({ points: [-w * 0.28, d * 0.18, w * 0.28, d * 0.18], stroke: '#38bdf8', strokeWidth: 1.8, listening: false }));
       break;
     }
 
     case 'microwave': {
       group.add(new Konva.Rect({ x: -hw + 4, y: -hd + 4, width: Math.max(4, w * 0.64), height: Math.max(4, d - 8), fill: '#0f172a', stroke: 'rgba(255,255,255,0.45)', strokeWidth: 1, cornerRadius: 2, listening: false }));
-      group.add(new Konva.Circle({ x: -hw + 4 + w * 0.32, y: 0, radius: Math.max(3, Math.min(w, d) * 0.24), fill: 'none', stroke: '#94a3b8', strokeWidth: 1, dash: [3, 2], listening: false }));
+      group.add(new Konva.Circle({ x: -hw + 4 + w * 0.32, y: 0, radius: Math.max(3, Math.min(w, d) * 0.24), stroke: '#94a3b8', strokeWidth: 1, dash: [3, 2], listening: false }));
       group.add(new Konva.Rect({ x: hw - w * 0.24, y: -hd + 5, width: Math.max(4, w * 0.18), height: Math.max(4, d * 0.32), fill: '#22c55e', opacity: 0.75, cornerRadius: 1, listening: false }));
       break;
     }
@@ -511,7 +560,7 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
 
     case 'side_table': {
       const r = Math.max(2, Math.min(hw, hd));
-      group.add(new Konva.Circle({ radius: Math.max(1, r - 5), stroke: dark, strokeWidth: 1.1, fill: 'none', listening: false }));
+      group.add(new Konva.Circle({ radius: Math.max(1, r - 5), stroke: dark, strokeWidth: 1.1, listening: false }));
       group.add(new Konva.Circle({ radius: Math.max(2, r * 0.26), fill: 'rgba(254,240,138,0.75)', listening: false }));
       break;
     }
@@ -547,6 +596,8 @@ export class AestheticLayer {
     parentLayer.add(this.group);
     this._lastHash = null;
     this._selectedNode = null;
+    // key -> node; unchanged furniture is kept across renders instead of rebuilt
+    this._nodes = new Map();
 
     this._transformer = new Konva.Transformer({
       rotateEnabled: true,
@@ -556,14 +607,22 @@ export class AestheticLayer {
       borderStrokeWidth: 1.5,
       anchorFill: '#ffffff',
       anchorStroke: '#03a9f4',
-      anchorSize: 9,
-      anchorCornerRadius: 2,
-      rotationSnaps: [0, 45, 90, 135, 180, 225, 270, 315],
-      rotationSnapTolerance: 8,
+      anchorSize: 11,
+      anchorCornerRadius: 3,
+      rotateAnchorOffset: 26,
       padding: 4,
     });
     this._transformerLayer.add(this._transformer);
     this._transformer.on('transformend', () => this._commitTransform());
+
+    // Holding Alt frees rotation from the angle step (fine control); released → snaps back
+    this._rotationSnaps = [];
+    this._onAltKey = (e) => {
+      if (e.key !== 'Alt') return;
+      this._transformer.rotationSnaps(e.type === 'keydown' ? [] : this._rotationSnaps);
+    };
+    document.addEventListener('keydown', this._onAltKey);
+    document.addEventListener('keyup', this._onAltKey);
 
     this._onStoreChange = (e) => {
       const { type, keys } = e.detail || {};
@@ -582,7 +641,7 @@ export class AestheticLayer {
 
   render() {
     const { aesthetics = [], rooms } = store.getState().config;
-    const { selection, multiSelection, layerVisibility, layerLocked } = store.getState().ui;
+    const { selection, multiSelection, layerVisibility, layerLocked, angleSnap } = store.getState().ui;
 
     const isVisible = layerVisibility?.aesthetics !== false;
     const isLocked = layerLocked?.aesthetics === true;
@@ -590,6 +649,8 @@ export class AestheticLayer {
     if (!isVisible) {
       this._lastHash = null;
       this._transformer.nodes([]);
+      this._nodes.forEach((n) => n.destroy());
+      this._nodes.clear();
       this._layer.batchDraw();
       this._transformerLayer.batchDraw();
       return;
@@ -598,12 +659,13 @@ export class AestheticLayer {
     const rev = store.configRevision;
     const selHash = selection?.type === 'aesthetic' ? selection.id : '';
     const multiHash = (multiSelection || []).filter((s) => s.type === 'aesthetic').map((s) => s.id).join(',');
-    const hash = `${rev}|${selHash}|${multiHash}|${isLocked}`;
+    const hash = `${rev}|${selHash}|${multiHash}|${isLocked}|${angleSnap}`;
     if (this._lastHash === hash) return;
     this._lastHash = hash;
 
-    this.group.destroyChildren();
     this._selectedNode = null;
+    const prev = this._nodes;
+    const next = new Map();
 
     const roomMap = buildRoomBoundsMap(rooms);
 
@@ -620,6 +682,21 @@ export class AestheticLayer {
       const color = aesthetic.color || typeInfo?.color || '#607d8b';
       const isSelected = selection?.type === 'aesthetic' && selection?.id === aesthetic.id;
       const isMulti = !isSelected && (multiSelection || []).some((s) => s.type === 'aesthetic' && s.id === aesthetic.id);
+
+      const base = JSON.stringify([aesthetic, room.minX, room.minZ, isSelected, isMulti]);
+      let key = base;
+      for (let n = 1; next.has(key); n++) key = `${base}#${n}`; // identical duplicates
+      const cached = prev.get(key);
+      // A transformer drag that did not change config leaves the node scaled/rotated: rebuild it
+      if (cached && cached.scaleX() === 1 && cached.scaleY() === 1 && cached.rotation() === rot
+        && cached.x() === absX + w / 2 && cached.y() === absZ + d / 2) {
+        prev.delete(key);
+        next.set(key, cached);
+        cached.moveTo(this.group);
+        cached.moveToTop();
+        if (isSelected && !isLocked) this._selectedNode = cached;
+        return;
+      }
 
       const itemGroup = new Konva.Group({
         x: absX + w / 2,
@@ -679,10 +756,19 @@ export class AestheticLayer {
       }
 
       this.group.add(itemGroup);
+      next.set(key, itemGroup);
       if (isSelected && !isLocked) this._selectedNode = itemGroup;
     });
 
+    prev.forEach((n) => n.destroy());
+    this._nodes = next;
+
     if (this._selectedNode && !isLocked) {
+      // Mouse rotation follows the status-bar angle step (0 = free)
+      const step = angleSnap || 0;
+      this._rotationSnaps = step > 0 ? Array.from({ length: Math.ceil(360 / step) }, (_, i) => i * step) : [];
+      this._transformer.rotationSnaps(this._rotationSnaps);
+      this._transformer.rotationSnapTolerance(Math.min(step / 2, 10));
       this._transformer.nodes([this._selectedNode]);
       this._transformer.moveToTop();
     } else {
@@ -717,13 +803,15 @@ export class AestheticLayer {
     store.pushHistory();
     store.setConfig({
       aesthetics: (config.aesthetics || []).map((a) =>
-        a.id === aesthetic.id ? { ...a, w: newW, d: newD, rot: newRot, x: Math.max(0, newX), z: Math.max(0, newZ) } : a
+        a.id === aesthetic.id ? { ...a, w: newW, d: newD, rot: newRot, x: newX, z: newZ } : a
       ),
     });
   }
 
   destroy() {
     store.removeEventListener('change', this._onStoreChange);
+    document.removeEventListener('keydown', this._onAltKey);
+    document.removeEventListener('keyup', this._onAltKey);
     this._transformer.destroy();
     this.group.destroy();
   }

@@ -45,7 +45,6 @@ function buildApartment1BConfig() {
     ],
     entities: [
       { entity_id: 'light.living_main', room: 'living', type: 'light', x: 220, z: 170 },
-      { entity_id: 'media_player.living_tv', room: 'living', type: 'tv_wall', x: 220, z: 22 },
       { entity_id: 'climate.living_ac', room: 'living', type: 'ac_wall', x: 24, z: 160, rot: 90 },
       { entity_id: 'light.kitchen', room: 'kitchen', type: 'light', x: 140, z: 170 },
       { entity_id: 'light.bedroom', room: 'bedroom', type: 'light', x: 210, z: 160 },
@@ -55,7 +54,7 @@ function buildApartment1BConfig() {
     aesthetics: [
       { id: 'sofa_1', type: 'sofa', room: 'living', x: 220, z: 230, w: 220, d: 90, rot: 0, color: '#64748b' },
       { id: 'table_1', type: 'coffee_table', room: 'living', x: 220, z: 140, w: 110, d: 60, rot: 0, color: '#92400e' },
-      { id: 'tv_unit_1', type: 'tv_stand', room: 'living', x: 220, z: 42, w: 160, d: 45, rot: 0, color: '#334155', entity_id: 'media_player.living_tv' },
+      { id: 'tv_unit_1', type: 'tv', room: 'living', x: 220, z: 42, w: 160, d: 45, rot: 0, color: '#334155', entity_id: 'media_player.living_tv' },
       { id: 'plant_1', type: 'plant', room: 'living', x: 380, z: 60, w: 50, d: 50, rot: 0, color: '#16a34a' },
       { id: 'counter_1', type: 'kitchen_counter', room: 'kitchen', x: 220, z: 170, w: 220, d: 65, rot: 90, color: '#e2e8f0' },
       { id: 'fridge_1', type: 'fridge_double', room: 'kitchen', x: 220, z: 50, w: 92, d: 74, rot: 90, color: '#cbd5e1' },

@@ -16,7 +16,9 @@ import { EntityTool } from '../tools/entity-tool.js';
 import { AestheticTool } from '../tools/aesthetic-tool.js';
 import { history } from '../state/history.js';
 import { importFile } from '../importers/importer-registry.js';
-import { findContainingRoom } from '../utils/geometry.js';
+import { findContainingRoom, stageToContent } from '../utils/geometry.js';
+import { IsolationLayer } from '../canvas/layers/isolation-layer.js';
+import { LengthHandles } from '../canvas/layers/length-handles.js';
 import { AESTHETIC_TYPES } from '../../src/constants.js';
 import { t } from '../../src/i18n/index.js';
 import { uiIcon, entitySpriteSvg, furnitureSpriteSvg } from '../utils/icons.js';
@@ -27,6 +29,7 @@ export class EditorCanvas extends LitElement {
     #canvas-container { width: 100%; height: 100%; background: #12151c; }
 
     /* ── Floating Contextual Action Bar (top-center HUD) ── */
+    .isolation-hud { top: auto !important; bottom: 12px; box-shadow: 0 0 0 1px #38bdf8, 0 6px 18px rgba(0,0,0,0.45); }
     .canvas-hud {
       position: absolute;
       top: 12px;
@@ -194,6 +197,7 @@ export class EditorCanvas extends LitElement {
     _pendingPreset: { state: true },
     _calibrationMode: { state: true },
     _editPoints: { state: true },
+    _isolatedRoom: { state: true },
     _activeTool: { state: true },
     _roomShape: { state: true },
     _isEmpty: { state: true },
@@ -219,6 +223,7 @@ export class EditorCanvas extends LitElement {
     this._pendingPreset = ui.pendingPreset || null;
     this._calibrationMode = !!ui.calibrationMode;
     this._editPoints = !!ui.editPoints;
+    this._isolatedRoom = ui.isolatedRoomId ? (config.rooms || []).find((r) => r.id === ui.isolatedRoomId) || null : null;
     this._activeTool = ui.activeTool;
     this._roomShape = ui.roomShape || 'polygon';
     const hasBg = !!ui.backgroundImage?.url;
@@ -242,6 +247,19 @@ export class EditorCanvas extends LitElement {
       }));
     };
     input.click();
+  }
+
+  _renderIsolationBar() {
+    if (!this._isolatedRoom) return '';
+    return html`
+      <div class="canvas-hud isolation-hud">
+        <span class="hud-badge">${uiIcon('crosshair', 14)} ${t('editor.isolate.badge', { name: this._isolatedRoom.name || this._isolatedRoom.id })}</span>
+        <div class="hud-sep"></div>
+        <button class="hud-btn" title="${t('editor.isolate.exitTip')}" @click="${() => store.setUI({ isolatedRoomId: null })}">
+          ${uiIcon('close', 13)} ${t('editor.isolate.exit')}
+        </button>
+      </div>
+    `;
   }
 
   _renderHud() {
@@ -324,6 +342,10 @@ export class EditorCanvas extends LitElement {
                   @click="${() => store.setUI({ editPoints: !this._editPoints, subSelection: null })}">
             ${uiIcon('editPoints', 14)} ${this._editPoints ? t('editor.edit.editing') : t('editor.edit.edit')}
           </button>
+          <button class="hud-btn" title="${t('editor.isolate.enterTip')}"
+                  @click="${() => { store.setUI({ isolatedRoomId: sel.id, selection: null, editPoints: false }); store.clearMultiSelection(); }}">
+            ${uiIcon('crosshair', 14)} ${t('editor.isolate.enter')}
+          </button>
           <div class="hud-sep"></div>
         ` : ''}
         ${canRotate ? html`
@@ -341,6 +363,7 @@ export class EditorCanvas extends LitElement {
   render() {
     return html`
       <div id="canvas-container" @mousedown="${() => { if (this._ctxMenu) this._ctxMenu = null; }}"></div>
+      ${this._renderIsolationBar()}
       ${this._renderHud()}
       ${this._isEmpty ? html`
         <div class="welcome-wrap">
@@ -436,6 +459,9 @@ export class EditorCanvas extends LitElement {
     this.doorLayer = new DoorLayer(this.contentLayer);
     this.windowLayer = new WindowLayer(this.contentLayer);
 
+    // Room isolation mask sits between content and handles
+    this.isolationLayer = new IsolationLayer(this.stage);
+
     // Layer 4: Handles (on top of content — holds room handles and aesthetic Transformer)
     this.handlesLayer = new Konva.Layer();
     this.stage.add(this.handlesLayer);
@@ -443,6 +469,7 @@ export class EditorCanvas extends LitElement {
 
     this.aestheticLayer = new AestheticLayer(this.contentLayer, this.handlesLayer);
     this.entityLayer = new EntityLayer(this.contentLayer);
+    this.lengthHandles = new LengthHandles(this.stage, this.handlesLayer);
 
     // Layer 5: Marquee overlay
     this.marqueeLayer = new Konva.Layer();
@@ -464,9 +491,30 @@ export class EditorCanvas extends LitElement {
 
     this.switchTool(null);
 
+    // Room isolation: double-click a room to focus it, double-click outside (or Esc) to leave
+    this.stage.on('dblclick', (e) => {
+      const ui = store.getState().ui;
+      if (e.evt.button !== 0 || ui.activeTool !== 'select' || ui.editPoints) return;
+      const pos = stageToContent(this.stage);
+      const rooms = store.getState().config.rooms;
+      const room = pos && findContainingRoom(rooms, pos);
+      if (ui.isolatedRoomId) {
+        if (!room || room.id !== ui.isolatedRoomId) store.setUI({ isolatedRoomId: null });
+      } else if (room) {
+        store.setUI({ isolatedRoomId: room.id, selection: null, subSelection: null });
+        store.clearMultiSelection();
+      }
+    });
+
     let currentToolName = store.getState().ui.activeTool;
+    let currentIsolation = store.getState().ui.isolatedRoomId || null;
     this._onToolStoreChange = (e) => {
       if (e.detail?.type === 'ui') {
+        const iso = store.getState().ui.isolatedRoomId || null;
+        if (iso !== currentIsolation) {
+          currentIsolation = iso;
+          if (iso) this.focusItem({ type: 'room', id: iso });
+        }
         const newTool = store.getState().ui.activeTool;
         if (newTool !== currentToolName) {
           currentToolName = newTool;
@@ -519,6 +567,21 @@ export class EditorCanvas extends LitElement {
     // Zoom with scroll (toward pointer)
     this._handleWheel = (e) => {
       e.preventDefault();
+      if (e.altKey) {
+        const step = (store.getState().ui.angleSnap || 15) * Math.sign(e.deltaY || e.deltaX);
+        const ui = store.getState().ui;
+        if (ui.pendingPreset?.kind === 'aesthetic') {
+          this.aestheticTool._ghostRot = (((this.aestheticTool._ghostRot + step) % 360) + 360) % 360;
+          const rect = container.getBoundingClientRect();
+          this.aestheticTool._updateGhost({
+            x: (e.clientX - rect.left - this.stage.x()) / this.stage.scaleX(),
+            y: (e.clientY - rect.top - this.stage.y()) / this.stage.scaleY(),
+          });
+        } else {
+          store.rotateSelection(step);
+        }
+        return;
+      }
       const scaleBy = 1.1;
       const oldScale = this.stage.scaleX();
       const newScale = e.deltaY < 0 ? oldScale * scaleBy : oldScale / scaleBy;
@@ -611,10 +674,25 @@ export class EditorCanvas extends LitElement {
 
     // Drag & drop: sprites from catalog OR file import (YAML, DXF, SVG, SH3D)
     this._dropOverlay = null;
+    const clientToContent = (e) => {
+      const rect = container.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left - this.stage.x()) / (this.stage.scaleX() || 1),
+        y: (e.clientY - rect.top - this.stage.y()) / (this.stage.scaleY() || 1),
+      };
+    };
+    const clearDropGhosts = () => {
+      this.aestheticTool._clearGhost();
+      this.entityTool._clearGhost();
+    };
     this._handleDragOver = (e) => {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
       if (e.dataTransfer.types?.includes('application/x-floorplan-sprite')) {
+        // Payload is unreadable during dragover; the sprite panel armed the preset on dragstart
+        const kind = store.getState().ui.pendingPreset?.kind;
+        if (kind === 'aesthetic') this.aestheticTool._updateGhost(clientToContent(e));
+        else if (kind === 'entity') this.entityTool._updateGhost(clientToContent(e));
         return;
       }
       if (!this._dropOverlay) {
@@ -631,7 +709,9 @@ export class EditorCanvas extends LitElement {
         container.appendChild(this._dropOverlay);
       }
     };
-    this._handleDragLeave = () => {
+    this._handleDragLeave = (e) => {
+      // dragleave also fires when crossing into child nodes; only clear when leaving the container
+      if (!container.contains(e.relatedTarget)) clearDropGhosts();
       if (this._dropOverlay) {
         this._dropOverlay.remove();
         this._dropOverlay = null;
@@ -647,26 +727,27 @@ export class EditorCanvas extends LitElement {
       // 1. Sprite drag-and-drop from catalog
       const spritePayload = e.dataTransfer.getData('application/x-floorplan-sprite');
       if (spritePayload) {
+        clearDropGhosts();
+        let placed = false;
         try {
           const { kind, type } = JSON.parse(spritePayload);
-          const rect = container.getBoundingClientRect();
-          const sx = this.stage.scaleX() || 1;
-          const sy = this.stage.scaleY() || 1;
-          const pos = {
-            x: (e.clientX - rect.left - this.stage.x()) / sx,
-            y: (e.clientY - rect.top - this.stage.y()) / sy,
-          };
+          const pos = clientToContent(e);
           const room = findContainingRoom(store.getState().config.rooms, pos);
-          if (!room) return;
-          if (kind === 'aesthetic' && !store.getState().ui.layerLocked?.aesthetics) {
+          if (room && kind === 'aesthetic' && !store.getState().ui.layerLocked?.aesthetics) {
             const typeInfo = AESTHETIC_TYPES.find((a) => a.id === type);
-            if (typeInfo) this.aestheticTool.placeAesthetic(pos, room, typeInfo);
-          } else if (kind === 'entity' && !store.getState().ui.layerLocked?.entities) {
+            if (typeInfo) {
+              this.aestheticTool.placeAesthetic(pos, room, typeInfo, { rot: this.aestheticTool._ghostRot });
+              placed = true;
+            }
+          } else if (room && kind === 'entity' && !store.getState().ui.layerLocked?.entities) {
             this.entityTool.placeEntity(pos, room, type);
+            placed = true;
           }
         } catch {
           // Ignore malformed sprite drop
         }
+        // Outside any room (the ghost was red): disarm instead of leaving the tool armed
+        if (!placed) store.setUI({ activeTool: 'select', pendingPreset: null });
         return;
       }
 
@@ -732,6 +813,8 @@ export class EditorCanvas extends LitElement {
     this.windowLayer?.destroy();
     this.aestheticLayer?.destroy();
     this.entityLayer?.destroy();
+    this.isolationLayer?.destroy();
+    this.lengthHandles?.destroy();
     this.stage?.destroy();
     this.stage = null;
   }

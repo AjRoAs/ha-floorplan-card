@@ -116,6 +116,11 @@ function _renderAestheticSymbol2D(type, w, d, color) {
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.38" stroke="${stroke}" stroke-width="1.8"/>
         <rect x="${-w * 0.4}" y="${-hd + d * 0.2}" width="${w * 0.8}" height="${Math.max(4, d * 0.22)}" rx="1" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2"/>
       `;
+    case 'tv_wall':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="1" fill="${color}" fill-opacity="0.85" stroke="${stroke}" stroke-width="1.2"/>
+        <line x1="${-hw + 2}" y1="${hd}" x2="${hw - 2}" y2="${hd}" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>
+      `;
     case 'kitchen_counter':
       return svg`
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="2" fill="${color}" fill-opacity="0.35" stroke="${stroke}" stroke-width="1.8"/>
@@ -155,6 +160,31 @@ function _renderAestheticSymbol2D(type, w, d, color) {
       return svg`
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.22" stroke="${stroke}" stroke-width="1.5" stroke-dasharray="6 4"/>
         <rect x="${-hw + 6}" y="${-hd + 6}" width="${Math.max(2, w - 12)}" height="${Math.max(2, d - 12)}" rx="2" fill="none" stroke="${stroke}" stroke-width="0.9" opacity="0.45"/>
+      `;
+    case 'rug_round': {
+      const r = Math.min(hw, hd);
+      return svg`
+        <circle cx="0" cy="0" r="${r}" fill="${color}" fill-opacity="0.22" stroke="${stroke}" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <circle cx="0" cy="0" r="${Math.max(2, r - 6)}" fill="none" stroke="${stroke}" stroke-width="0.9" opacity="0.45"/>
+      `;
+    }
+    case 'kitchen_sink':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="2" fill="${color}" fill-opacity="0.35" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="${-w * 0.3}" y="${-hd + d * 0.2}" width="${w * 0.6}" height="${d * 0.6}" rx="5" fill="#e0f2fe" fill-opacity="0.55" stroke="${stroke}" stroke-width="1.2"/>
+        <circle cx="0" cy="${-hd + d * 0.12}" r="2.5" fill="${stroke}"/>
+      `;
+    case 'oven':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.45" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="${-w * 0.32}" y="${-d * 0.1}" width="${w * 0.64}" height="${d * 0.36}" rx="2" fill="#0f172a" fill-opacity="0.75" stroke="#fb923c" stroke-width="1"/>
+        <line x1="${-w * 0.3}" y1="${-d * 0.24}" x2="${w * 0.3}" y2="${-d * 0.24}" stroke="${stroke}" stroke-width="1.5"/>
+      `;
+    case 'upper_cabinet':
+      // Overhead element: dashed outline like a plan's "above cut plane" convention
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="2" fill="${color}" fill-opacity="0.2" stroke="${stroke}" stroke-width="1.5" stroke-dasharray="5 3"/>
+        <line x1="${-hw}" y1="${-hd}" x2="${hw}" y2="${hd}" stroke="${stroke}" stroke-width="0.8" opacity="0.4"/>
       `;
     case 'armchair':
       return svg`
@@ -870,8 +900,6 @@ export class FloorplanView2D extends LitElement {
                    @click="${(e) => { e.stopPropagation(); this._dispatchFloorplanSelect({ type: 'door', index: di }); }}">
                   ${isEditorSelectedDoor ? svg`<rect x="${-w / 2 - 6}" y="${-Math.max(w, h) / 2 - 6}" width="${w + 12}" height="${Math.max(w, h) + 12}" fill="none" stroke="#03a9f4" stroke-width="3"/>` : ''}
                   <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill-opacity="0" />
-                  <rect x="${-w / 2}" y="${-h / 2}" width="5" height="${h}" fill="${COLORS.DOOR_FRAME}" />
-                  <rect x="${w / 2 - 5}" y="${-h / 2}" width="5" height="${h}" fill="${COLORS.DOOR_FRAME}" />
                   ${renderDoorSvg(door.door_type || 'single', w, h, isOpen, swingOut)}
                 </g>
               `;
@@ -980,6 +1008,9 @@ export class FloorplanView2D extends LitElement {
                   alarm: '#ef4444',
                   lock: '#f59e0b',
                   vacuum: '#818cf8',
+                  vacuum_dock: '#818cf8',
+                  projector: '#a78bfa',
+                  plug: '#84cc16',
                   motion_sensor: '#38bdf8',
                   door_sensor: '#f59e0b',
                   access_point: '#06b6d4',
@@ -1015,6 +1046,14 @@ export class FloorplanView2D extends LitElement {
               const baseCz = (z1 + z2) / 2;
 
               const glowRadius = DIMENSIONS.LIGHT_GLOW_RADIUS ?? 80;
+              // Linear fixtures (LED strip / fluorescent tube) show their real length and orientation
+              const isLinearLight = isLight && (resolvedEnt.light_type === 'strip' || resolvedEnt.light_type === 'tube');
+              const linearLen = resolvedEnt.length ?? (resolvedEnt.light_type === 'tube'
+                ? DIMENSIONS.ENTITIES_3D.TUBE_LENGTH_DEFAULT
+                : DIMENSIONS.ENTITIES_3D.STRIP_LENGTH_DEFAULT);
+              const linearRad = ((resolvedEnt.rot || 0) * Math.PI) / 180;
+              const linearDx = (Math.cos(linearRad) * linearLen) / 2;
+              const linearDz = (Math.sin(linearRad) * linearLen) / 2;
               const isEditorSelectedEntity = this.editorSelection?.type === 'entity' && this.editorSelection?.id === resolvedEnt.entity_id;
               const safeEid = _safeSvgId(resolvedEnt.entity_id);
 
@@ -1046,6 +1085,11 @@ export class FloorplanView2D extends LitElement {
                       </linearGradient>
                     </defs>
                     <path d="${fovPath}" fill="url(#fov-gradient-${this._uid}-${safeEid})" stroke="none" pointer-events="none"/>
+                  ` : ''}
+                  ${isLinearLight ? svg`
+                    <line x1="${cx - linearDx}" y1="${cz - linearDz}" x2="${cx + linearDx}" y2="${cz + linearDz}"
+                      stroke="${isActive ? lightGlowColor : COLORS.ICON_INACTIVE}" stroke-width="${resolvedEnt.light_type === 'tube' ? 5 : 3}"
+                      stroke-linecap="round" pointer-events="none"/>
                   ` : ''}
                   ${(resolvedEnt.type === 'speaker' || resolvedEnt.type === 'media' || resolvedEnt.type === 'tv') && isActive ? svg`
                     <circle class="media-wave" cx="${cx}" cy="${cz}" stroke="${activeRingColor}" />

@@ -104,3 +104,65 @@ export function snapOpeningToWall(rooms, point, width, currentRot = 0, maxDistan
     segmentIndex: best.segmentIndex,
   };
 }
+
+/**
+ * Keep doors/windows glued to their wall when room geometry changes (vertex/wall edits).
+ * An opening is attached to the old wall segment its centre lies on (within `tolerance`) and
+ * turns with it. If one wall end stayed put it keeps its distance to that end (dragging a corner
+ * doesn't slide doors on the other wall); otherwise it keeps its relative position.
+ * Rooms whose vertex count changed are skipped (segment indices no longer correspond).
+ * @returns {Array|null} new openings array, or null when nothing moved
+ */
+export function reattachOpenings(oldRooms, newRooms, openings, tolerance = 15) {
+  if (!openings?.length) return null;
+  const newById = new Map((newRooms || []).map((r) => [r.id, r]));
+  const changedWalls = [];
+  for (const oldRoom of oldRooms || []) {
+    const next = newById.get(oldRoom.id);
+    const a = oldRoom.points || [];
+    const b = next?.points || [];
+    if (!next || a === b || a.length !== b.length) continue;
+    for (let i = 0; i < a.length; i++) {
+      const j = (i + 1) % a.length;
+      if (a[i][0] === b[i][0] && a[i][1] === b[i][1] && a[j][0] === b[j][0] && a[j][1] === b[j][1]) continue;
+      changedWalls.push({ o1: a[i], o2: a[j], n1: b[i], n2: b[j] });
+    }
+  }
+  if (!changedWalls.length) return null;
+
+  let moved = false;
+  const result = openings.map((op) => {
+    const rad = ((op.rot ?? 0) * Math.PI) / 180;
+    const off = typeof op.offset === 'number' ? op.offset : 0;
+    const cx = op.x + Math.cos(rad) * off;
+    const cz = op.z + Math.sin(rad) * off;
+    for (const w of changedWalls) {
+      const dx = w.o2[0] - w.o1[0];
+      const dy = w.o2[1] - w.o1[1];
+      const len2 = dx * dx + dy * dy;
+      if (len2 === 0) continue;
+      const t = ((cx - w.o1[0]) * dx + (cz - w.o1[1]) * dy) / len2;
+      if (t < 0 || t > 1) continue;
+      if (Math.hypot(cx - (w.o1[0] + t * dx), cz - (w.o1[1] + t * dy)) > tolerance) continue;
+
+      const ndx = w.n2[0] - w.n1[0];
+      const ndy = w.n2[1] - w.n1[1];
+      const turn = ((Math.atan2(ndy, ndx) - Math.atan2(dy, dx)) * 180) / Math.PI;
+      const rot = Math.round((((op.rot ?? 0) + turn) % 360 + 360) % 360);
+      const nrad = (rot * Math.PI) / 180;
+      const nlen = Math.hypot(ndx, ndy);
+      const olen = Math.sqrt(len2);
+      const same = (p, q) => p[0] === q[0] && p[1] === q[1];
+      let s = t; // fraction along the new wall
+      if (nlen > 0 && same(w.o1, w.n1)) s = (t * olen) / nlen;
+      else if (nlen > 0 && same(w.o2, w.n2)) s = 1 - ((1 - t) * olen) / nlen;
+      s = Math.max(0, Math.min(1, s));
+      const nx = w.n1[0] + s * ndx;
+      const nz = w.n1[1] + s * ndy;
+      moved = true;
+      return { ...op, x: Math.round(nx - Math.cos(nrad) * off), z: Math.round(nz - Math.sin(nrad) * off), rot };
+    }
+    return op;
+  });
+  return moved ? result : null;
+}

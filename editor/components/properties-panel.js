@@ -1,10 +1,21 @@
 import { LitElement, html, css } from 'lit';
+import { attachNumberScrub } from '../utils/number-scrub.js';
 import { store } from '../state/editor-store.js';
 import { t } from '../../src/i18n/index.js';
 import { DOOR_TYPES, WINDOW_TYPES, AESTHETIC_TYPES } from '../../src/constants.js';
 import { FLOOR_DEFAULTS, WINDOW_ELEVATION } from '../constants.js';
 import { recalculateOpenWalls } from '../utils/geometry.js';
-import { uiIcon } from '../utils/icons.js';
+import { uiIcon, entitySpriteSvg, furnitureSpriteSvg } from '../utils/icons.js';
+import { doorThumb, windowThumb } from '../utils/type-thumbnails.js';
+import './sprite-select.js';
+
+const ENTITY_TYPE_OPTIONS = [
+  'light', 'climate', 'ac_wall', 'ac_portable', 'fan', 'fan_ceiling', 'fan_pedestal',
+  'cover', 'auto_door', 'auto_gate', 'garage_door', 'tv', 'speaker', 'speaker_ceiling', 'media',
+  'vacuum', 'vacuum_dock', 'projector', 'sensor', 'motion_sensor', 'door_sensor', 'camera', 'alarm', 'lock',
+  'access_point', 'desktop_pc', 'tablet', 'person', 'plug', 'switch', 'other',
+];
+const LIGHT_TYPE_OPTIONS = ['bulb', 'spot', 'strip', 'tube', 'lamp'];
 import {
   getHass, onHassChange, listEntities, inferEntityType, listAreas, areaPopulateCandidates, openingCandidates,
 } from '../ha/hass-context.js';
@@ -49,6 +60,8 @@ export class PropertiesPanel extends LitElement {
     .field { margin-bottom: 10px; }
     .field:last-child { margin-bottom: 0; }
     label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; font-weight: 500; }
+    /* Drag the label of a numeric field to scrub its value */
+    .field:has(> input[type="number"]) > label { cursor: ew-resize; user-select: none; touch-action: none; }
     input, select {
       width: 100%;
       padding: 7px 9px;
@@ -173,6 +186,11 @@ export class PropertiesPanel extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     store.addEventListener('change', this._onStoreChange);
+    // One undo step per scrub gesture
+    this._detachScrub = attachNumberScrub(this.renderRoot, {
+      onStart: () => store.beginTransaction(),
+      onEnd: () => store.endTransaction(),
+    });
     // hass changes on every state update; only registry changes affect the pickers
     this._offHass = onHassChange(() => {
       const h = getHass();
@@ -187,6 +205,7 @@ export class PropertiesPanel extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     store.removeEventListener('change', this._onStoreChange);
+    this._detachScrub?.();
     this._offHass?.();
   }
 
@@ -701,10 +720,9 @@ export class PropertiesPanel extends LitElement {
         <div class="section-title">${t('editor.props.door')}</div>
         <div class="field">
           <label>${t('editor.props.doorType')}</label>
-          <select .value="${door.door_type || 'single'}"
-                  @change="${e => this.updateDoor(idx, { door_type: e.target.value })}">
-            ${DOOR_TYPES.map(type => html`<option value="${type}">${t(`door.type.${type}`)}</option>`)}
-          </select>
+          <sprite-select .value="${door.door_type || 'single'}"
+                  .options="${DOOR_TYPES.map(type => ({ value: type, label: t(`door.type.${type}`), icon: doorThumb(type, door.swing) }))}"
+                  @change="${e => this.updateDoor(idx, { door_type: e.target.value })}"></sprite-select>
         </div>
         <div class="row-2col">
           <div class="field"><label>${t('editor.props.xCm')}</label><input type="number" .value="${door.x}" @change="${e => this.updateDoor(idx, { x: parseSafeInt(e.target.value, door.x) })}" /></div>
@@ -718,9 +736,9 @@ export class PropertiesPanel extends LitElement {
           <div class="field"><label>${t('common.rotation')}</label><input type="number" .value="${door.rot ?? 0}" @change="${e => this.updateDoor(idx, { rot: parseSafeInt(e.target.value, door.rot ?? 0, 0, 360) })}" /></div>
           <div class="field">
             <label>${t('editor.props.swing')}</label>
-            <select .value="${door.swing || 'in'}" @change="${e => this.updateDoor(idx, { swing: e.target.value })}">
-              <option value="in">${t('editor.props.swingIn')}</option><option value="out">${t('editor.props.swingOut')}</option>
-            </select>
+            <sprite-select .value="${door.swing || 'in'}"
+                  .options="${['in', 'out'].map(sw => ({ value: sw, label: t(sw === 'in' ? 'editor.props.swingIn' : 'editor.props.swingOut'), icon: doorThumb(door.door_type || 'single', sw) }))}"
+                  @change="${e => this.updateDoor(idx, { swing: e.target.value })}"></sprite-select>
           </div>
         </div>
         <div class="field">
@@ -748,10 +766,9 @@ export class PropertiesPanel extends LitElement {
         <div class="section-title">${t('editor.props.window')}</div>
         <div class="field">
           <label>${t('editor.props.windowType')}</label>
-          <select .value="${w.window_type || 'standard'}"
-                  @change="${e => this.updateWindow(idx, { window_type: e.target.value })}">
-            ${WINDOW_TYPES.map(type => html`<option value="${type}">${t(`window.type.${type}`)}</option>`)}
-          </select>
+          <sprite-select .value="${w.window_type || 'standard'}"
+                  .options="${WINDOW_TYPES.map(type => ({ value: type, label: t(`window.type.${type}`), icon: windowThumb(type) }))}"
+                  @change="${e => this.updateWindow(idx, { window_type: e.target.value })}"></sprite-select>
         </div>
         <div class="row-2col">
           <div class="field"><label>${t('editor.props.xCm')}</label><input type="number" .value="${w.x}" @change="${e => this.updateWindow(idx, { x: parseSafeInt(e.target.value, w.x) })}" /></div>
@@ -805,37 +822,9 @@ export class PropertiesPanel extends LitElement {
         <div class="row-2col">
           <div class="field">
             <label>${t('common.type')}</label>
-            <select .value="${entity.type}" @change="${e => this.updateEntity(idx, { type: e.target.value })}">
-              <option value="light">${t('common.entityType.light')}</option>
-              <option value="climate">${t('common.entityType.climate')}</option>
-              <option value="ac_wall">${t('common.entityType.ac_wall')}</option>
-              <option value="ac_portable">${t('common.entityType.ac_portable')}</option>
-              <option value="fan">${t('common.entityType.fan')}</option>
-              <option value="fan_ceiling">${t('common.entityType.fan_ceiling')}</option>
-              <option value="fan_pedestal">${t('common.entityType.fan_pedestal')}</option>
-              <option value="cover">${t('common.entityType.cover')}</option>
-              <option value="auto_door">${t('common.entityType.auto_door')}</option>
-              <option value="auto_gate">${t('common.entityType.auto_gate')}</option>
-              <option value="garage_door">${t('common.entityType.garage_door')}</option>
-              <option value="tv">${t('common.entityType.tv')}</option>
-              <option value="tv_wall">${t('common.entityType.tv_wall')}</option>
-              <option value="speaker">${t('common.entityType.speaker')}</option>
-              <option value="speaker_ceiling">${t('common.entityType.speaker_ceiling')}</option>
-              <option value="media">${t('common.entityType.media')}</option>
-              <option value="vacuum">${t('common.entityType.vacuum')}</option>
-              <option value="sensor">${t('common.entityType.sensor')}</option>
-              <option value="motion_sensor">${t('common.entityType.motion_sensor')}</option>
-              <option value="door_sensor">${t('common.entityType.door_sensor')}</option>
-              <option value="camera">${t('common.entityType.camera')}</option>
-              <option value="alarm">${t('common.entityType.alarm')}</option>
-              <option value="lock">${t('common.entityType.lock')}</option>
-              <option value="access_point">${t('common.entityType.access_point')}</option>
-              <option value="desktop_pc">${t('common.entityType.desktop_pc')}</option>
-              <option value="tablet">${t('common.entityType.tablet')}</option>
-              <option value="person">${t('common.entityType.person')}</option>
-              <option value="switch">${t('common.entityType.switch')}</option>
-              <option value="other">${t('common.entityType.other')}</option>
-            </select>
+            <sprite-select .value="${entity.type}"
+                  .options="${[...ENTITY_TYPE_OPTIONS, ...(entity.type === 'tv_wall' ? ['tv_wall'] : [])].map(id => ({ value: id, label: t(`common.entityType.${id}`), icon: entitySpriteSvg(id, 34) }))}"
+                  @change="${e => this.updateEntity(idx, { type: e.target.value })}"></sprite-select>
           </div>
           <div class="field">
             <label>${t('editor.props.room')}</label>
@@ -853,14 +842,12 @@ export class PropertiesPanel extends LitElement {
 
         ${entity.type === 'light' ? html`
           <div class="field">
-            <label>Light Type</label>
-            <select .value="${entity.light_type || 'bulb'}" @change="${e => this.updateEntity(idx, { light_type: e.target.value })}">
-              <option value="bulb">Bulb</option>
-              <option value="spot">Spot</option>
-              <option value="strip">Strip</option>
-            </select>
+            <label>${t('editor.props.lightType')}</label>
+            <sprite-select .value="${entity.light_type || 'bulb'}"
+                  .options="${LIGHT_TYPE_OPTIONS.map(lt => ({ value: lt, label: t(`editor.props.lightType.${lt}`), icon: entitySpriteSvg(lt === 'bulb' ? 'light' : `light_${lt}`, 34) }))}"
+                  @change="${e => this.updateEntity(idx, { light_type: e.target.value })}"></sprite-select>
           </div>
-          ${entity.light_type === 'strip' ? html`
+          ${entity.light_type === 'strip' || entity.light_type === 'tube' ? html`
             <div class="row-2col">
               <div class="field"><label>${t('editor.props.length')}</label><input type="number" min="10" .value="${entity.length ?? 100}" @change="${e => this.updateEntity(idx, { length: parseSafeInt(e.target.value, 100, 10, 1000) })}" /></div>
               <div class="field"><label>${t('common.rotation')}</label><input type="number" .value="${entity.rot ?? 0}" @change="${e => this.updateEntity(idx, { rot: parseSafeInt(e.target.value, 0, 0, 360) })}" /></div>
@@ -920,9 +907,9 @@ export class PropertiesPanel extends LitElement {
         <div class="section-title">${t('editor.props.aesthetic')}</div>
         <div class="field">
           <label>${t('editor.props.aestheticType')}</label>
-          <select .value="${aesthetic.type}" @change="${e => this.updateAesthetic(aesthetic.id, { type: e.target.value })}">
-            ${AESTHETIC_TYPES.map(typ => html`<option value="${typ.id}" ?selected="${typ.id === aesthetic.type}">${t(`aesthetic.type.${typ.id}`)}</option>`)}
-          </select>
+          <sprite-select .value="${aesthetic.type}"
+                  .options="${AESTHETIC_TYPES.map(typ => ({ value: typ.id, label: t(`aesthetic.type.${typ.id}`), icon: furnitureSpriteSvg(typ.id, typ.color, 34) }))}"
+                  @change="${e => this.updateAesthetic(aesthetic.id, { type: e.target.value })}"></sprite-select>
         </div>
         <div class="field">
           <label>${t('editor.props.name')}</label>
