@@ -67,14 +67,15 @@ Tarjeta personalizada de Home Assistant para visualizar un plano arquitectónico
 
 ## 📋 Requisitos
 
-- Node.js 18+
+- Node.js 22.22+ o 24.15+ (lo exigen Vite 8, Vitest 5 y jsdom 31)
+- pnpm 10
 - Home Assistant con soporte para custom cards (Lovelace)
 
 ## 🚀 Desarrollo Local
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Abre el navegador en la URL que imprime Vite. La página incluye controles de depuración para alternar tema y estados.
