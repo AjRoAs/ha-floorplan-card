@@ -539,7 +539,7 @@ npm run build
 
 ## 📄 Licencia
 
-MIT
+[MIT](LICENSE)
 
 ## 🤝 Contribuciones
 
