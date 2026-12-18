@@ -2,6 +2,8 @@
 
 Tarjeta personalizada de Home Assistant para visualizar un plano arquitectónico interactivo con vistas 2D y 3D, integración completa con entidades y visualización de estados en tiempo real.
 
+![Floorplan Card — vista 3D](docs/images/card-3d.png)
+
 ## 🌟 Características
 
 ### Visualización Dual
