@@ -54,6 +54,11 @@ export function resolveEntityWorldPosition(entity, roomMap) {
   const room = roomMap.get(resolvedEnt.room);
   if (!room) return { resolvedEnt, x: 0, z: 0, valid: false };
 
+  // Slot assigned by resolveConfig for entities without x/z (non-overlapping distribution)
+  if (entity._autoPos) {
+    return { resolvedEnt, x: entity._autoPos.x, z: entity._autoPos.z, valid: true };
+  }
+
   const { minX, minZ } = getRoomMinBounds(room);
 
   const defaults = DIMENSIONS.ENTITY_POSITION_DEFAULTS[resolvedEnt.type];

@@ -1,5 +1,6 @@
 import { DIMENSIONS, FLOOR_DEFAULTS } from "../constants";
 import { t } from "../i18n/index.js";
+import { interiorCenter, distributePointsInPolygon } from "./polygon.js";
 
 // WeakMap cache for memoizing room center calculations
 const roomCenterCache = new WeakMap();
@@ -62,7 +63,30 @@ export function resolveConfig(config) {
     ];
   }
 
+  floors.forEach(assignAutoPositions);
   return { ...config, levels: floors.length, floors };
+}
+
+/**
+ * Entities placed in a room without explicit x/z get a deterministic, non-overlapping spot
+ * inside the room polygon (config order → slot order). Stored as a non-enumerable `_autoPos`
+ * (absolute cm) so serialisation and equality checks never see it.
+ */
+function assignAutoPositions(floor) {
+  const byRoom = new Map();
+  for (const ent of floor.entities) {
+    if (!ent.room || !ent._autoPlace) continue;
+    if (!byRoom.has(ent.room)) byRoom.set(ent.room, []);
+    byRoom.get(ent.room).push(ent);
+  }
+  for (const room of floor.rooms) {
+    const ents = byRoom.get(room.id);
+    if (!ents || room.points?.length < 3) continue;
+    const spots = distributePointsInPolygon(room.points, ents.length, room.center);
+    ents.forEach((ent, i) => {
+      Object.defineProperty(ent, '_autoPos', { value: spots[i], enumerable: false, configurable: true });
+    });
+  }
 }
 
 /**
@@ -93,20 +117,9 @@ export function getFloorConfig(resolvedConfig, floorIndex) {
  * @returns {Object} Center coordinates {x, z}
  */
 export function calculateRoomCenter(points) {
-  if (!points || points.length === 0) return { x: 0, z: 0 };
-
-  // Calculate centroid of polygon
-  let sumX = 0,
-    sumZ = 0;
-  points.forEach(([x, z]) => {
-    sumX += x;
-    sumZ += z;
-  });
-
-  return {
-    x: sumX / points.length,
-    z: sumZ / points.length,
-  };
+  // Vertex average (unchanged for convex rooms); L/U rooms whose average falls outside
+  // the polygon get the pole of inaccessibility instead.
+  return interiorCenter(points);
 }
 
 /**
@@ -237,6 +250,9 @@ export function resolveEntityPosition(entity) {
   };
   if (usedDefaultPos) {
     Object.defineProperty(resolved, '_defaultPos', { value: true, enumerable: false });
+  }
+  if (entity.x === undefined && entity.z === undefined) {
+    Object.defineProperty(resolved, '_autoPlace', { value: true, enumerable: false });
   }
   return resolved;
 }

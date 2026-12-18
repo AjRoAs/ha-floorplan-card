@@ -1,3 +1,4 @@
+import { pointInPolygon, distanceToEdges } from './polygon.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   resolveConfig,
@@ -25,9 +26,9 @@ describe('configResolver', () => {
     it('calculates centroid of L-shaped room', () => {
       const points = [[0, 0], [100, 0], [100, 50], [50, 50], [50, 100], [0, 100]];
       const result = calculateRoomCenter(points);
-      // Note: calculateRoomCenter uses simple arithmetic mean, not geometric centroid
-      expect(result.x).toBe(50); // (0+100+100+50+50+0)/6
-      expect(result.z).toBeCloseTo(50, 1); // (0+0+50+50+100+100)/6
+      // The vertex mean (50, 50) is the inner corner (on a wall), so an interior point is used
+      expect(pointInPolygon(result.x, result.z, points)).toBe(true);
+      expect(distanceToEdges(result.x, result.z, points)).toBeGreaterThan(10);
     });
 
     it('returns {x:0, z:0} for empty points array', () => {
