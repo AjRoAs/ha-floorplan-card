@@ -105,6 +105,13 @@ export const en = {
   'editor.ha.exitFullscreen': "Exit full screen",
   'editor.ha.hint': "Edits update the card config live; press Save to store them in the dashboard.",
   'editor.ha.configError': "This config cannot be loaded in the visual editor: {error}",
+  'editor.ha.linkAreas': "Link rooms to HA areas ({count} matches)",
+  'editor.ha.linkAreasHint': "Matches rooms without an area by name or id.",
+  'editor.ha.area': "Home Assistant area",
+  'editor.ha.noArea': "— None —",
+  'editor.ha.addAreaEntities': "Add area entities ({count})",
+  'editor.ha.areaHint': "Pick an area to add its lights, temperature sensors, cameras and climate.",
+  'editor.ha.suggested': "Suggested from adjacent rooms:",
   'card.error.noConfig': 'Floorplan Card: no configuration.',
   'card.error.webglNotSupported': 'WebGL not supported on this device. Please use the 2D view.',
 

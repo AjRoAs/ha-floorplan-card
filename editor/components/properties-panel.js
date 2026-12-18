@@ -5,7 +5,10 @@ import { DOOR_TYPES, WINDOW_TYPES, AESTHETIC_TYPES } from '../../src/constants.j
 import { FLOOR_DEFAULTS, WINDOW_ELEVATION } from '../constants.js';
 import { recalculateOpenWalls } from '../utils/geometry.js';
 import { uiIcon } from '../utils/icons.js';
-import { getHass, onHassChange, listEntities, inferEntityType } from '../ha/hass-context.js';
+import {
+  getHass, onHassChange, listEntities, inferEntityType, listAreas, areaPopulateCandidates, openingCandidates,
+} from '../ha/hass-context.js';
+import { matchRoomsToAreas, placeAreaEntities, roomsAtPoint } from '../ha/wizard.js';
 
 function parseSafeInt(raw, fallback = 0, min = -Infinity, max = Infinity) {
   const n = parseInt(raw, 10);
@@ -58,6 +61,13 @@ export class PropertiesPanel extends LitElement {
       transition: border-color 0.14s;
     }
     input:focus, select:focus { outline: none; border-color: #3b82f6; }
+    .ha-btn {
+      width: 100%; padding: 7px 9px; margin-top: 6px; border-radius: 6px; cursor: pointer;
+      background: #0f2a3d; border: 1px solid #1e4a66; color: #7dd3fc; font-size: 12px; text-align: left;
+    }
+    .ha-btn:hover:not([disabled]) { border-color: #38bdf8; }
+    .ha-btn[disabled] { opacity: 0.45; cursor: default; }
+    .ha-hint { font-size: 11px; color: #64748b; margin-top: 4px; }
     .readonly-value { padding: 7px 9px; background: #141821; border: 1px solid #262e3e; border-radius: 6px; color: #94a3b8; font-size: 12.5px; }
     .delete-btn {
       width: 100%;
@@ -187,6 +197,70 @@ export class PropertiesPanel extends LitElement {
     return this._haEntities;
   }
 
+  renderLinkAreasButton() {
+    const hass = getHass();
+    if (!hass) return '';
+    const matches = matchRoomsToAreas(this.config.rooms || [], listAreas(hass));
+    const n = Object.keys(matches).length;
+    return html`
+      <button class="ha-btn" ?disabled="${n === 0}"
+              @click="${() => store.setConfig({
+                rooms: this.config.rooms.map(r => (matches[r.id] ? { ...r, area_id: matches[r.id] } : r)),
+              })}">
+        ${t('editor.ha.linkAreas', { count: n })}
+      </button>
+      <div class="ha-hint">${t('editor.ha.linkAreasHint')}</div>
+    `;
+  }
+
+  renderRoomHaSection(room) {
+    const hass = getHass();
+    if (!hass) return '';
+    const areas = listAreas(hass);
+    const candidates = room.area_id ? areaPopulateCandidates(hass, room.area_id) : [];
+    const existingIds = new Set(store.getFloors().flatMap(f => f.entities || [])
+      .concat(this.config.entities || []).map(e => e.entity_id));
+    const missing = candidates.filter(c => !existingIds.has(c.entity_id));
+    return html`
+      <div class="section">
+        <div class="section-title">Home Assistant</div>
+        <div class="field">
+          <label>${t('editor.ha.area')}</label>
+          <select .value="${room.area_id || ''}"
+                  @change="${e => this.updateRoom(room.id, { area_id: e.target.value || undefined })}">
+            <option value="">${t('editor.ha.noArea')}</option>
+            ${areas.map(a => html`<option value="${a.area_id}">${a.name}</option>`)}
+          </select>
+        </div>
+        <button class="ha-btn" ?disabled="${missing.length === 0}"
+                @click="${() => {
+                  const roomEntities = this.config.entities.filter(e => e.room === room.id);
+                  const added = placeAreaEntities(room, roomEntities, missing, existingIds);
+                  store.setConfig({ entities: [...this.config.entities, ...added] });
+                }}">
+          ${t('editor.ha.addAreaEntities', { count: missing.length })}
+        </button>
+        ${room.area_id ? '' : html`<div class="ha-hint">${t('editor.ha.areaHint')}</div>`}
+      </div>
+    `;
+  }
+
+  renderOpeningSuggestions(kind, item, update) {
+    const hass = getHass();
+    if (!hass) return '';
+    const linked = new Set(item.entities || []);
+    const areaIds = roomsAtPoint(this.config.rooms || [], item.x, item.z).map(r => r.area_id);
+    const suggestions = openingCandidates(hass, areaIds, kind).filter(c => !linked.has(c.entity_id));
+    if (!suggestions.length) return '';
+    return html`
+      <div class="ha-hint">${t('editor.ha.suggested')}</div>
+      ${suggestions.map(c => html`
+        <button class="ha-btn" @click="${() => update({ entities: [...(item.entities || []), c.entity_id] })}">
+          + ${c.name} <span style="opacity:.6">(${c.entity_id})</span>
+        </button>`)}
+    `;
+  }
+
   renderEntityDatalist() {
     const list = this.haEntities;
     if (!list.length) return '';
@@ -282,6 +356,7 @@ export class PropertiesPanel extends LitElement {
             <option value="pixel">${t('card.view.pixel')}</option>
           </select>
         </div>
+        ${this.renderLinkAreasButton()}
       </div>
 
       ${this.floors.length > 1 ? html`
@@ -378,6 +453,7 @@ export class PropertiesPanel extends LitElement {
       ${this.multiSubSelection.length > 0 ? this._renderMultiSubPanel() : ''}
       ${this.editPoints && this.subSelection ? this._renderSubPanel(room) : ''}
 
+      ${this.renderRoomHaSection(room)}
       <div class="section">
         <div class="section-title">${t('editor.props.room')}</div>
         <div class="field"><label>${t('editor.props.roomId')}</label><div class="readonly-value">${room.id}</div></div>
@@ -656,6 +732,7 @@ export class PropertiesPanel extends LitElement {
           <input placeholder="binary_sensor.door_main"
                  .value="${(door.entities || []).join(', ')}"
                  @change="${e => this.updateDoor(idx, { entities: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })}" />
+          ${this.renderOpeningSuggestions('door', door, u => this.updateDoor(idx, u))}
         </div>
       </div>
       <button class="delete-btn" @click="${() => store.deleteSelection()}">${t('editor.props.deleteDoor')}</button>
@@ -693,6 +770,7 @@ export class PropertiesPanel extends LitElement {
           <input placeholder="cover.blinds, binary_sensor.window"
                  .value="${(w.entities || []).join(', ')}"
                  @change="${e => this.updateWindow(idx, { entities: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })}" />
+          ${this.renderOpeningSuggestions('window', w, u => this.updateWindow(idx, u))}
         </div>
       </div>
       <button class="delete-btn" @click="${() => store.deleteSelection()}">${t('editor.props.deleteWindow')}</button>

@@ -91,16 +91,29 @@ export function interiorCenter(points) {
  * @param {number[][]} points - Room polygon
  * @param {number} count
  * @param {{x:number,z:number}} [seed]
+ * @param {Array<{x:number,z:number}>} [occupied] - existing points that new ones keep away from
  * @returns {{x:number,z:number}[]}
  */
-export function distributePointsInPolygon(points, count, seed = null) {
+export function distributePointsInPolygon(points, count, seed = null, occupied = []) {
   if (!points || points.length < 3 || count <= 0) return [];
   const candidates = interiorSamples(points, 32);
-  const first = seed && pointInPolygon(seed.x, seed.z, points) ? seed : poleOfInaccessibility(points);
-  if (!first) return [];
+  const fallback = seed && pointInPolygon(seed.x, seed.z, points) ? seed : poleOfInaccessibility(points);
+  if (!fallback) return [];
 
-  const chosen = [{ x: first.x, z: first.z }];
-  const minDist = candidates.map((c) => Math.hypot(c.x - first.x, c.z - first.z));
+  const chosen = [];
+  const minDist = candidates.map(() => Infinity);
+  const mark = (p) => {
+    for (let i = 0; i < candidates.length; i++) {
+      const d = Math.hypot(candidates[i].x - p.x, candidates[i].z - p.z);
+      if (d < minDist[i]) minDist[i] = d;
+    }
+  };
+  // Already-placed points repel new ones; with none, the seed is the first slot.
+  occupied.forEach(mark);
+  if (occupied.length === 0) {
+    chosen.push({ x: fallback.x, z: fallback.z });
+    mark(fallback);
+  }
 
   while (chosen.length < count && candidates.length > 0) {
     let bestIdx = -1;
@@ -114,12 +127,9 @@ export function distributePointsInPolygon(points, count, seed = null) {
     }
     const pick = candidates[bestIdx];
     chosen.push({ x: pick.x, z: pick.z });
-    for (let i = 0; i < candidates.length; i++) {
-      const d = Math.hypot(candidates[i].x - pick.x, candidates[i].z - pick.z);
-      if (d < minDist[i]) minDist[i] = d;
-    }
+    mark(pick);
   }
-  // Rooms smaller than the sample grid: reuse the seed rather than return fewer points.
-  while (chosen.length < count) chosen.push({ ...chosen[0] });
+  // Rooms smaller than the sample grid: reuse a slot rather than return fewer points.
+  while (chosen.length < count) chosen.push({ ...(chosen[0] ?? fallback) });
   return chosen;
 }
