@@ -199,3 +199,32 @@ describe('findNearestWall', () => {
     expect(result.roomId).toBe('L');
   });
 });
+
+import { snapOpeningToWall } from './wall-detector.js';
+
+describe('snapOpeningToWall', () => {
+  const a = { id: 'a', points: [[0, 0], [400, 0], [400, 300], [0, 300]] };
+  const b = { id: 'b', points: [[400, 0], [800, 0], [800, 300], [400, 300]] };
+
+  it('projects onto the nearest wall of any room and orients along it', () => {
+    const s = snapOpeningToWall([a, b], { x: 600, y: 290 }, 90, 0);
+    expect(s).toMatchObject({ x: 600, z: 300, rot: 0, roomId: 'b' });
+    const v = snapOpeningToWall([a, b], { x: 812, y: 150 }, 90, 0);
+    expect(v).toMatchObject({ x: 800, z: 150 });
+    expect([90, 270]).toContain(v.rot);
+  });
+
+  it('keeps the current facing (θ vs θ+180) closest to the current rotation', () => {
+    expect(snapOpeningToWall([a], { x: 200, y: 5 }, 90, 170).rot).toBe(180);
+    expect(snapOpeningToWall([a], { x: 200, y: 5 }, 90, 10).rot).toBe(0);
+  });
+
+  it('clamps the centre so the opening fits inside the wall segment', () => {
+    const s = snapOpeningToWall([a], { x: 10, y: 3 }, 90, 0);
+    expect(s.x).toBe(45);
+  });
+
+  it('returns null away from walls', () => {
+    expect(snapOpeningToWall([a], { x: 200, y: 150 }, 90, 0)).toBeNull();
+  });
+});
