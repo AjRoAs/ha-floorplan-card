@@ -16,10 +16,32 @@ import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 
 export const ENTITY_COLORS = {
   light: '#fbbf24',
+  media: '#ec4899',
+  tv: '#38bdf8',
+  tv_wall: '#0ea5e9',
+  speaker: '#f472b6',
+  speaker_ceiling: '#e879f9',
+  fan: '#2dd4bf',
+  fan_ceiling: '#14b8a6',
+  fan_pedestal: '#5eead4',
+  ac_wall: '#38bdf8',
+  ac_portable: '#7dd3fc',
+  alarm: '#ef4444',
+  lock: '#f59e0b',
+  vacuum: '#818cf8',
   climate: '#03a9f4',
   cover: '#fb923c',
+  auto_door: '#fb923c',
+  auto_gate: '#f97316',
+  garage_door: '#ea580c',
   sensor: '#60a5fa',
+  motion_sensor: '#38bdf8',
+  door_sensor: '#f59e0b',
   camera: '#a78bfa',
+  access_point: '#06b6d4',
+  desktop_pc: '#6366f1',
+  tablet: '#8b5cf6',
+  person: '#4ade80',
   switch: '#34d399',
   other: '#9ca3af',
 };
@@ -32,10 +54,32 @@ export const ENTITY_ICON_PATHS = {
   light: 'M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2zm-2 18h4v1a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-1z',
   light_spot: 'M6 4h12l-2 6H8L6 4zm3 8l-3 8h2l2.5-8H9zm4 0l2.5 8h2l-3-8H13zm-1 0v8h1.5v-8H12z',
   light_strip: 'M3 10h18v4H3v-4zm3-4h2v2H6V6zm5 0h2v2h-2V6zm5 0h2v2h-2V6zM6 16h2v2H6v-2zm5 0h2v2h-2v-2zm5 0h2v2h-2v-2z',
+  tv: 'M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18v12z',
+  tv_wall: 'M22 4H2a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h20a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1zm-1 13H3V6h18v11z',
+  speaker: 'M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-5 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 14a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-6.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  speaker_ceiling: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  media: 'M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z',
+  fan: 'M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm0-9c2.5 0 4 2 3.2 4.4-.5 1.4-1.4 2.5-2.2 3.3 1.3-.3 2.8-.6 4.2-.2 2.4.7 3.8 2.8 3 5.2-.6 1.8-2.3 2.8-4.2 2.4-1.3-.3-2.4-1.1-3.1-1.9.3 1.3.6 2.8.2 4.2-.7 2.4-2.8 3.8-5.2 3-1.8-.6-2.8-2.3-2.4-4.2.3-1.3 1.1-2.4 1.9-3.1-1.3.3-2.8.6-4.2.2C.8 13.6-.6 11.5.2 9.1c.6-1.8 2.3-2.8 4.2-2.4 1.3.3 2.4 1.1 3.1 1.9-.3-1.3-.6-2.8-.2-4.2C8 2.8 9.8 2 12 2z',
+  fan_ceiling: 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-9 1h6v2H3v-2zm12 0h6v2h-6v-2zm-4-8h2v6h-2V3zm0 12h2v6h-2v-6z',
+  fan_pedestal: 'M12 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm-1 13h2v4h4v2H7v-2h4v-4z',
+  ac_wall: 'M3 5h18a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm2 5h14V8H5v2zm2 6l-1 4h2l1-4H7zm4 0v4h2v-4h-2zm4 0l1 4h2l-1-4h-2z',
+  ac_portable: 'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 4v4h8V7H8zm2 7h4v2h-4v-2z',
+  alarm: 'M12 2L4 5v6c0 5.5 3.4 10.6 8 12 4.6-1.4 8-6.5 8-12V5l-8-3zm-1 6h2v5h-2V8zm0 7h2v2h-2v-2z',
+  lock: 'M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9V6zm3 11a2 2 0 1 1 0-4 2 2 0 0 1 0 4z',
+  vacuum: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 13a5 5 0 0 1-5-5h10a5 5 0 0 1-5 5z',
   climate: 'M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0zM12 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4z',
   cover: 'M3 4h18v3H3V4zm1 5h16v2H4V9zm0 4h16v2H4v-2zm0 4h16v2H4v-2zm7 2h2v2h-2v-2z',
-  sensor: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm-7.07-.93A10 10 0 0 0 2 14h2a8 8 0 0 1 2.34-5.66L4.93 7.07zm14.14 0l-1.41 1.41A8 8 0 0 1 20 14h2a10 10 0 0 0-2.93-6.93zM7.76 9.9A6 6 0 0 0 6 14h2a4 4 0 0 1 1.17-2.83L7.76 9.9zm8.48 0l-1.41 1.41A4 4 0 0 1 16 14h2a6 6 0 0 0-1.76-4.1z',
+  auto_door: 'M3 3h18v3H3V3zm1 4h7v14H4V7zm9 0h7v14h-7V7z',
+  auto_gate: 'M2 6h2v12H2V6zm18 0h2v12h-2V6zM5 8h6v2H5V8zm8 0h6v2h-6V8zM5 14h6v2H5v-2zm8 0h6v2h-6v-2z',
+  garage_door: 'M22 9L12 2 2 9v11h3v-9h14v9h3V9zM7 13h10v2H7v-2zm0 4h10v2H7v-2z',
+  sensor: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm-7.07-.93A10 10 0 0 0 2 14h2a8 8 0 0 1 2.34-5.66L4.93 7.07zm14.14 0l-1.41 1.41A8 8 0 0 1 20 14h2a10 10 0 0 0-2.93-6.93z',
+  motion_sensor: 'M13.5 2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9.8 8.9L7 21h2.1l1.8-7 2.1 2v5h2v-6.5l-2.1-2 .6-2.5A6.5 6.5 0 0 0 19 13v-2a4.6 4.6 0 0 1-3.5-2l-1-1.6a2 2 0 0 0-1.7-.9L6 8.3V13h2V9.6l1.8-.7z',
+  door_sensor: 'M4 3h9v18H4V3zm2 2v14h5V5H6zm9 2h5v10h-5V7zm2 2v6h1V9h-1z',
   camera: 'M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z',
+  access_point: 'M12 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-4.95-2.05a7 7 0 0 1 9.9 0l1.42-1.42a9 9 0 0 0-12.74 0l1.42 1.42zm-3.53-3.54a12 12 0 0 1 16.96 0l1.42-1.41a14 14 0 0 0-19.8 0l1.42 1.41z',
+  desktop_pc: 'M2 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5v2h3v2H4v-2h3v-2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm17 0h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-3V4z',
+  tablet: 'M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v14h16V5H4z',
+  person: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm-8 17c0-4 3.6-6 8-6s8 2 8 6v1H4v-1z',
   switch: 'M11 2h2v10h-2V2zm4.83 2.17l-1.42 1.42A6 6 0 1 1 9.59 5.6L8.17 4.17a8 8 0 1 0 7.66 0z',
   other: 'M13 2L4 14h7l-1 8 9-12h-7l1-8z',
 };
@@ -409,6 +453,42 @@ function _furnitureInnerMarkup(type, color = '#8b7355') {
         <line x1="28" y1="16" x2="28" y2="32" stroke="#94a3b8" stroke-width="1.1"/>
         <line x1="32" y1="16" x2="32" y2="32" stroke="#94a3b8" stroke-width="1.1"/>
       `;
+    case 'recliner':
+      return `
+        <rect x="10" y="7" width="28" height="34" rx="6" fill="${c}" fill-opacity="0.78" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="12" y="8" width="24" height="8" rx="3" fill="${dark}"/>
+        <rect x="11" y="15" width="5" height="17" rx="2" fill="${dark}"/>
+        <rect x="32" y="15" width="5" height="17" rx="2" fill="${dark}"/>
+        <rect x="15" y="32" width="18" height="7" rx="2" fill="${light}" stroke="${dark}" stroke-width="1"/>
+      `;
+    case 'bench':
+      return `
+        <rect x="5" y="16" width="38" height="16" rx="3" fill="${c}" fill-opacity="0.8" stroke="${stroke}" stroke-width="1.4"/>
+        <line x1="8" y1="21" x2="40" y2="21" stroke="${dark}" stroke-width="1.1"/>
+        <line x1="8" y1="27" x2="40" y2="27" stroke="${dark}" stroke-width="1.1"/>
+      `;
+    case 'side_table':
+      return `
+        <circle cx="24" cy="24" r="13" fill="${c}" fill-opacity="0.8" stroke="${stroke}" stroke-width="1.4"/>
+        <circle cx="24" cy="24" r="9" fill="none" stroke="${dark}" stroke-width="1"/>
+        <circle cx="24" cy="24" r="3" fill="#fef08a" fill-opacity="0.75"/>
+      `;
+    case 'fridge_double':
+      return `
+        <rect x="7" y="8" width="34" height="32" rx="3" fill="${c}" fill-opacity="0.84" stroke="${stroke}" stroke-width="1.4"/>
+        <line x1="24" y1="8" x2="24" y2="40" stroke="${dark}" stroke-width="1.6"/>
+        <line x1="7" y1="36" x2="41" y2="36" stroke="${dark}" stroke-width="2"/>
+        <rect x="19" y="18" width="2" height="11" rx="1" fill="#475569"/>
+        <rect x="27" y="18" width="2" height="11" rx="1" fill="#475569"/>
+      `;
+    case 'dryer':
+      return `
+        <rect x="9" y="9" width="30" height="30" rx="3" fill="${c}" fill-opacity="0.82" stroke="${stroke}" stroke-width="1.4"/>
+        <circle cx="24" cy="25" r="9" fill="#0f172a" fill-opacity="0.45" stroke="${stroke}" stroke-width="1.4"/>
+        <circle cx="24" cy="25" r="5" fill="#fb923c" fill-opacity="0.48"/>
+        <rect x="12" y="12" width="10" height="3" rx="1" fill="${dark}"/>
+        <circle cx="33" cy="13.5" r="2" fill="#f97316"/>
+      `;
     default:
       return `
         <rect x="8" y="8" width="32" height="32" rx="3" fill="${c}" fill-opacity="0.68" stroke="${stroke}" stroke-width="1.4"/>
@@ -430,4 +510,233 @@ export function furnitureSpriteSvg(type, color = '#8b7355', size = 32) {
  */
 export function furnitureSpriteHtml(type, color = '#8b7355', size = 32) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" aria-hidden="true">${_furnitureInnerMarkup(type, color)}</svg>`;
+}
+
+/**
+ * Illustrated 48×48 SVG sprite for Home Assistant smart entities (Catalog, Pickers, Toolbar).
+ */
+function _entitySpriteMarkup(type) {
+  const c = ENTITY_COLORS[type] || ENTITY_COLORS.other;
+  switch (type) {
+    case 'light':
+      return `
+        <circle cx="24" cy="22" r="16" fill="${c}" fill-opacity="0.18"/>
+        <path d="M24 8a10 10 0 0 0-6 18v3a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3a10 10 0 0 0-6-18z" fill="${c}" stroke="#fef9c3" stroke-width="1.4"/>
+        <rect x="20" y="33" width="8" height="3" rx="1.5" fill="#94a3b8"/>
+        <path d="M24 3v3M9 12l2.5 1.5M39 12l-2.5 1.5M6 23h3M39 23h3" stroke="#fde047" stroke-width="1.8" stroke-linecap="round"/>
+      `;
+    case 'tv':
+      return `
+        <rect x="5" y="10" width="38" height="24" rx="3" fill="#0f172a" stroke="${c}" stroke-width="2"/>
+        <rect x="8" y="13" width="32" height="18" rx="1.5" fill="${c}" fill-opacity="0.28"/>
+        <path d="M12 27l7-7 5 4 7-8 5 6" stroke="#e0f2fe" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M19 34l-2 5h14l-2-5" fill="#64748b"/>
+      `;
+    case 'speaker':
+      return `
+        <rect x="12" y="6" width="24" height="36" rx="5" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <circle cx="24" cy="15" r="3.5" fill="${c}" fill-opacity="0.75"/>
+        <circle cx="24" cy="29" r="7.5" fill="#0f172a" stroke="${c}" stroke-width="1.8"/>
+        <circle cx="24" cy="29" r="3" fill="${c}"/>
+        <path d="M7 18a8 8 0 0 0 0 12M41 18a8 8 0 0 1 0 12" stroke="${c}" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
+      `;
+    case 'media':
+      return `
+        <rect x="7" y="9" width="34" height="30" rx="6" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <polygon points="20,17 32,24 20,31" fill="${c}"/>
+        <rect x="11" y="33" width="26" height="2.5" rx="1" fill="#334155"/>
+        <rect x="11" y="33" width="15" height="2.5" rx="1" fill="${c}"/>
+      `;
+    case 'fan':
+      return `
+        <circle cx="24" cy="24" r="17" fill="#1e293b" stroke="${c}" stroke-width="1.8" stroke-dasharray="4 3"/>
+        <ellipse cx="24" cy="14" rx="4.5" ry="8" fill="${c}" fill-opacity="0.82"/>
+        <ellipse cx="24" cy="34" rx="4.5" ry="8" fill="${c}" fill-opacity="0.82"/>
+        <ellipse cx="14" cy="24" rx="8" ry="4.5" fill="${c}" fill-opacity="0.62"/>
+        <ellipse cx="34" cy="24" rx="8" ry="4.5" fill="${c}" fill-opacity="0.62"/>
+        <circle cx="24" cy="24" r="4.5" fill="#0f172a" stroke="#e2e8f0" stroke-width="1.5"/>
+      `;
+    case 'lock':
+      return `
+        <path d="M16 21v-5a8 8 0 0 1 16 0v5" stroke="${c}" stroke-width="3" stroke-linecap="round"/>
+        <rect x="11" y="21" width="26" height="20" rx="4" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <circle cx="24" cy="29" r="3" fill="${c}"/>
+        <rect x="22.8" y="31" width="2.4" height="5" rx="1" fill="${c}"/>
+      `;
+    case 'vacuum':
+      return `
+        <circle cx="24" cy="24" r="16" fill="#1e293b" stroke="${c}" stroke-width="2.2"/>
+        <circle cx="24" cy="24" r="11" fill="none" stroke="${c}" stroke-width="1.2" opacity="0.5"/>
+        <circle cx="24" cy="18" r="3.5" fill="${c}"/>
+        <path d="M16 30h16" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+      `;
+    case 'climate':
+      return `
+        <circle cx="24" cy="24" r="16" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <path d="M14 29a11 11 0 1 1 20 0" stroke="#f97316" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="24" cy="25" r="5" fill="${c}" fill-opacity="0.25" stroke="${c}" stroke-width="1.6"/>
+        <line x1="24" y1="25" x2="29" y2="19" stroke="#f8fafc" stroke-width="2" stroke-linecap="round"/>
+      `;
+    case 'camera':
+      return `
+        <polygon points="34,20 44,14 44,34 34,28" fill="${c}" fill-opacity="0.6" stroke="${c}" stroke-width="1.5"/>
+        <rect x="6" y="13" width="28" height="22" rx="4" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <circle cx="20" cy="24" r="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
+        <circle cx="11" cy="18" r="2" fill="#ef4444"/>
+      `;
+    case 'sensor':
+      return `
+        <circle cx="24" cy="24" r="6" fill="${c}" stroke="#e0f2fe" stroke-width="1.4"/>
+        <path d="M14 15a13 13 0 0 0 0 18M34 15a13 13 0 0 1 0 18" stroke="${c}" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
+        <path d="M9 10a20 20 0 0 0 0 28M39 10a20 20 0 0 1 0 28" stroke="${c}" stroke-width="1.6" stroke-linecap="round" opacity="0.45"/>
+      `;
+    case 'cover':
+      return `
+        <rect x="8" y="8" width="32" height="32" rx="3" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <rect x="8" y="8" width="32" height="6" rx="2" fill="${c}"/>
+        <line x1="12" y1="19" x2="36" y2="19" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="12" y1="25" x2="36" y2="25" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="12" y1="31" x2="36" y2="31" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>
+      `;
+    case 'switch':
+      return `
+        <rect x="10" y="7" width="28" height="34" rx="6" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <rect x="17" y="13" width="14" height="22" rx="7" fill="${c}" fill-opacity="0.25" stroke="${c}" stroke-width="1.5"/>
+        <circle cx="24" cy="20" r="5" fill="${c}"/>
+      `;
+    case 'tv_wall':
+      return `
+        <line x1="6" y1="10" x2="42" y2="10" stroke="#64748b" stroke-width="2.5" stroke-linecap="round"/>
+        <rect x="6" y="14" width="36" height="22" rx="2.5" fill="#0f172a" stroke="${c}" stroke-width="2"/>
+        <rect x="9" y="17" width="30" height="16" rx="1" fill="${c}" fill-opacity="0.32"/>
+        <line x1="14" y1="10" x2="14" y2="14" stroke="#94a3b8" stroke-width="2"/>
+        <line x1="34" y1="10" x2="34" y2="14" stroke="#94a3b8" stroke-width="2"/>
+      `;
+    case 'speaker_ceiling':
+      return `
+        <circle cx="24" cy="24" r="17" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <circle cx="24" cy="24" r="12" fill="#0f172a" stroke="${c}" stroke-width="1.2" stroke-dasharray="2 2"/>
+        <circle cx="24" cy="24" r="6" fill="${c}" fill-opacity="0.35" stroke="${c}" stroke-width="1.5"/>
+        <circle cx="24" cy="24" r="2.2" fill="${c}"/>
+      `;
+    case 'fan_ceiling':
+      return `
+        <circle cx="24" cy="24" r="5" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <rect x="21" y="5" width="6" height="14" rx="3" fill="${c}" fill-opacity="0.85"/>
+        <rect x="21" y="29" width="6" height="14" rx="3" fill="${c}" fill-opacity="0.85"/>
+        <rect x="5" y="21" width="14" height="6" rx="3" fill="${c}" fill-opacity="0.65"/>
+        <rect x="29" y="21" width="14" height="6" rx="3" fill="${c}" fill-opacity="0.65"/>
+      `;
+    case 'fan_pedestal':
+      return `
+        <circle cx="24" cy="18" r="12" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <ellipse cx="24" cy="12" rx="3" ry="5" fill="${c}"/>
+        <ellipse cx="18" cy="21" rx="5" ry="3" fill="${c}" fill-opacity="0.75"/>
+        <ellipse cx="30" cy="21" rx="5" ry="3" fill="${c}" fill-opacity="0.75"/>
+        <line x1="24" y1="30" x2="24" y2="40" stroke="#94a3b8" stroke-width="3"/>
+        <rect x="15" y="39" width="18" height="4" rx="2" fill="#64748b"/>
+      `;
+    case 'ac_wall':
+      return `
+        <rect x="5" y="10" width="38" height="14" rx="3" fill="#e2e8f0" stroke="${c}" stroke-width="2"/>
+        <rect x="9" y="18" width="30" height="3" rx="1" fill="#0f172a"/>
+        <circle cx="37" cy="14" r="1.8" fill="#22c55e"/>
+        <path d="M13 28c-1 4-2 6-3 9M24 28v9M35 28c1 4 2 6 3 9" stroke="${c}" stroke-width="2" stroke-linecap="round"/>
+      `;
+    case 'ac_portable':
+      return `
+        <rect x="12" y="7" width="24" height="34" rx="4" fill="#e2e8f0" stroke="${c}" stroke-width="2"/>
+        <rect x="16" y="11" width="16" height="9" rx="2" fill="#0f172a"/>
+        <line x1="18" y1="14" x2="30" y2="14" stroke="${c}" stroke-width="1.5"/>
+        <line x1="18" y1="17" x2="30" y2="17" stroke="${c}" stroke-width="1.5"/>
+        <circle cx="24" cy="26" r="2.5" fill="${c}"/>
+        <circle cx="16" cy="42" r="2" fill="#475569"/>
+        <circle cx="32" cy="42" r="2" fill="#475569"/>
+      `;
+    case 'alarm':
+      return `
+        <path d="M24 5L8 11v11c0 10 6.5 18 16 21 9.5-3 16-11 16-21V11L24 5z" fill="#1e293b" stroke="${c}" stroke-width="2.2"/>
+        <rect x="22" y="14" width="4" height="12" rx="2" fill="${c}"/>
+        <circle cx="24" cy="31" r="2.5" fill="${c}"/>
+      `;
+    case 'motion_sensor':
+      return `
+        <circle cx="24" cy="14" r="4" fill="${c}"/>
+        <path d="M18 36l4-12 5 4 2 8M15 24l6-4 5 2 5-3" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M35 12a10 10 0 0 1 0 14" stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round"/>
+      `;
+    case 'door_sensor':
+      return `
+        <rect x="8" y="9" width="15" height="30" rx="3" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <rect x="27" y="14" width="12" height="20" rx="2.5" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <circle cx="15.5" cy="16" r="2.2" fill="#22c55e"/>
+        <line x1="23" y1="24" x2="27" y2="24" stroke="${c}" stroke-width="2" stroke-dasharray="2 2"/>
+      `;
+    case 'access_point':
+      return `
+        <circle cx="24" cy="24" r="16" fill="#f8fafc" stroke="${c}" stroke-width="2.2"/>
+        <circle cx="24" cy="24" r="9" fill="none" stroke="${c}" stroke-width="2.2"/>
+        <circle cx="24" cy="24" r="3" fill="${c}"/>
+      `;
+    case 'desktop_pc':
+      return `
+        <rect x="5" y="10" width="25" height="19" rx="2.5" fill="#0f172a" stroke="${c}" stroke-width="2"/>
+        <rect x="8" y="13" width="19" height="13" fill="${c}" fill-opacity="0.3"/>
+        <rect x="14" y="29" width="7" height="5" fill="#64748b"/>
+        <rect x="10" y="34" width="15" height="3" rx="1" fill="#94a3b8"/>
+        <rect x="33" y="9" width="10" height="28" rx="2" fill="#1e293b" stroke="${c}" stroke-width="1.8"/>
+        <circle cx="38" cy="15" r="1.8" fill="#22c55e"/>
+      `;
+    case 'tablet':
+      return `
+        <rect x="7" y="10" width="34" height="28" rx="4" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <rect x="11" y="14" width="24" height="20" rx="1.5" fill="${c}" fill-opacity="0.28"/>
+        <circle cx="38" cy="24" r="1.6" fill="#e2e8f0"/>
+      `;
+    case 'person':
+      return `
+        <circle cx="24" cy="24" r="18" fill="${c}" fill-opacity="0.16" stroke="${c}" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <circle cx="24" cy="16" r="6" fill="${c}"/>
+        <path d="M12 36c0-6 5.4-10 12-10s12 4 12 10" fill="${c}" fill-opacity="0.85"/>
+      `;
+    case 'auto_door':
+      return `
+        <rect x="5" y="8" width="38" height="5" rx="1.5" fill="${c}"/>
+        <rect x="7" y="13" width="15" height="27" rx="1" fill="#38bdf8" fill-opacity="0.35" stroke="${c}" stroke-width="1.8"/>
+        <rect x="26" y="13" width="15" height="27" rx="1" fill="#38bdf8" fill-opacity="0.35" stroke="${c}" stroke-width="1.8"/>
+        <path d="M19 26l-5 0m10 0l5 0" stroke="#f8fafc" stroke-width="2" stroke-linecap="round"/>
+      `;
+    case 'auto_gate':
+      return `
+        <rect x="4" y="12" width="4" height="26" rx="1" fill="#64748b"/>
+        <rect x="40" y="12" width="4" height="26" rx="1" fill="#64748b"/>
+        <rect x="9" y="15" width="14" height="20" fill="none" stroke="${c}" stroke-width="2"/>
+        <rect x="25" y="15" width="14" height="20" fill="none" stroke="${c}" stroke-width="2"/>
+        <line x1="14" y1="15" x2="14" y2="35" stroke="${c}" stroke-width="1.5"/>
+        <line x1="19" y1="15" x2="19" y2="35" stroke="${c}" stroke-width="1.5"/>
+        <line x1="29" y1="15" x2="29" y2="35" stroke="${c}" stroke-width="1.5"/>
+        <line x1="34" y1="15" x2="34" y2="35" stroke="${c}" stroke-width="1.5"/>
+      `;
+    case 'garage_door':
+      return `
+        <path d="M6 19L24 7l18 12v21H6V19z" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <rect x="11" y="21" width="26" height="19" fill="#0f172a" stroke="${c}" stroke-width="1.5"/>
+        <line x1="11" y1="26" x2="37" y2="26" stroke="${c}" stroke-width="1.6"/>
+        <line x1="11" y1="31" x2="37" y2="31" stroke="${c}" stroke-width="1.6"/>
+        <line x1="11" y1="36" x2="37" y2="36" stroke="${c}" stroke-width="1.6"/>
+      `;
+    default:
+      return `
+        <circle cx="24" cy="24" r="15" fill="#1e293b" stroke="${c}" stroke-width="2"/>
+        <path d="M26 11L15 26h9l-2 11 11-15h-9l2-11z" fill="${c}"/>
+      `;
+  }
+}
+
+export function entitySpriteSvg(type, size = 34) {
+  return svg`<svg width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" aria-hidden="true">${unsafeSVG(_entitySpriteMarkup(type))}</svg>`;
+}
+
+export function entitySpriteHtml(type, size = 34) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" aria-hidden="true">${_entitySpriteMarkup(type)}</svg>`;
 }

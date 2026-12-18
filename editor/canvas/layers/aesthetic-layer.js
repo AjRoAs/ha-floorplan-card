@@ -18,7 +18,7 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
 } = {}) {
   const hw = w / 2;
   const hd = d / 2;
-  const isRound = type === 'table_round' || type === 'plant' || type === 'tree';
+  const isRound = type === 'table_round' || type === 'plant' || type === 'tree' || type === 'side_table';
   const fillOpacity = isGhost ? 0.45 : (type === 'rug' || type === 'pool' ? 0.65 : 0.84);
   const dark = 'rgba(0,0,0,0.34)';
   const subtle = 'rgba(0,0,0,0.2)';
@@ -493,6 +493,46 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
       break;
     }
 
+    case 'recliner': {
+      const backH = Math.max(5, d * 0.24);
+      const armW = Math.max(5, w * 0.16);
+      group.add(new Konva.Rect({ x: -hw + 2, y: -hd + 2, width: Math.max(2, w - 4), height: backH, fill: dark, cornerRadius: 4, listening: false }));
+      group.add(new Konva.Rect({ x: -hw + 2, y: -hd + backH, width: armW, height: Math.max(2, d * 0.56), fill: dark, cornerRadius: 3, listening: false }));
+      group.add(new Konva.Rect({ x: hw - armW - 2, y: -hd + backH, width: armW, height: Math.max(2, d * 0.56), fill: dark, cornerRadius: 3, listening: false }));
+      group.add(new Konva.Rect({ x: -hw + armW + 2, y: hd - d * 0.22, width: Math.max(2, w - armW * 2 - 4), height: Math.max(4, d * 0.2), fill: light, stroke: dark, strokeWidth: 1, cornerRadius: 3, listening: false }));
+      break;
+    }
+
+    case 'bench': {
+      group.add(new Konva.Line({ points: [-hw + 4, -d * 0.18, hw - 4, -d * 0.18], stroke: dark, strokeWidth: 1.2, listening: false }));
+      group.add(new Konva.Line({ points: [-hw + 4, d * 0.18, hw - 4, d * 0.18], stroke: dark, strokeWidth: 1.2, listening: false }));
+      break;
+    }
+
+    case 'side_table': {
+      const r = Math.max(2, Math.min(hw, hd));
+      group.add(new Konva.Circle({ radius: Math.max(1, r - 5), stroke: dark, strokeWidth: 1.1, fill: 'none', listening: false }));
+      group.add(new Konva.Circle({ radius: Math.max(2, r * 0.26), fill: 'rgba(254,240,138,0.75)', listening: false }));
+      break;
+    }
+
+    case 'fridge_double': {
+      group.add(new Konva.Line({ points: [0, -hd + 2, 0, hd - 2], stroke: dark, strokeWidth: 1.8, listening: false }));
+      group.add(new Konva.Line({ points: [-hw + 2, hd - 6, hw - 2, hd - 6], stroke: dark, strokeWidth: 2, listening: false }));
+      group.add(new Konva.Rect({ x: -7, y: -d * 0.1, width: 3, height: d * 0.28, fill: '#475569', cornerRadius: 1, listening: false }));
+      group.add(new Konva.Rect({ x: 4, y: -d * 0.1, width: 3, height: d * 0.28, fill: '#475569', cornerRadius: 1, listening: false }));
+      break;
+    }
+
+    case 'dryer': {
+      const dr = Math.max(4, Math.min(w, d) * 0.3);
+      group.add(new Konva.Rect({ x: -hw + 4, y: -hd + 4, width: w * 0.35, height: Math.max(4, d * 0.12), fill: dark, cornerRadius: 1, listening: false }));
+      group.add(new Konva.Circle({ x: hw - 10, y: -hd + 4 + d * 0.06, radius: 3.5, fill: '#f97316', listening: false }));
+      group.add(new Konva.Circle({ x: 0, y: d * 0.08, radius: dr, fill: 'rgba(15,23,42,0.5)', stroke: 'rgba(255,255,255,0.7)', strokeWidth: 1.8, listening: false }));
+      group.add(new Konva.Circle({ x: 0, y: d * 0.08, radius: dr * 0.62, fill: 'rgba(251,146,60,0.45)', listening: false }));
+      break;
+    }
+
     default:
       group.add(new Konva.Line({ points: [-hw + 4, -hd + 4, hw - 4, hd - 4], stroke: dark, strokeWidth: 1, dash: [4, 3], listening: false }));
       group.add(new Konva.Line({ points: [hw - 4, -hd + 4, -hw + 4, hd - 4], stroke: dark, strokeWidth: 1, dash: [4, 3], listening: false }));
@@ -592,6 +632,19 @@ export class AestheticLayer {
       const strokeWidth = isSelected ? 2.8 : isMulti ? 2.4 : 1.3;
 
       addAestheticKonvaShapes(itemGroup, aesthetic.type, w, d, color, { stroke, strokeWidth });
+
+      // Visual link badge when decorative element is bound to a Home Assistant entity
+      if (aesthetic.entity_id) {
+        itemGroup.add(new Konva.Circle({
+          x: w / 2 - 5,
+          y: -d / 2 + 5,
+          radius: 5,
+          fill: '#0ea5e9',
+          stroke: '#f8fafc',
+          strokeWidth: 1.4,
+          listening: false,
+        }));
+      }
 
       // Show custom name always, or type label when selected / sufficiently large
       const labelText = aesthetic.name || (isSelected ? t(`aesthetic.type.${aesthetic.type}`) : '');

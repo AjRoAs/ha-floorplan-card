@@ -3,10 +3,10 @@ import { store } from '../state/editor-store.js';
 import { autoSave } from '../utils/auto-save.js';
 import { t } from '../../src/i18n/index.js';
 import { AESTHETIC_TYPES } from '../../src/constants.js';
-import { uiIcon, entityIcon, furnitureSpriteSvg, ENTITY_COLORS } from '../utils/icons.js';
+import { uiIcon, entitySpriteSvg, furnitureSpriteSvg } from '../utils/icons.js';
 
-const QUICK_ENTITY_TYPES = ['light', 'climate', 'cover', 'sensor', 'camera', 'switch', 'other'];
-const QUICK_FURNITURE_IDS = ['sofa', 'armchair', 'bed', 'table_rect', 'desk', 'tv', 'fireplace', 'stove', 'fridge', 'toilet', 'pool', 'car', 'plant', 'stairs'];
+const QUICK_ENTITY_TYPES = ['light', 'climate', 'cover', 'tv', 'speaker', 'media', 'fan', 'camera', 'sensor', 'lock', 'switch'];
+const QUICK_FURNITURE_IDS = ['sofa', 'bed', 'table_rect', 'desk', 'fireplace', 'stove', 'toilet', 'pool', 'car', 'plant'];
 const QUICK_FURNITURE = QUICK_FURNITURE_IDS
   .map((id) => AESTHETIC_TYPES.find((a) => a.id === id))
   .filter(Boolean);
@@ -845,13 +845,12 @@ export class EditorToolbar extends LitElement {
       <div class="group">
         <div class="group-content" style="gap:4px;">
           ${QUICK_ENTITY_TYPES.map((typeId) => {
-            const color = ENTITY_COLORS[typeId];
             const isActive = preset?.kind === 'entity' && preset?.type === typeId;
             return html`
               <button class="sprite-chip ${isActive ? 'active' : ''}"
                       @click="${() => isActive ? store.setActiveTool('select') : store.setActivePreset('entity', typeId)}"
                       title="${t(`common.entityType.${typeId}`)}">
-                <span class="sprite-chip-badge" style="--ec:${color}">${entityIcon(typeId, 12, color)}</span>
+                ${entitySpriteSvg(typeId, 24)}
                 <span class="sprite-chip-label">${t(`common.entityType.${typeId}`)}</span>
               </button>
             `;

@@ -4,7 +4,7 @@ import "./components/floorplan-view-pixel";
 import { getIcon, icons } from "./utils/icons";
 import { resolveConfig, getFloorConfig, getItemEntities } from "./utils/configResolver";
 import { FILTER_TYPES } from "./utils/filterUtils";
-import { isEntityActive, isDoorOpen } from "./utils/floorplanLogic";
+import { isEntityActive, isDoorOpen, resolveEntityWorldPosition, getRoomMinBounds } from "./utils/floorplanLogic";
 import { HEATMAP_LEGENDS } from "./utils/luts";
 import { t, detectLanguage } from "./i18n/index.js";
 
@@ -13,6 +13,7 @@ detectLanguage();
 
 const FILTER_META = {
   light:   { color: '#fbbf24', icon: 'light' },
+  media:   { color: '#ec4899', icon: 'media' },
   climate: { color: '#38bdf8', icon: 'climate' },
   cover:   { color: '#fb923c', icon: 'cover' },
   sensor:  { color: '#60a5fa', icon: 'sensor' },
@@ -43,6 +44,10 @@ function _uiSvg(kind, size = 14) {
       return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="13.5" cy="12" r="1" fill="currentColor"/></svg>`;
     case 'light':
       return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2zm-2 18h4v1a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-1z"/></svg>`;
+    case 'media':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>`;
+    case 'standby':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="3" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="3" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="21" y2="12"/></svg>`;
     case 'climate':
       return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0z"/></svg>`;
     case 'cover':
@@ -82,6 +87,8 @@ export class FloorplanCard extends LitElement {
     _showAllFloors: { state: true },
     _view3DReady: { state: true },
     _view3DError: { state: true },
+    _standbyMode: { state: true },
+    _focusTarget: { state: true },
   };
 
   static styles = css`
@@ -780,6 +787,83 @@ export class FloorplanCard extends LitElement {
       text-align: center;
       opacity: 0.75;
     }
+
+    /* ── Standby Mode Controls & Live Event Toast ── */
+    .standby-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: rgba(128, 128, 128, 0.14);
+      border: 1px solid var(--fp-divider);
+      color: var(--fp-muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .standby-btn:hover { color: var(--fp-text); border-color: rgba(148, 163, 184, 0.35); }
+    .standby-btn.active {
+      background: rgba(14, 165, 233, 0.2);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #38bdf8;
+      box-shadow: 0 0 14px rgba(14, 165, 233, 0.22);
+    }
+
+    .standby-toast {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.42);
+      color: #e2e8f0;
+      font-size: 0.76rem;
+      font-weight: 500;
+      white-space: nowrap;
+      max-width: calc(100% - 28px);
+    }
+    .standby-toast.alert {
+      border-color: #38bdf8;
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.35), 0 6px 22px rgba(0, 0, 0, 0.45);
+    }
+    .standby-pulse {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 8px #38bdf8;
+      animation: sb-blink 1.6s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+    @keyframes sb-blink {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+    .sim-btn {
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #7dd3fc;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.14s;
+    }
+    .sim-btn:hover { background: rgba(56, 189, 248, 0.32); color: #fff; }
   `;
 
   constructor() {
@@ -795,11 +879,23 @@ export class FloorplanCard extends LitElement {
     this._view3DReady = false;
     this._view3DLoading = false;
     this._view3DError = false;
+    this._standbyMode = false;
+    this._focusTarget = null;
+    this._standbyTimer = null;
+    this._prevStateStrings = new Map();
     this._useMockData = false;
     this._trackedEntityIds = new Set();
     this._lastHassSnapshot = new Map();
     this._lastDarkMode = undefined;
     this._lastLang = undefined;
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this._standbyTimer) {
+      clearTimeout(this._standbyTimer);
+      this._standbyTimer = null;
+    }
   }
 
   // HA Lovelace API: card size for Masonry layout (units of 50px)
@@ -859,6 +955,9 @@ export class FloorplanCard extends LitElement {
       for (const w of floor.windows || []) {
         for (const eid of getItemEntities(w)) ids.add(eid);
       }
+      for (const a of floor.aesthetics || []) {
+        if (a.entity_id) ids.add(a.entity_id);
+      }
     }
     this._trackedEntityIds = ids;
   }
@@ -909,8 +1008,18 @@ export class FloorplanCard extends LitElement {
       this._lastDarkMode = this.hass.themes?.darkMode;
       this._lastLang = this.hass.locale?.language || this.hass.selectedLanguage || this.hass.language;
       if (this.hass.states) {
+        const changedIds = [];
         for (const id of this._trackedEntityIds) {
-          this._lastHassSnapshot.set(id, this.hass.states[id]);
+          const nextObj = this.hass.states[id];
+          this._lastHassSnapshot.set(id, nextObj);
+          const nextStr = nextObj?.state;
+          if (id !== 'sun.sun' && this._prevStateStrings.has(id) && this._prevStateStrings.get(id) !== nextStr) {
+            changedIds.push(id);
+          }
+          if (nextStr !== undefined) this._prevStateStrings.set(id, nextStr);
+        }
+        if (this._standbyMode && changedIds.length > 0) {
+          this._triggerStandbyFocus(changedIds[0]);
         }
       }
     }
@@ -1044,6 +1153,120 @@ export class FloorplanCard extends LitElement {
     });
   }
 
+  _toggleStandbyMode() {
+    this._standbyMode = !this._standbyMode;
+    if (this._standbyMode) {
+      this._selectedRoom = null;
+      // Seed state snapshot so only future changes trigger auto-zoom
+      this._prevStateStrings.clear();
+      const states = this.hass?.states || {};
+      for (const id of this._trackedEntityIds) {
+        if (states[id]?.state !== undefined) this._prevStateStrings.set(id, states[id].state);
+      }
+    } else {
+      if (this._standbyTimer) {
+        clearTimeout(this._standbyTimer);
+        this._standbyTimer = null;
+      }
+      this._focusTarget = null;
+    }
+  }
+
+  /**
+   * Locate the world (x, z), room and floor of an entity/door/aesthetic that just changed,
+   * then smoothly zoom the active view onto it and auto-reset after 8 seconds of calm.
+   */
+  _triggerStandbyFocus(entityId) {
+    const cfg = this._resolvedConfig;
+    if (!cfg?.floors?.length) return;
+
+    let found = null;
+    for (let fi = 0; fi < cfg.floors.length && !found; fi++) {
+      const floor = cfg.floors[fi];
+      const roomMap = new Map((floor.rooms || []).map((r) => [r.id, r]));
+
+      const ent = (floor.entities || []).find((e) => e.entity_id === entityId);
+      if (ent) {
+        const pos = resolveEntityWorldPosition(ent, roomMap);
+        if (pos.valid) {
+          const room = ent.room ? roomMap.get(ent.room) : null;
+          found = { fi, x: pos.x, z: pos.z, roomId: room?.id || null, roomName: room?.name || cfg.title || '', entity: ent };
+        }
+      }
+      if (!found) {
+        const aes = (floor.aesthetics || []).find((a) => a.entity_id === entityId);
+        if (aes && aes.room && roomMap.has(aes.room)) {
+          const room = roomMap.get(aes.room);
+          const { minX, minZ } = getRoomMinBounds(room);
+          found = {
+            fi,
+            x: minX + (aes.x || 0) + (aes.w || 100) / 2,
+            z: minZ + (aes.z || 0) + (aes.d || 100) / 2,
+            roomId: room.id,
+            roomName: room.name || room.id,
+            entity: { entity_id: aes.entity_id, name_override: aes.name },
+          };
+        }
+      }
+      if (!found) {
+        const door = (floor.doors || []).find((d) => getItemEntities(d).includes(entityId));
+        if (door) {
+          found = { fi, x: door.x, z: door.z, roomId: null, roomName: floor.name || cfg.title || '', entity: { entity_id: entityId } };
+        }
+      }
+    }
+    if (!found) return;
+
+    if (found.fi !== this._currentFloorIndex) {
+      this._currentFloorIndex = found.fi;
+    }
+
+    const st = this.hass?.states?.[entityId];
+    const label = this._formatEntityName(found.entity, st);
+    const state = this._formatEntityState(st);
+
+    this._focusTarget = {
+      x: found.x,
+      z: found.z,
+      roomId: found.roomId,
+      roomName: found.roomName,
+      entityId,
+      label,
+      state,
+      ts: Date.now(),
+    };
+
+    if (this._standbyTimer) clearTimeout(this._standbyTimer);
+    this._standbyTimer = setTimeout(() => {
+      this._standbyTimer = null;
+      this._focusTarget = null;
+    }, 8000);
+  }
+
+  /** Demo helper (DEV mode): flip a random mock entity state to preview Standby auto-zoom */
+  _simulateStandbyEvent() {
+    if (!this.hass?.states) return;
+    const candidates = [...this._trackedEntityIds].filter((id) => id !== 'sun.sun' && this.hass.states[id]);
+    if (!candidates.length) return;
+    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+    const cur = this.hass.states[pick];
+    let nextState = cur.state === 'on' ? 'off' : 'on';
+    if (pick.startsWith('media_player.')) nextState = cur.state === 'playing' ? 'paused' : 'playing';
+    else if (pick.startsWith('lock.')) nextState = cur.state === 'locked' ? 'unlocked' : 'locked';
+    else if (pick.startsWith('climate.')) nextState = cur.state === 'cool' ? 'heat' : 'cool';
+    else if (pick.startsWith('sensor.')) {
+      const n = parseFloat(cur.state);
+      nextState = Number.isFinite(n) ? (n + (Math.random() > 0.5 ? 0.6 : -0.6)).toFixed(1) : cur.state;
+    }
+    this.hass = {
+      ...this.hass,
+      states: {
+        ...this.hass.states,
+        [pick]: { ...cur, state: nextState },
+      },
+    };
+  }
+
   _toggleRoomLights(roomLights, turnOn) {
     if (!this.hass?.callService || !roomLights.length) return;
     this.hass.callService('light', turnOn ? 'turn_on' : 'turn_off', {
@@ -1076,9 +1299,11 @@ export class FloorplanCard extends LitElement {
     });
 
     const showFloatingTopBar =
-      cfg.levels > 1 ||
-      (this._viewSubMode === 'devices' && this._showFiltersBar) ||
-      this._viewSubMode === 'heatmap';
+      !this._standbyMode && (
+        cfg.levels > 1 ||
+        (this._viewSubMode === 'devices' && this._showFiltersBar) ||
+        this._viewSubMode === 'heatmap'
+      );
 
     return html`
       <div class="card">
@@ -1150,8 +1375,17 @@ export class FloorplanCard extends LitElement {
               </button>
             </div>
 
+            <!-- Standby Mode Toggle -->
+            <button
+              class="standby-btn ${this._standbyMode ? 'active' : ''}"
+              @click="${this._toggleStandbyMode}"
+              title="${t('card.standbyTip')}"
+            >
+              ${_uiSvg('standby', 13)} ${t('card.standby')}
+            </button>
+
             <!-- Collapsible Filters Bar Toggle -->
-            ${this._viewSubMode === 'devices' ? html`
+            ${this._viewSubMode === 'devices' && !this._standbyMode ? html`
               <button
                 class="icon-toggle-btn ${this._showFiltersBar ? 'active' : ''}"
                 @click="${() => (this._showFiltersBar = !this._showFiltersBar)}"
@@ -1240,10 +1474,12 @@ export class FloorplanCard extends LitElement {
                     .deviceFilters="${this._deviceFilters}"
                     .heatmapSensorType="${this._heatmapSensorType}"
                     .selectedRoomId="${this._selectedRoom?.id}"
+                    .focusTarget="${this._focusTarget}"
                     .allFloors="${cfg.floors || []}"
                     .showAllFloors="${this._showAllFloors}"
                     .activeFloorIndex="${this._currentFloorIndex}"
                     @room-select="${this._handleRoomSelect}"
+                    @entity-interact="${this._handleEntityInteract}"
                     @webgl-error="${this._handleWebGLError}"
                   ></floorplan-view-3d>`
               : html`<div class="loading-3d"><div class="spinner"></div><span>${t('card.loading3d')}</span></div>`)
@@ -1256,6 +1492,7 @@ export class FloorplanCard extends LitElement {
                     .deviceFilters="${this._deviceFilters}"
                     .heatmapSensorType="${this._heatmapSensorType}"
                     .selectedRoomId="${this._selectedRoom?.id}"
+                    .focusTarget="${this._focusTarget}"
                     .editorSelection="${this.selection}"
                     @room-select="${this._handleRoomSelect}"
                     @floorplan-select="${this._handleFloorplanSelect}"
@@ -1269,11 +1506,32 @@ export class FloorplanCard extends LitElement {
                     .deviceFilters="${this._deviceFilters}"
                     .heatmapSensorType="${this._heatmapSensorType}"
                     .selectedRoomId="${this._selectedRoom?.id}"
+                    .focusTarget="${this._focusTarget}"
                     .editorSelection="${this.selection}"
                     @room-select="${this._handleRoomSelect}"
                     @floorplan-select="${this._handleFloorplanSelect}"
                     @entity-interact="${this._handleEntityInteract}"
                   ></floorplan-view-2d>`}
+
+          ${this._standbyMode ? html`
+            <div class="standby-toast ${this._focusTarget ? 'alert' : ''}">
+              <span class="standby-pulse"></span>
+              <span>
+                ${this._focusTarget
+                  ? t('card.standbyEvent', {
+                      room: this._focusTarget.roomName,
+                      name: this._focusTarget.label,
+                      state: this._focusTarget.state,
+                    })
+                  : t('card.standbyWaiting')}
+              </span>
+              ${import.meta.env.DEV ? html`
+                <button class="sim-btn" @click="${this._simulateStandbyEvent}" title="${t('card.simulateEventTip')}">
+                  ⚡ ${t('card.simulateEvent')}
+                </button>
+              ` : ''}
+            </div>
+          ` : ''}
 
           ${this._viewSubMode === 'heatmap' ? html`
             <div class="heatmap-legend" aria-hidden="true">
@@ -1344,7 +1602,7 @@ export class FloorplanCard extends LitElement {
                           <div class="entity-top">
                             <div class="entity-left">
                               <span class="entity-icon-badge">
-                                ${getIcon(e.entity_id, isActive)}
+                                ${getIcon(e.entity_id, isActive, e.type)}
                               </span>
                               <div class="entity-text">
                                 <span class="entity-title">${this._formatEntityName(e, stateObj)}</span>
@@ -1428,20 +1686,42 @@ export class FloorplanCard extends LitElement {
     }));
   }
 
-  /** Check if entity supports toggle (lights, switches, covers, fans, input_boolean) */
+  /** Check if entity supports toggle (lights, switches, covers, fans, media_player, lock, input_boolean) */
   _isToggleable(entity) {
     const domain = entity.entity_id?.split(".")[0];
-    return ["light", "switch", "cover", "fan", "input_boolean"].includes(domain);
+    return ["light", "switch", "cover", "fan", "media_player", "lock", "input_boolean"].includes(domain);
   }
 
-  /** Toggle a light/switch/cover/fan via hass.callService */
+  /** Toggle an entity via hass.callService (and reflect locally in DEV mock mode) */
   _toggleEntity(entity) {
     if (!this.hass?.callService) return;
     const domain = entity.entity_id?.split(".")[0];
     if (!domain) return;
-    this.hass.callService(domain, "toggle", {
-      entity_id: entity.entity_id,
-    });
+    const curState = this.hass.states?.[entity.entity_id]?.state;
+
+    if (domain === 'lock') {
+      this.hass.callService('lock', curState === 'locked' ? 'unlock' : 'lock', { entity_id: entity.entity_id });
+    } else if (domain === 'media_player') {
+      this.hass.callService('media_player', 'media_play_pause', { entity_id: entity.entity_id });
+    } else {
+      this.hass.callService(domain, "toggle", { entity_id: entity.entity_id });
+    }
+
+    // Reflect toggle immediately in standalone DEV mock mode so user can test live interactions & Standby
+    if (import.meta.env.DEV && this._useMockData && this.hass.states?.[entity.entity_id]) {
+      const cur = this.hass.states[entity.entity_id];
+      let next = cur.state === 'on' ? 'off' : 'on';
+      if (domain === 'lock') next = cur.state === 'locked' ? 'unlocked' : 'locked';
+      else if (domain === 'media_player') next = cur.state === 'playing' ? 'paused' : 'playing';
+      else if (domain === 'cover') next = cur.state === 'open' ? 'closed' : 'open';
+      this.hass = {
+        ...this.hass,
+        states: {
+          ...this.hass.states,
+          [entity.entity_id]: { ...cur, state: next },
+        },
+      };
+    }
   }
 }
 

@@ -12,7 +12,7 @@ import { importSVG } from '../../editor/importers/svg-importer.js';
 import { AESTHETIC_TYPES } from '../constants.js';
 import { en } from '../i18n/en.js';
 import { es } from '../i18n/es.js';
-import { furnitureSpriteHtml, entityIconHtml, ENTITY_ICON_PATHS } from '../../editor/utils/icons.js';
+import { furnitureSpriteHtml, entityIconHtml, entitySpriteHtml, ENTITY_ICON_PATHS } from '../../editor/utils/icons.js';
 import { EditorStore } from '../../editor/state/editor-store.js';
 import { FloorplanViewPixel } from '../components/floorplan-view-pixel.js';
 
@@ -139,7 +139,7 @@ describe('Audit regression fixes', () => {
   });
 
   it('all AESTHETIC_TYPES have i18n keys (en/es) and SVG sprites', () => {
-    expect(AESTHETIC_TYPES.length).toBeGreaterThanOrEqual(35);
+    expect(AESTHETIC_TYPES.length).toBeGreaterThanOrEqual(40);
     for (const item of AESTHETIC_TYPES) {
       expect(en[`aesthetic.type.${item.id}`]).toBeTruthy();
       expect(es[`aesthetic.type.${item.id}`]).toBeTruthy();
@@ -149,7 +149,25 @@ describe('Audit regression fixes', () => {
     }
     for (const key of Object.keys(ENTITY_ICON_PATHS)) {
       expect(entityIconHtml(key, 16)).toContain('<path');
+      expect(entitySpriteHtml(key, 32)).toContain('<svg');
     }
+  });
+
+  it('YAML roundtrip preserves linked entity_id on decorative elements (aesthetics)', () => {
+    const cfg = {
+      title: 'Linked',
+      north_offset: 0,
+      scale_factor: 1,
+      rooms: [{ id: 'living', name: 'Living', color: '#eee', points: [[0, 0], [400, 0], [400, 300], [0, 300]], open_walls: [] }],
+      doors: [],
+      windows: [],
+      entities: [],
+      aesthetics: [{ id: 'tv_1', type: 'tv', name: 'TV', room: 'living', x: 50, z: 30, w: 150, d: 45, rot: 0, color: '#475569', entity_id: 'media_player.living_tv' }],
+    };
+    const yml = configToYaml(cfg);
+    const { config: parsed } = yamlToConfig(yml);
+    expect(parsed.aesthetics).toHaveLength(1);
+    expect(parsed.aesthetics[0].entity_id).toBe('media_player.living_tv');
   });
 
   it('EditorStore manages pendingPreset cleanly on tool switches', () => {

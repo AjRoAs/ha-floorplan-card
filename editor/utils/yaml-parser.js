@@ -88,7 +88,8 @@ function parseAesthetics(rawAesthetics) {
     w: a.w ?? 100,
     d: a.d ?? 100,
     rot: a.rot ?? 0,
-    ...(a.color ? { color: a.color } : {})
+    ...(a.color ? { color: a.color } : {}),
+    ...(a.entity_id ? { entity_id: a.entity_id } : {})
   }));
 }
 

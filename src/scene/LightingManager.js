@@ -22,6 +22,93 @@ export function getThemeColors(theme) {
 }
 
 /**
+ * Build a crisp radial studio sky gradient texture for the 3D scene background.
+ * Replaces flat black void with an atmospheric architectural showcase backdrop.
+ */
+export function createBackdropTexture(theme, sunElevation = 45) {
+  const cvs = document.createElement('canvas');
+  cvs.width = 512;
+  cvs.height = 512;
+  const ctx = cvs.getContext('2d');
+  if (!ctx) return null;
+
+  const isLight = theme === 'light';
+  const isNight = !isLight && sunElevation < -4;
+  const isSunset = !isLight && sunElevation >= -4 && sunElevation <= 12;
+
+  const grad = ctx.createRadialGradient(256, 200, 30, 256, 256, 390);
+  if (isLight) {
+    grad.addColorStop(0, '#f8fafc');
+    grad.addColorStop(0.55, '#e2e8f0');
+    grad.addColorStop(1, '#cbd5e1');
+  } else if (isSunset) {
+    grad.addColorStop(0, '#3b264d');
+    grad.addColorStop(0.45, '#22213d');
+    grad.addColorStop(1, '#0f1424');
+  } else if (isNight) {
+    grad.addColorStop(0, '#172542');
+    grad.addColorStop(0.55, '#0f172a');
+    grad.addColorStop(1, '#070b14');
+  } else {
+    grad.addColorStop(0, '#24344d');
+    grad.addColorStop(0.55, '#172235');
+    grad.addColorStop(1, '#0c1322');
+  }
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Build a subtle architectural blueprint grid texture for the 3D ground plane.
+ */
+export function createGroundGridTexture(theme) {
+  const cvs = document.createElement('canvas');
+  cvs.width = 512;
+  cvs.height = 512;
+  const ctx = cvs.getContext('2d');
+  if (!ctx) return null;
+
+  const isLight = theme === 'light';
+  // Soft radial fade into backdrop
+  const bg = ctx.createRadialGradient(256, 256, 40, 256, 256, 256);
+  if (isLight) {
+    bg.addColorStop(0, '#e2e8f0');
+    bg.addColorStop(0.7, '#d8e1ec');
+    bg.addColorStop(1, '#cbd5e1');
+  } else {
+    bg.addColorStop(0, '#1e2c42');
+    bg.addColorStop(0.65, '#162133');
+    bg.addColorStop(1, '#0d1524');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle architectural grid lines
+  ctx.strokeStyle = isLight ? 'rgba(71, 85, 105, 0.12)' : 'rgba(148, 163, 184, 0.11)';
+  ctx.lineWidth = 1;
+  const step = 32;
+  for (let i = 0; i <= 512; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(i + 0.5, 0);
+    ctx.lineTo(i + 0.5, 512);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i + 0.5);
+    ctx.lineTo(512, i + 0.5);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
  * Apply theme colors to existing scene objects (background, ground, walls).
  *
  * @param {object} view - FloorplanView3D instance
@@ -29,16 +116,27 @@ export function getThemeColors(theme) {
 export function updateThemeColors(view) {
   if (!view.scene) return;
   const c = getThemeColors(view.theme);
-  view.scene.background.set(c.background);
+  const sunEl = view.hass?.states?.['sun.sun']?.attributes?.elevation;
+  const el = typeof sunEl === 'number' && Number.isFinite(sunEl) ? sunEl : 45;
+
+  const newBg = createBackdropTexture(view.theme, el);
+  if (newBg) {
+    if (view.scene.background?.isTexture) view.scene.background.dispose();
+    view.scene.background = newBg;
+  } else {
+    view.scene.background = new THREE.Color(c.background);
+  }
 
   const isHeatmap = view.viewSubMode === 'heatmap';
   if (!isHeatmap && view.groundMesh) {
-    view.groundMesh.material.color.set(c.ground);
-    view.groundMesh.material.map = null;
+    const gridTex = createGroundGridTexture(view.theme);
+    if (view.groundMesh.material.map) view.groundMesh.material.map.dispose();
+    view.groundMesh.material.map = gridTex;
+    view.groundMesh.material.color.set(gridTex ? 0xffffff : c.ground);
     view.groundMesh.material.needsUpdate = true;
   }
 
-  const topCapColor = new THREE.Color(c.wall).multiplyScalar(0.72);
+  const topCapColor = new THREE.Color(c.wall).multiplyScalar(0.76);
   if (view._wallMaterials) {
     view._wallMaterials.opaque.color.set(c.wall);
     view._wallMaterials.fade.color.set(c.wall);
@@ -81,25 +179,27 @@ export function updateSunPosition(view) {
   const hemiGround = new THREE.Color(0x444444);
 
   if (elevation > L.ELEVATION_DAY_THRESHOLD) {
-    sunColor.setHSL(0.1, 0.08, 0.98);
-    sunInt = 0.95;
-    ambColor.setHSL(0.6, 0.1, 0.85);
-    ambInt = 0.35;
-    hemiSky.setHSL(0.58, 0.2, 0.92);
+    sunColor.setHSL(0.1, 0.12, 0.98);
+    sunInt = 1.15;
+    ambColor.setHSL(0.6, 0.14, 0.88);
+    ambInt = 0.45;
+    hemiSky.setHSL(0.58, 0.25, 0.94);
+    hemiGround.setHSL(0.6, 0.15, 0.34);
   } else if (elevation > L.ELEVATION_SUNSET_THRESHOLD) {
-    sunColor.setHSL(0.08, 0.75, 0.62);
-    sunInt = 0.55;
-    ambColor.setHSL(0.06, 0.35, 0.55);
-    ambInt = 0.25;
-    hemiSky.setHSL(0.06, 0.5, 0.62);
+    sunColor.setHSL(0.08, 0.78, 0.65);
+    sunInt = 0.68;
+    ambColor.setHSL(0.08, 0.35, 0.58);
+    ambInt = 0.32;
+    hemiSky.setHSL(0.07, 0.52, 0.65);
+    hemiGround.setHSL(0.62, 0.2, 0.24);
   } else {
-    // Moonlight blue tint — legible at night instead of near pitch-black
-    sunColor.setHSL(0.6, 0.4, 0.32);
-    sunInt = 0.22;
-    ambColor.setHSL(0.63, 0.35, 0.26);
-    ambInt = 0.2;
-    hemiSky.setHSL(0.62, 0.45, 0.28);
-    hemiGround.setHSL(0.64, 0.25, 0.14);
+    // Moonlight blue tint — crisp architectural twilight
+    sunColor.setHSL(0.6, 0.45, 0.42);
+    sunInt = 0.32;
+    ambColor.setHSL(0.62, 0.38, 0.34);
+    ambInt = 0.28;
+    hemiSky.setHSL(0.61, 0.48, 0.38);
+    hemiGround.setHSL(0.63, 0.28, 0.2);
   }
 
   view.sunLight.color.copy(sunColor);

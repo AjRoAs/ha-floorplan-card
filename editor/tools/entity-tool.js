@@ -3,10 +3,41 @@ import { findContainingRoom, stageToContent } from '../utils/geometry.js';
 import { snapToGridIfEnabled } from '../utils/snap.js';
 import { DIMENSIONS } from '../../src/constants.js';
 import { t } from '../../src/i18n/index.js';
-import { ENTITY_COLORS, entityIconHtml } from '../utils/icons.js';
+import { ENTITY_COLORS, entitySpriteHtml } from '../utils/icons.js';
 import { buildEntitySpriteGroup } from '../canvas/layers/entity-layer.js';
 
-const ENTITY_TYPE_IDS = ['light', 'climate', 'cover', 'sensor', 'camera', 'switch', 'other'];
+const ENTITY_TYPE_IDS = [
+  'light', 'climate', 'ac_wall', 'ac_portable', 'fan_ceiling', 'fan_pedestal',
+  'cover', 'auto_door', 'auto_gate', 'garage_door', 'switch',
+  'tv', 'tv_wall', 'speaker', 'speaker_ceiling', 'media', 'vacuum',
+  'camera', 'alarm', 'lock', 'motion_sensor', 'door_sensor', 'sensor',
+  'access_point', 'desktop_pc', 'tablet', 'person', 'other',
+];
+
+const ENTITY_DOMAIN_MAP = {
+  tv: 'media_player',
+  tv_wall: 'media_player',
+  speaker: 'media_player',
+  speaker_ceiling: 'media_player',
+  media: 'media_player',
+  fan: 'fan',
+  fan_ceiling: 'fan',
+  fan_pedestal: 'fan',
+  ac_wall: 'climate',
+  ac_portable: 'climate',
+  alarm: 'alarm_control_panel',
+  lock: 'lock',
+  vacuum: 'vacuum',
+  motion_sensor: 'binary_sensor',
+  door_sensor: 'binary_sensor',
+  auto_door: 'cover',
+  auto_gate: 'cover',
+  garage_door: 'cover',
+  access_point: 'sensor',
+  desktop_pc: 'sensor',
+  tablet: 'sensor',
+  person: 'person',
+};
 
 export class EntityTool {
   constructor(stage, layer, overlayLayer = null) {
@@ -117,8 +148,8 @@ export class EntityTool {
     let left = evt.clientX;
     let top = evt.clientY;
 
-    const pickerW = 240;
-    const pickerH = 220;
+    const pickerW = 290;
+    const pickerH = 340;
     if (left + pickerW > window.innerWidth) left = window.innerWidth - pickerW - 8;
     if (top + pickerH > window.innerHeight) top = window.innerHeight - pickerH - 8;
 
@@ -126,26 +157,23 @@ export class EntityTool {
       position: fixed; left: ${left}px; top: ${top}px; width: ${pickerW}px;
       background: #222; border: 1px solid #444; border-radius: 10px;
       padding: 8px; z-index: 1000; box-shadow: 0 10px 28px rgba(0,0,0,0.65);
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+      max-height: ${pickerH}px; overflow-y: auto;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
     `;
 
     ENTITY_TYPE_IDS.forEach((typeId) => {
       const color = ENTITY_COLORS[typeId] || ENTITY_COLORS.other;
       const btn = document.createElement('button');
       btn.style.cssText = `
-        display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px;
-        background: #2c2c2c; border: 1px solid #3a3a3a; border-radius: 6px;
-        color: #f1f5f9; cursor: pointer; text-align: left; font-size: 12px;
+        display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding: 7px 4px;
+        background: #2c2c2c; border: 1px solid #3a3a3a; border-radius: 7px;
+        color: #f1f5f9; cursor: pointer; text-align: center; font-size: 10px;
       `;
       const iconWrap = document.createElement('span');
-      iconWrap.style.cssText = `
-        display:inline-flex; align-items:center; justify-content:center;
-        width:24px; height:24px; border-radius:50%; background:#1e293b;
-        border:1.5px solid ${color}; flex-shrink:0;
-      `;
-      iconWrap.innerHTML = entityIconHtml(typeId, 13, color);
+      iconWrap.innerHTML = entitySpriteHtml(typeId, 30);
       const label = document.createElement('span');
       label.textContent = t(`common.entityType.${typeId}`);
+      label.style.cssText = 'max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
       btn.appendChild(iconWrap);
       btn.appendChild(label);
       btn.onmouseenter = () => { btn.style.background = '#383838'; btn.style.borderColor = color; };
@@ -197,7 +225,9 @@ export class EntityTool {
     const roomMinZ = Math.min(...room.points.map((p) => p[1]));
 
     const existingIds = new Set((store.getState().config.entities || []).map((e) => e.entity_id));
-    const entityId = store._uniqueId(`${type}.unnamed`, existingIds);
+    const domain = ENTITY_DOMAIN_MAP[type] || type;
+    const baseName = ENTITY_DOMAIN_MAP[type] ? `${domain}.${type}` : `${domain}.unnamed`;
+    const entityId = store._uniqueId(baseName, existingIds);
     const typeDefaults = DIMENSIONS.ENTITY_POSITION_DEFAULTS[type] || {};
 
     const entity = {

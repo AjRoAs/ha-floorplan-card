@@ -66,6 +66,7 @@ function serializeAesthetics(aesthetics, sf = 1) {
     if (a.name) out.name = a.name;
     if (a.rot) out.rot = a.rot;
     if (a.color) out.color = a.color;
+    if (a.entity_id) out.entity_id = a.entity_id;
     return out;
   });
 }

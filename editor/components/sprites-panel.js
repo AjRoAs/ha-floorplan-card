@@ -2,30 +2,28 @@ import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
 import { AESTHETIC_TYPES } from '../../src/constants.js';
 import { t } from '../../src/i18n/index.js';
-import { uiIcon, entityIcon, furnitureSpriteSvg, ENTITY_COLORS } from '../utils/icons.js';
+import { uiIcon, entitySpriteSvg, furnitureSpriteSvg, ENTITY_COLORS } from '../utils/icons.js';
 
-const ENTITY_ITEMS = [
-  { id: 'light',   color: ENTITY_COLORS.light },
-  { id: 'climate', color: ENTITY_COLORS.climate },
-  { id: 'cover',   color: ENTITY_COLORS.cover },
-  { id: 'sensor',  color: ENTITY_COLORS.sensor },
-  { id: 'camera',  color: ENTITY_COLORS.camera },
-  { id: 'switch',  color: ENTITY_COLORS.switch },
-  { id: 'other',   color: ENTITY_COLORS.other },
+const ENTITY_GROUPS = [
+  { key: 'control',  ids: ['light', 'climate', 'ac_wall', 'ac_portable', 'fan_ceiling', 'fan_pedestal', 'cover', 'auto_door', 'auto_gate', 'garage_door', 'switch'] },
+  { key: 'media',    ids: ['tv', 'tv_wall', 'speaker', 'speaker_ceiling', 'media', 'vacuum'] },
+  { key: 'security', ids: ['camera', 'alarm', 'lock', 'motion_sensor', 'door_sensor', 'sensor'] },
+  { key: 'tech',     ids: ['access_point', 'desktop_pc', 'tablet', 'person', 'other'] },
 ];
 
-const CATEGORIES = ['all', 'entities', 'living', 'bedroom', 'kitchen', 'bath', 'outdoor', 'decor'];
+const CATEGORIES = ['all', 'entities', 'media', 'living', 'bedroom', 'kitchen', 'bath', 'outdoor', 'decor'];
 
 /**
- * Interactive visual Sprite Catalog panel for the sidebar.
- * Supports click-to-arm (with live ghost preview on canvas) AND direct drag-and-drop onto rooms.
+ * Organized visual Sprite Catalog for the editor sidebar.
+ * Groups smart-home entities & architectural furniture into clear visual sections
+ * with illustrated sprites, search, click-to-arm ghost preview & direct drag-and-drop.
  */
 export class SpritesPanel extends LitElement {
   static styles = css`
     :host {
       display: flex;
       flex-direction: column;
-      background: #1c1c1c;
+      background: #1a1b1e;
       color: #d4d4d4;
       font-size: 11px;
       height: 100%;
@@ -34,18 +32,18 @@ export class SpritesPanel extends LitElement {
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 8px;
-      background: #222;
-      border-bottom: 1px solid #2b2b2b;
+      padding: 7px 8px;
+      background: #222328;
+      border-bottom: 1px solid #2c2e34;
     }
-    .search-icon { color: #666; display: flex; flex-shrink: 0; }
+    .search-icon { color: #71717a; display: flex; flex-shrink: 0; }
     .search-input {
       flex: 1;
-      background: #181818;
-      border: 1px solid #333;
-      border-radius: 4px;
+      background: #16171a;
+      border: 1px solid #32353d;
+      border-radius: 6px;
       color: #e2e8f0;
-      padding: 4px 7px;
+      padding: 5px 8px;
       font-size: 11px;
       outline: none;
     }
@@ -54,22 +52,23 @@ export class SpritesPanel extends LitElement {
     .cats {
       display: flex;
       flex-wrap: wrap;
-      gap: 3px;
+      gap: 4px;
       padding: 6px 8px;
-      border-bottom: 1px solid #272727;
-      background: #1f1f1f;
+      border-bottom: 1px solid #282a30;
+      background: #1e2024;
     }
     .cat-pill {
-      padding: 3px 7px;
-      border-radius: 10px;
-      background: #282828;
-      border: 1px solid #333;
-      color: #999;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #272930;
+      border: 1px solid #33363f;
+      color: #9ca3af;
       font-size: 10px;
+      font-weight: 500;
       cursor: pointer;
       transition: all 0.12s;
     }
-    .cat-pill:hover { color: #ddd; border-color: #444; }
+    .cat-pill:hover { color: #f3f4f6; border-color: #4b5563; }
     .cat-pill.active {
       background: #1d4ed8;
       border-color: #3b82f6;
@@ -81,12 +80,35 @@ export class SpritesPanel extends LitElement {
       flex: 1;
       overflow-y: auto;
       padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
       scrollbar-width: thin;
-      scrollbar-color: #3a3a3a transparent;
+      scrollbar-color: #3a3d46 transparent;
+    }
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #71717a;
+      margin-bottom: 6px;
+      padding-bottom: 3px;
+      border-bottom: 1px solid #272930;
+    }
+    .section-count {
+      font-size: 9px;
+      color: #52525b;
+      background: #23252b;
+      padding: 1px 6px;
+      border-radius: 999px;
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
       gap: 6px;
     }
     .sprite-card {
@@ -94,48 +116,39 @@ export class SpritesPanel extends LitElement {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 3px;
-      padding: 6px 4px;
-      background: #242424;
-      border: 1px solid #303030;
-      border-radius: 6px;
+      gap: 4px;
+      padding: 7px 5px;
+      background: #23252b;
+      border: 1px solid #2f323b;
+      border-radius: 8px;
       cursor: grab;
-      transition: all 0.14s;
+      transition: all 0.14s ease;
       text-align: center;
       user-select: none;
     }
     .sprite-card:hover {
-      background: #2d2d2d;
+      background: #2c2f37;
       border-color: #4b5563;
       transform: translateY(-1px);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
     }
     .sprite-card:active { cursor: grabbing; }
     .sprite-card.active {
       background: #1e3a5f;
       border-color: #3b82f6;
-      box-shadow: 0 0 0 1px rgba(59,130,246,0.4);
+      box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.45);
     }
     .sprite-thumb {
-      width: 34px;
-      height: 34px;
+      width: 36px;
+      height: 36px;
       display: flex;
       align-items: center;
       justify-content: center;
-    }
-    .entity-badge {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      background: #1e293b;
-      border: 2px solid var(--ec, #9ca3af);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.4);
     }
     .sprite-name {
       font-size: 10px;
-      color: #d4d4d4;
+      font-weight: 500;
+      color: #e2e8f0;
       line-height: 1.15;
       max-width: 100%;
       overflow: hidden;
@@ -144,15 +157,15 @@ export class SpritesPanel extends LitElement {
     }
     .sprite-dim {
       font-size: 9px;
-      color: #666;
+      color: #6b7280;
       font-variant-numeric: tabular-nums;
     }
     .hint {
-      padding: 5px 8px;
+      padding: 6px 8px;
       font-size: 10px;
-      color: #666;
-      background: #181818;
-      border-top: 1px solid #262626;
+      color: #71717a;
+      background: #16171a;
+      border-top: 1px solid #26282e;
       text-align: center;
     }
   `;
@@ -199,39 +212,49 @@ export class SpritesPanel extends LitElement {
     e.dataTransfer.setData('application/x-floorplan-sprite', JSON.stringify({ kind, type }));
   }
 
-  _filteredEntries() {
+  _buildSections() {
     const q = this._query.trim().toLowerCase();
-    const out = [];
+    const sections = [];
 
-    if (this._category === 'all' || this._category === 'entities') {
-      for (const ent of ENTITY_ITEMS) {
-        const label = t(`common.entityType.${ent.id}`);
-        if (!q || label.toLowerCase().includes(q) || ent.id.includes(q)) {
-          out.push({ kind: 'entity', id: ent.id, label, color: ent.color });
+    const includeEntities = this._category === 'all' || this._category === 'entities' || this._category === 'media';
+    if (includeEntities) {
+      for (const grp of ENTITY_GROUPS) {
+        if (this._category === 'media' && grp.key !== 'media') continue;
+        const items = grp.ids
+          .map((id) => ({ kind: 'entity', id, label: t(`common.entityType.${id}`), color: ENTITY_COLORS[id] }))
+          .filter((item) => !q || item.label.toLowerCase().includes(q) || item.id.includes(q));
+        if (items.length) {
+          sections.push({ title: t(`editor.sprites.sec.${grp.key}`), items });
         }
       }
     }
 
-    if (this._category !== 'entities') {
-      for (const item of AESTHETIC_TYPES) {
-        if (this._category !== 'all' && item.category !== this._category) continue;
-        const label = t(`aesthetic.type.${item.id}`);
-        if (!q || label.toLowerCase().includes(q) || item.id.includes(q)) {
-          out.push({
-            kind: 'aesthetic',
-            id: item.id,
-            label,
-            color: item.color,
-            dim: `${item.w}×${item.d}`,
-          });
-        }
+    const includeFurniture = this._category !== 'entities' && this._category !== 'media';
+    if (includeFurniture) {
+      const furnItems = AESTHETIC_TYPES
+        .filter((a) => this._category === 'all' || a.category === this._category)
+        .map((a) => ({
+          kind: 'aesthetic',
+          id: a.id,
+          label: t(`aesthetic.type.${a.id}`),
+          color: a.color,
+          dim: `${a.w}×${a.d}`,
+        }))
+        .filter((item) => !q || item.label.toLowerCase().includes(q) || item.id.includes(q));
+
+      if (furnItems.length) {
+        const title = this._category === 'all'
+          ? t('editor.sprites.sec.furniture')
+          : t(`editor.sprites.cat.${this._category}`);
+        sections.push({ title, items: furnItems });
       }
     }
-    return out;
+
+    return sections;
   }
 
   render() {
-    const entries = this._filteredEntries();
+    const sections = this._buildSections();
     return html`
       <div class="search-bar">
         <span class="search-icon">${uiIcon('search', 13)}</span>
@@ -252,26 +275,34 @@ export class SpritesPanel extends LitElement {
       </div>
 
       <div class="grid-wrap">
-        <div class="grid">
-          ${entries.map((item) => {
-            const isActive = this._pendingPreset?.kind === item.kind && this._pendingPreset?.type === item.id;
-            return html`
-              <div class="sprite-card ${isActive ? 'active' : ''}"
-                   draggable="true"
-                   title="${item.label}${item.dim ? ` (${item.dim} cm)` : ''}"
-                   @click="${() => this._armPreset(item.kind, item.id)}"
-                   @dragstart="${(e) => this._onDragStart(e, item.kind, item.id)}">
-                <div class="sprite-thumb">
-                  ${item.kind === 'entity'
-                    ? html`<span class="entity-badge" style="--ec:${item.color}">${entityIcon(item.id, 15, item.color)}</span>`
-                    : furnitureSpriteSvg(item.id, item.color, 34)}
-                </div>
-                <span class="sprite-name">${item.label}</span>
-                ${item.dim ? html`<span class="sprite-dim">${item.dim}</span>` : ''}
-              </div>
-            `;
-          })}
-        </div>
+        ${sections.map((sec) => html`
+          <div class="section">
+            <div class="section-header">
+              <span>${sec.title}</span>
+              <span class="section-count">${sec.items.length}</span>
+            </div>
+            <div class="grid">
+              ${sec.items.map((item) => {
+                const isActive = this._pendingPreset?.kind === item.kind && this._pendingPreset?.type === item.id;
+                return html`
+                  <div class="sprite-card ${isActive ? 'active' : ''}"
+                       draggable="true"
+                       title="${item.label}${item.dim ? ` (${item.dim} cm)` : ''}"
+                       @click="${() => this._armPreset(item.kind, item.id)}"
+                       @dragstart="${(e) => this._onDragStart(e, item.kind, item.id)}">
+                    <div class="sprite-thumb">
+                      ${item.kind === 'entity'
+                        ? entitySpriteSvg(item.id, 34)
+                        : furnitureSpriteSvg(item.id, item.color, 34)}
+                    </div>
+                    <span class="sprite-name">${item.label}</span>
+                    ${item.dim ? html`<span class="sprite-dim">${item.dim}</span>` : ''}
+                  </div>
+                `;
+              })}
+            </div>
+          </div>
+        `)}
       </div>
 
       <div class="hint">${t('editor.sprites.hint')}</div>

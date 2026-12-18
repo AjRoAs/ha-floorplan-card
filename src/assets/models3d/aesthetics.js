@@ -5,7 +5,7 @@ import { loadModel } from './loader.js';
 const AESTHETIC_TYPE_MAP = new Map(AESTHETIC_TYPES.map((t) => [t.id, t]));
 
 function _aestheticGeomKey(type) {
-  if (type === 'table_round' || type === 'plant') return 'cylinder';
+  if (type === 'table_round' || type === 'plant' || type === 'side_table') return 'cylinder';
   if (type === 'rug') return 'rug';
   return 'box';
 }
@@ -31,7 +31,11 @@ function _buildProceduralFallback(view, aesthetic, absX, yOffset, absZ, w, h3d, 
   const grp = new THREE.Group();
   grp.position.set(absX, yOffset, absZ);
   grp.rotation.y = -rot;
-  grp.userData = { type: 'aesthetic', id: aesthetic.id };
+  grp.userData = {
+    type: 'aesthetic',
+    id: aesthetic.id,
+    ...(aesthetic.entity_id ? { entityId: aesthetic.entity_id } : {}),
+  };
 
   const addBox = (bw, bh, bd, px, py, pz, material = mat, cast = opacity >= 1) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), material);
@@ -153,6 +157,28 @@ function _buildProceduralFallback(view, aesthetic, absX, yOffset, absZ, w, h3d, 
     addBox(w, h3d - 4, d, 0, (h3d - 4) / 2, 0);
     const topMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, transparent: opacity < 1, opacity });
     addBox(w + 6, 4, d + 6, 0, h3d - 2, 0, topMat);
+  } else if (aesthetic.type === 'fridge_double') {
+    addBox(w, h3d, d, 0, h3d / 2, 0);
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.3, metalness: 0.7, transparent: opacity < 1, opacity });
+    addBox(3, h3d * 0.45, 4, -5, h3d * 0.56, d / 2 + 2, handleMat);
+    addBox(3, h3d * 0.45, 4, 5, h3d * 0.56, d / 2 + 2, handleMat);
+  } else if (aesthetic.type === 'dryer') {
+    addBox(w, h3d, d, 0, h3d / 2, 0);
+    const drumMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.3, metalness: 0.4, transparent: opacity < 1, opacity });
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, h3d) * 0.28, Math.min(w, h3d) * 0.28, 3, 20), drumMat);
+    drum.rotation.x = Math.PI / 2;
+    drum.position.set(0, h3d * 0.48, d / 2 + 1);
+    grp.add(drum);
+  } else if (aesthetic.type === 'recliner') {
+    addBox(w, h3d * 0.4, d, 0, h3d * 0.2, 0);
+    addBox(w, h3d * 0.62, d * 0.26, 0, h3d * 0.68, -d * 0.36);
+    addBox(w * 0.16, h3d * 0.34, d * 0.7, -w * 0.42, h3d * 0.48, d * 0.05);
+    addBox(w * 0.16, h3d * 0.34, d * 0.7, w * 0.42, h3d * 0.48, d * 0.05);
+  } else if (aesthetic.type === 'bench') {
+    addBox(w, 6, d, 0, h3d - 3, 0);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, transparent: opacity < 1, opacity });
+    addBox(5, h3d - 6, d - 6, -w / 2 + 8, (h3d - 6) / 2, 0, legMat);
+    addBox(5, h3d - 6, d - 6, w / 2 - 8, (h3d - 6) / 2, 0, legMat);
   } else {
     const geomKey = _aestheticGeomKey(aesthetic.type);
     const geom = geomKey === 'cylinder'
@@ -225,7 +251,11 @@ async function _buildFurnitureAsync(view, aesthetic, typeInfo, absX, yOffset, ab
   const grp = new THREE.Group();
   grp.position.set(absX, yOffset, absZ);
   grp.rotation.y = -rot;
-  grp.userData = { type: 'aesthetic', id: aesthetic.id };
+  grp.userData = {
+    type: 'aesthetic',
+    id: aesthetic.id,
+    ...(aesthetic.entity_id ? { entityId: aesthetic.entity_id } : {}),
+  };
   grp.add(model);
 
   view.modelGroup.add(grp);

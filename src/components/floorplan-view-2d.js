@@ -242,6 +242,33 @@ function _renderAestheticSymbol2D(type, w, d, color) {
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.5" stroke="${stroke}" stroke-width="1.8"/>
         <rect x="${-w * 0.32}" y="${-d * 0.32}" width="${w * 0.64}" height="${d * 0.64}" rx="2" fill="#0f172a" stroke="#f97316" stroke-width="1.3"/>
       `;
+    case 'recliner':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="6" fill="${color}" fill-opacity="0.4" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="${-hw + 3}" y="${-hd + 3}" width="${w - 6}" height="${d * 0.24}" rx="3" fill="${color}" fill-opacity="0.65"/>
+        <rect x="${-hw + 8}" y="${hd - d * 0.22}" width="${w - 16}" height="${d * 0.18}" rx="2" fill="#ffffff" fill-opacity="0.3" stroke="${stroke}" stroke-width="1"/>
+      `;
+    case 'bench':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.4" stroke="${stroke}" stroke-width="1.6"/>
+        <line x1="${-hw + 4}" y1="0" x2="${hw - 4}" y2="0" stroke="${stroke}" stroke-width="1" opacity="0.6"/>
+      `;
+    case 'side_table':
+      return svg`
+        <circle r="${Math.min(hw, hd)}" fill="${color}" fill-opacity="0.42" stroke="${stroke}" stroke-width="1.6"/>
+        <circle r="${Math.min(hw, hd) * 0.35}" fill="#fef08a" fill-opacity="0.55"/>
+      `;
+    case 'fridge_double':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.48" stroke="${stroke}" stroke-width="1.8"/>
+        <line x1="0" y1="${-hd}" x2="0" y2="${hd}" stroke="${stroke}" stroke-width="1.6"/>
+        <line x1="${-hw}" y1="${hd - 5}" x2="${hw}" y2="${hd - 5}" stroke="${stroke}" stroke-width="1.8"/>
+      `;
+    case 'dryer':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.45" stroke="${stroke}" stroke-width="1.8"/>
+        <circle cx="0" cy="${d * 0.06}" r="${Math.min(w, d) * 0.3}" fill="#fb923c" fill-opacity="0.35" stroke="${stroke}" stroke-width="1.5"/>
+      `;
     default:
       return svg`
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.35" stroke="${stroke}" stroke-width="1.5"/>
@@ -258,6 +285,7 @@ export class FloorplanView2D extends LitElement {
     deviceFilters: { type: Object },
     heatmapSensorType: { type: String },
     selectedRoomId: { type: String },
+    focusTarget: { type: Object },
     editorSelection: { type: Object },
     _panX: { state: true },
     _panY: { state: true },
@@ -275,6 +303,41 @@ export class FloorplanView2D extends LitElement {
       cursor: grab;
       overflow: hidden;
       touch-action: none;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.08) 0%, transparent 62%),
+        radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+        #111827;
+      background-size: 100% 100%, 24px 24px, 100% 100%;
+    }
+    :host(.light-bg) {
+      background:
+        radial-gradient(circle at 50% 45%, rgba(14, 165, 233, 0.06) 0%, transparent 62%),
+        radial-gradient(rgba(100, 116, 139, 0.18) 1px, transparent 1px),
+        #eef2f7;
+      background-size: 100% 100%, 24px 24px, 100% 100%;
+    }
+    .viewport-group.smooth-zoom {
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes standby-ping {
+      0% { r: 16; opacity: 0.9; stroke-width: 4; }
+      100% { r: 68; opacity: 0; stroke-width: 1; }
+    }
+    .standby-ping {
+      fill: none;
+      stroke: #38bdf8;
+      animation: standby-ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+      pointer-events: none;
+    }
+    @keyframes media-wave {
+      0% { r: 18; opacity: 0.65; }
+      100% { r: 38; opacity: 0; }
+    }
+    .media-wave {
+      fill: none;
+      stroke-width: 2;
+      animation: media-wave 2s ease-out infinite;
+      pointer-events: none;
     }
     :host(.panning) {
       cursor: grabbing;
@@ -367,6 +430,27 @@ export class FloorplanView2D extends LitElement {
   updated(changedProperties) {
     super.updated?.(changedProperties);
     this.classList.toggle('panning', this._isPanning);
+    const isLight = this.hass?.themes?.darkMode === false;
+    this.classList.toggle('light-bg', isLight);
+
+    if (changedProperties.has('focusTarget') && this._cachedBounds) {
+      const ft = this.focusTarget;
+      const b = this._cachedBounds;
+      const vbCenterX = b.minX - DIMENSIONS.VIEW_2D_PADDING + b.vbWidth / 2;
+      const vbCenterZ = b.minZ - DIMENSIONS.VIEW_2D_PADDING + b.vbHeight / 2;
+      if (ft && typeof ft.x === 'number' && typeof ft.z === 'number') {
+        const z = 2.05;
+        this._smoothZoom = true;
+        this._zoom = z;
+        this._panX = vbCenterX - ft.x * z;
+        this._panY = vbCenterZ - ft.z * z;
+      } else {
+        this._smoothZoom = true;
+        this._zoom = 1;
+        this._panX = 0;
+        this._panY = 0;
+      }
+    }
   }
 
   _screenToSvg(clientX, clientY) {
@@ -382,6 +466,7 @@ export class FloorplanView2D extends LitElement {
 
   _handleWheel(e) {
     e.preventDefault();
+    this._smoothZoom = false;
     const pt = this._screenToSvg(e.clientX, e.clientY);
     if (!pt) return;
     const factor = 1 - e.deltaY * DIMENSIONS.ZOOM_SENSITIVITY;
@@ -402,6 +487,7 @@ export class FloorplanView2D extends LitElement {
     this._panStart = { x: e.clientX, y: e.clientY };
     this._lastPointer = { x: e.clientX, y: e.clientY };
     this._didPan = false;
+    this._smoothZoom = false;
     this._isPanning = true;
     window.addEventListener('pointermove', this._boundPointerMove);
     window.addEventListener('pointerup', this._boundPointerUp);
@@ -623,7 +709,7 @@ export class FloorplanView2D extends LitElement {
           }) : ''}
         </defs>
 
-        <g transform="${transform}">
+        <g class="viewport-group ${this._smoothZoom ? 'smooth-zoom' : ''}" transform="${transform}">
           <!-- Exterior Background (heatmap mode) -->
           ${isHeatmap ? svg`
             <rect
@@ -809,13 +895,35 @@ export class FloorplanView2D extends LitElement {
               const cx = roomMinX + (aesthetic.x || 0) + w / 2;
               const cz = roomMinZ + (aesthetic.z || 0) + d / 2;
               const isSelected = this.editorSelection?.type === 'aesthetic' && this.editorSelection?.id === aesthetic.id;
+              const linkedState = aesthetic.entity_id ? this.entities?.[aesthetic.entity_id] : null;
+              const linkedActive = Boolean(linkedState && isEntityActive(linkedState));
+              const linkedLabel = aesthetic.name || linkedState?.attributes?.friendly_name || aesthetic.entity_id || '';
+              const linkedStateStr = linkedState
+                ? (typeof this.hass?.formatEntityState === 'function' ? this.hass.formatEntityState(linkedState) : linkedState.state)
+                : '';
 
               return svg`
-                <g transform="translate(${cx},${cz}) rotate(${rot})" opacity="0.9"
+                <g transform="translate(${cx},${cz}) rotate(${rot})" opacity="0.92"
                    style="cursor: pointer"
-                   @click="${(e) => { e.stopPropagation(); this._dispatchFloorplanSelect({ type: 'aesthetic', id: aesthetic.id }); }}">
+                   @mouseenter="${aesthetic.entity_id ? (e) => this._showTooltip(e, linkedLabel, linkedStateStr || t('common.na')) : null}"
+                   @mousemove="${aesthetic.entity_id ? (e) => this._showTooltip(e, linkedLabel, linkedStateStr || t('common.na')) : null}"
+                   @mouseleave="${aesthetic.entity_id ? this._hideTooltip : null}"
+                   @click="${(e) => {
+                     e.stopPropagation();
+                     if (this._didPan) return;
+                     this._dispatchFloorplanSelect({ type: 'aesthetic', id: aesthetic.id });
+                     if (aesthetic.entity_id) {
+                       this.dispatchEvent(new CustomEvent('entity-interact', {
+                         detail: { entity: { entity_id: aesthetic.entity_id, type: aesthetic.type }, action: 'tap' },
+                         bubbles: true,
+                         composed: true,
+                       }));
+                     }
+                   }}">
+                  ${linkedActive ? svg`<rect x="${-w / 2 - 5}" y="${-d / 2 - 5}" width="${w + 10}" height="${d + 10}" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="2.5" rx="6"/>` : ''}
                   ${isSelected ? svg`<rect x="${-w / 2 - 4}" y="${-d / 2 - 4}" width="${w + 8}" height="${d + 8}" fill="none" stroke="#03a9f4" stroke-width="2" stroke-dasharray="5,3" rx="2"/>` : ''}
                   ${_renderAestheticSymbol2D(aesthetic.type, w, d, color)}
+                  ${aesthetic.entity_id ? svg`<circle cx="${w / 2 - 6}" cy="${-d / 2 + 6}" r="5" fill="${linkedActive ? '#38bdf8' : '#64748b'}" stroke="#ffffff" stroke-width="1.5"/>` : ''}
                   ${aesthetic.name ? svg`
                     <text x="0" y="4" text-anchor="middle" font-size="11" font-weight="600"
                           fill="#1e293b" stroke="rgba(255,255,255,0.8)" stroke-width="2.5" paint-order="stroke">
@@ -857,6 +965,18 @@ export class FloorplanView2D extends LitElement {
               } else if (resolvedEnt.type === 'climate' && stateObj) {
                 const climateRing = { heat: '#ff6b35', cool: '#03a9f4', auto: '#66bb6a', dry: '#ffb300' };
                 if (climateRing[stateObj.state]) activeRingColor = climateRing[stateObj.state];
+              } else {
+                const typeRing = {
+                  tv: '#38bdf8',
+                  speaker: '#f472b6',
+                  media: '#ec4899',
+                  fan: '#2dd4bf',
+                  lock: '#f59e0b',
+                  vacuum: '#818cf8',
+                  switch: '#34d399',
+                  cover: '#fb923c',
+                };
+                if (typeRing[resolvedEnt.type]) activeRingColor = typeRing[resolvedEnt.type];
               }
 
               const iconColor = isActive ? activeRingColor : (isUnavailable ? COLORS.ICON_UNAVAILABLE : COLORS.ICON_INACTIVE);
@@ -911,6 +1031,9 @@ export class FloorplanView2D extends LitElement {
                     </defs>
                     <path d="${fovPath}" fill="url(#fov-gradient-${this._uid}-${safeEid})" stroke="none" pointer-events="none"/>
                   ` : ''}
+                  ${(resolvedEnt.type === 'speaker' || resolvedEnt.type === 'media' || resolvedEnt.type === 'tv') && isActive ? svg`
+                    <circle class="media-wave" cx="${cx}" cy="${cz}" stroke="${activeRingColor}" />
+                  ` : ''}
                   <g class="entity-badge"
                      filter="url(#badge-shadow-${this._uid})"
                      @mouseenter="${(e) => this._showTooltip(e, tooltipLabel, tooltipState)}"
@@ -947,7 +1070,7 @@ export class FloorplanView2D extends LitElement {
                     />
                     <g transform="translate(${cx - offset}, ${cz - offset}) scale(${scale})" style="color: ${iconColor};">
                       <g fill="${iconColor}" stroke="${iconColor}">
-                        ${getIcon(resolvedEnt.entity_id, isActive)}
+                        ${getIcon(resolvedEnt.entity_id, isActive, resolvedEnt.type)}
                       </g>
                     </g>
                   </g>
@@ -955,6 +1078,13 @@ export class FloorplanView2D extends LitElement {
               `;
             })}
           </g>
+
+          ${this.focusTarget && typeof this.focusTarget.x === 'number' ? svg`
+            <g pointer-events="none">
+              <circle class="standby-ping" cx="${this.focusTarget.x}" cy="${this.focusTarget.z}" />
+              <circle class="standby-ping" cx="${this.focusTarget.x}" cy="${this.focusTarget.z}" style="animation-delay: 0.75s" />
+            </g>
+          ` : ''}
         </g>
       </svg>
 

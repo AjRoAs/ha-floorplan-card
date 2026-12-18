@@ -9,7 +9,7 @@ import {
 describe('filterUtils', () => {
   describe('FILTER_TYPES', () => {
     it('exports all expected filter types', () => {
-      expect(FILTER_TYPES).toEqual(['light', 'cover', 'climate', 'sensor', 'switch', 'camera', 'other']);
+      expect(FILTER_TYPES).toEqual(['light', 'media', 'cover', 'climate', 'sensor', 'switch', 'camera', 'other']);
     });
   });
 

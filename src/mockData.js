@@ -252,8 +252,8 @@ export const MOCK_CONFIG = {
     { id: "rug_living", type: "rug", room: "living", x: 260, z: 140, w: 240, d: 170, rot: 0, color: "#8b5cf6" },
     { id: "sofa_living", type: "sofa", room: "living", x: 280, z: 260, w: 200, d: 90, rot: 180, color: "#8b7355" },
     { id: "coffee_living", type: "coffee_table", room: "living", x: 325, z: 175, w: 110, d: 55, rot: 0, color: "#8b6914" },
-    { id: "tv_living", type: "tv", room: "living", x: 305, z: 50, w: 150, d: 42, rot: 0, color: "#475569" },
-    { id: "fireplace_living", type: "fireplace", room: "living", x: 560, z: 20, w: 120, d: 45, rot: 0, color: "#57534e" },
+    { id: "tv_living", type: "tv", room: "living", x: 305, z: 50, w: 150, d: 42, rot: 0, color: "#475569", entity_id: "media_player.living_tv" },
+    { id: "fireplace_living", type: "fireplace", room: "living", x: 560, z: 20, w: 120, d: 45, rot: 0, color: "#57534e", entity_id: "switch.fireplace" },
     { id: "table_dining", type: "table_rect", room: "living", x: 570, z: 210, w: 160, d: 90, rot: 0, color: "#8b6914" },
     { id: "plant_living", type: "plant", room: "living", x: 720, z: 330, w: 45, d: 45, rot: 0, color: "#3a7d44" },
     // Oficina (minX: 308, minZ: 403, w: 176, d: 332)
@@ -291,6 +291,46 @@ export const MOCK_CONFIG = {
       x: 400,
       z: 200,
       height_offset: 0.8,
+    },
+    {
+      entity_id: "media_player.living_speaker",
+      room: "living",
+      type: "speaker",
+      x: 515,
+      z: 85,
+      height_offset: 0.4,
+    },
+    {
+      entity_id: "climate.living_ac",
+      room: "living",
+      type: "ac_wall",
+      x: 170,
+      z: 35,
+      height_offset: 0.86,
+    },
+    {
+      entity_id: "fan.master_fan",
+      room: "1dorm",
+      type: "fan_ceiling",
+      x: 420,
+      z: 220,
+      height_offset: 0.95,
+    },
+    {
+      entity_id: "lock.front_door",
+      room: "entry",
+      type: "lock",
+      x: 160,
+      z: 240,
+      height_offset: 0.45,
+    },
+    {
+      entity_id: "person.alex",
+      room: "office",
+      type: "person",
+      x: 90,
+      z: 170,
+      height_offset: 0.4,
     },
     {
       entity_id: "light.living_spot",
@@ -497,6 +537,34 @@ export const MOCK_HASS = {
     "binary_sensor.kitchen_door": {
       state: "on",
       attributes: { friendly_name: "Puerta Cocina", device_class: "door" },
+    },
+    "media_player.living_tv": {
+      state: "playing",
+      attributes: { friendly_name: "Smart TV Living", media_title: "Netflix 4K" },
+    },
+    "media_player.living_speaker": {
+      state: "playing",
+      attributes: { friendly_name: "Parlante Living", media_title: "Lo-Fi Chill" },
+    },
+    "switch.fireplace": {
+      state: "on",
+      attributes: { friendly_name: "Chimenea Living" },
+    },
+    "climate.living_ac": {
+      state: "cool",
+      attributes: { friendly_name: "AC Living", temperature: 22 },
+    },
+    "fan.master_fan": {
+      state: "on",
+      attributes: { friendly_name: "Ventilador Principal", percentage: 66 },
+    },
+    "lock.front_door": {
+      state: "locked",
+      attributes: { friendly_name: "Cerradura Entrada" },
+    },
+    "person.alex": {
+      state: "home",
+      attributes: { friendly_name: "Alex" },
     },
   },
   callService: (domain, service, data) =>

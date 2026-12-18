@@ -39,10 +39,12 @@ export function buildEntities(view, WALL_HEIGHT, floorConfig = null, yOffset = 0
       _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset);
     } else if (resolvedEnt.type === 'camera') {
       _buildCameraAsync(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset);
-    } else if (resolvedEnt.type === 'sensor') {
+    } else if (['sensor', 'motion_sensor', 'door_sensor'].includes(resolvedEnt.type)) {
       _buildSensorAsync(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset);
     } else if (resolvedEnt.type === 'climate') {
       _buildClimateAsync(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset);
+    } else {
+      _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset);
     }
   });
 }
@@ -141,6 +143,150 @@ async function _buildClimateAsync(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset)
   view.updateEntityMeshesVisibility?.();
   view.markShadowsDirty?.();
   view.requestRender?.();
+}
+
+// ─── Procedural 3D Smart Devices (TV, Speaker, Media, Fan, Lock, Vacuum, Switch) ─
+
+function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
+  const type = resolvedEnt.type;
+  const hRatio = typeof resolvedEnt.height_offset === 'number'
+    ? resolvedEnt.height_offset
+    : (DIMENSIONS.ENTITY_POSITION_DEFAULTS[type]?.height_offset ?? 0.45);
+  const y = yOffset + hRatio * WALL_HEIGHT;
+
+  const grp = new THREE.Group();
+  grp.position.set(x, y, z);
+  grp.userData = { type, entityId: resolvedEnt.entity_id };
+  if (typeof resolvedEnt.rot === 'number') grp.rotation.y = (resolvedEnt.rot * Math.PI) / 180;
+
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.3 });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x000000, emissiveIntensity: 0, roughness: 0.3 });
+
+  if (type === 'tv' || type === 'tv_wall') {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(82, 48, 4), bodyMat);
+    frame.castShadow = true;
+    grp.add(frame);
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(76, 42, 1), glowMat);
+    screen.position.z = 2.2;
+    screen.userData.type = 'device-accent';
+    grp.add(screen);
+  } else if (type === 'speaker') {
+    const box = new THREE.Mesh(new THREE.CylinderGeometry(11, 12, 30, 16), bodyMat);
+    box.castShadow = true;
+    grp.add(box);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(8, 1.5, 8, 20), glowMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 15.2;
+    ring.userData.type = 'device-accent';
+    grp.add(ring);
+  } else if (type === 'speaker_ceiling' || type === 'access_point') {
+    const discMat = type === 'access_point' ? new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 }) : bodyMat;
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(13, 14, 4, 20), discMat);
+    grp.add(disc);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(8, 1.4, 8, 20), glowMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = -2.2;
+    ring.userData.type = 'device-accent';
+    grp.add(ring);
+  } else if (type === 'ac_wall') {
+    const unitMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35 });
+    const unit = new THREE.Mesh(new THREE.BoxGeometry(84, 26, 20), unitMat);
+    unit.castShadow = true;
+    grp.add(unit);
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(72, 4, 2), glowMat);
+    vent.position.set(0, -8, 10.2);
+    vent.userData.type = 'device-accent';
+    grp.add(vent);
+  } else if (type === 'ac_portable') {
+    const unitMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 });
+    const unit = new THREE.Mesh(new THREE.BoxGeometry(38, 72, 34), unitMat);
+    unit.castShadow = true;
+    grp.add(unit);
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(26, 12, 2), glowMat);
+    vent.position.set(0, 20, 17.2);
+    vent.userData.type = 'device-accent';
+    grp.add(vent);
+  } else if (type === 'media') {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(36, 12, 24), bodyMat);
+    deck.castShadow = true;
+    grp.add(deck);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(28, 3, 1.5), glowMat);
+    bar.position.set(0, 0, 12.2);
+    bar.userData.type = 'device-accent';
+    grp.add(bar);
+  } else if (type === 'fan' || type === 'fan_ceiling') {
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 6, 16), bodyMat);
+    grp.add(hub);
+    for (let i = 0; i < 4; i++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(48, 1.5, 9), glowMat);
+      blade.rotation.y = (i * Math.PI) / 4;
+      blade.userData.type = 'device-accent';
+      grp.add(blade);
+    }
+  } else if (type === 'fan_pedestal') {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(16, 18, 4, 16), bodyMat);
+    base.position.y = -45;
+    grp.add(base);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 86, 10), bodyMat);
+    pole.position.y = -2;
+    grp.add(pole);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(18, 18, 8, 18), glowMat);
+    head.rotation.x = Math.PI / 2;
+    head.position.y = 40;
+    head.userData.type = 'device-accent';
+    grp.add(head);
+  } else if (type === 'desktop_pc') {
+    const mon = new THREE.Mesh(new THREE.BoxGeometry(46, 28, 3), bodyMat);
+    mon.position.set(-8, 14, 0);
+    grp.add(mon);
+    const scr = new THREE.Mesh(new THREE.BoxGeometry(42, 24, 1), glowMat);
+    scr.position.set(-8, 14, 1.8);
+    scr.userData.type = 'device-accent';
+    grp.add(scr);
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(16, 40, 34), bodyMat);
+    tower.position.set(24, 10, 0);
+    grp.add(tower);
+  } else if (type === 'tablet') {
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(24, 18, 2), bodyMat);
+    grp.add(pad);
+    const scr = new THREE.Mesh(new THREE.BoxGeometry(21, 15, 0.8), glowMat);
+    scr.position.z = 1.2;
+    scr.userData.type = 'device-accent';
+    grp.add(scr);
+  } else if (type === 'person') {
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(10, 13, 44, 14), glowMat);
+    body.userData.type = 'device-accent';
+    grp.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(10, 14, 12), new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 }));
+    head.position.y = 32;
+    grp.add(head);
+  } else if (type === 'garage_door' || type === 'auto_gate' || type === 'auto_door') {
+    const w = type === 'garage_door' ? 220 : type === 'auto_gate' ? 240 : 120;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(w, 12, 8), bodyMat);
+    grp.add(panel);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w - 16, 4, 10), glowMat);
+    bar.userData.type = 'device-accent';
+    grp.add(bar);
+  } else if (type === 'vacuum') {
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(18, 18, 9, 20), bodyMat);
+    disc.castShadow = true;
+    grp.add(disc);
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 4, 14), glowMat);
+    turret.position.y = 6;
+    turret.userData.type = 'device-accent';
+    grp.add(turret);
+  } else {
+    // lock / switch / cover compact smart puck
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(14, 18, 5), bodyMat);
+    grp.add(pod);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(3, 12, 10), glowMat);
+    led.position.z = 3;
+    led.userData.type = 'device-accent';
+    grp.add(led);
+  }
+
+  view.modelGroup.add(grp);
+  view.meshes.push(grp);
 }
 
 // ─── Procedural fallbacks ────────────────────────────────────────────────────

@@ -572,9 +572,31 @@ export class PropertiesPanel extends LitElement {
             <select .value="${entity.type}" @change="${e => this.updateEntity(idx, { type: e.target.value })}">
               <option value="light">${t('common.entityType.light')}</option>
               <option value="climate">${t('common.entityType.climate')}</option>
+              <option value="ac_wall">${t('common.entityType.ac_wall')}</option>
+              <option value="ac_portable">${t('common.entityType.ac_portable')}</option>
+              <option value="fan">${t('common.entityType.fan')}</option>
+              <option value="fan_ceiling">${t('common.entityType.fan_ceiling')}</option>
+              <option value="fan_pedestal">${t('common.entityType.fan_pedestal')}</option>
               <option value="cover">${t('common.entityType.cover')}</option>
+              <option value="auto_door">${t('common.entityType.auto_door')}</option>
+              <option value="auto_gate">${t('common.entityType.auto_gate')}</option>
+              <option value="garage_door">${t('common.entityType.garage_door')}</option>
+              <option value="tv">${t('common.entityType.tv')}</option>
+              <option value="tv_wall">${t('common.entityType.tv_wall')}</option>
+              <option value="speaker">${t('common.entityType.speaker')}</option>
+              <option value="speaker_ceiling">${t('common.entityType.speaker_ceiling')}</option>
+              <option value="media">${t('common.entityType.media')}</option>
+              <option value="vacuum">${t('common.entityType.vacuum')}</option>
               <option value="sensor">${t('common.entityType.sensor')}</option>
+              <option value="motion_sensor">${t('common.entityType.motion_sensor')}</option>
+              <option value="door_sensor">${t('common.entityType.door_sensor')}</option>
               <option value="camera">${t('common.entityType.camera')}</option>
+              <option value="alarm">${t('common.entityType.alarm')}</option>
+              <option value="lock">${t('common.entityType.lock')}</option>
+              <option value="access_point">${t('common.entityType.access_point')}</option>
+              <option value="desktop_pc">${t('common.entityType.desktop_pc')}</option>
+              <option value="tablet">${t('common.entityType.tablet')}</option>
+              <option value="person">${t('common.entityType.person')}</option>
               <option value="switch">${t('common.entityType.switch')}</option>
               <option value="other">${t('common.entityType.other')}</option>
             </select>
@@ -669,6 +691,12 @@ export class PropertiesPanel extends LitElement {
         <div class="field">
           <label>${t('editor.props.name')}</label>
           <input .value="${aesthetic.name || ''}" @change="${e => this.updateAesthetic(aesthetic.id, { name: e.target.value })}" />
+        </div>
+        <div class="field">
+          <label>${t('editor.props.linkedEntity')}</label>
+          <input placeholder="media_player.tv, switch.fireplace…"
+                 .value="${aesthetic.entity_id || ''}"
+                 @change="${e => this.updateAesthetic(aesthetic.id, { entity_id: e.target.value.trim() || undefined })}" />
         </div>
         <div class="field">
           <label>${t('editor.props.room')}</label>

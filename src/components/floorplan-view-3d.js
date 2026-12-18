@@ -5,10 +5,10 @@ import { DIMENSIONS, COLORS, COMPASS } from '../constants';
 import { getItemEntities, resolveRoomCenter } from '../utils/configResolver';
 import { passesDeviceFilter, isHeatmapRelevant } from '../utils/filterUtils';
 import { getHeatmapColor } from '../utils/luts';
-import { findExteriorSensorValue, calculateHeatmapGradientColors, isDoorOpen } from '../utils/floorplanLogic';
+import { findExteriorSensorValue, calculateHeatmapGradientColors, isDoorOpen, isEntityActive } from '../utils/floorplanLogic';
 import { buildFloorplan } from '../scene/SceneBuilder';
 import { t } from '../i18n/index.js';
-import { getThemeColors, updateThemeColors, updateSunPosition, updateLightsState } from '../scene/LightingManager';
+import { getThemeColors, updateThemeColors, updateSunPosition, updateLightsState, createBackdropTexture, createGroundGridTexture } from '../scene/LightingManager';
 import { updateWallObstructions } from '../scene/WallManager';
 import { centerCamera, constrainCameraToEllipse, updateCameraTransition } from '../scene/CameraManager';
 
@@ -48,6 +48,7 @@ export class FloorplanView3D extends LitElement {
     deviceFilters: { type: Object },
     heatmapSensorType: { type: String },
     selectedRoomId: { type: String },
+    focusTarget: { type: Object },
     theme: { type: String },
     allFloors: { type: Array },
     showAllFloors: { type: Boolean },
@@ -240,6 +241,7 @@ export class FloorplanView3D extends LitElement {
       bundle.light?.dispose?.();
     });
     if (this.sunLight?.shadow?.map) this.sunLight.shadow.map.dispose();
+    if (this.scene?.background?.isTexture) this.scene.background.dispose();
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer.forceContextLoss();
@@ -331,6 +333,46 @@ export class FloorplanView3D extends LitElement {
       this.requestRender();
     }
 
+    // Standby Mode live auto-zoom onto changed entity/room
+    if (
+      changedProperties.has('focusTarget') &&
+      this.camera &&
+      this._modelCenterX != null &&
+      this._modelCenterZ != null
+    ) {
+      const floorY = this.showAllFloors ? (this.config?.elevation ?? 0) : 0;
+      const ft = this.focusTarget;
+      if (ft && typeof ft.x === 'number' && typeof ft.z === 'number') {
+        const wx = ft.x - this._modelCenterX;
+        const wz = ft.z - this._modelCenterZ;
+        const curTarget = this.controls?.target || new THREE.Vector3(0, floorY, 0);
+        let offX = this.camera.position.x - curTarget.x;
+        let offZ = this.camera.position.z - curTarget.z;
+        const horiz = Math.hypot(offX, offZ);
+        if (horiz < 240) {
+          offX = 180;
+          offZ = 220;
+        } else {
+          const scale = Math.min(1, 460 / horiz);
+          offX *= scale;
+          offZ *= scale;
+        }
+        this.targetLookAt = new THREE.Vector3(wx, floorY, wz);
+        this.targetCameraPosition = new THREE.Vector3(wx + offX, Math.max(floorY + 320, this.camera.position.y), wz + offZ);
+        this.targetZoom = 1.95;
+        this._zoomTransitioning = true;
+        this._cameraDirty = true;
+        this.requestRender();
+      } else if (!this.selectedRoomId) {
+        this.targetLookAt = new THREE.Vector3(0, floorY, 0);
+        this.targetCameraPosition = null;
+        this.targetZoom = 1;
+        this._zoomTransitioning = true;
+        this._cameraDirty = true;
+        this.requestRender();
+      }
+    }
+
     if (
       changedProperties.has('config') ||
       changedProperties.has('showAllFloors') ||
@@ -420,7 +462,9 @@ export class FloorplanView3D extends LitElement {
     const colors = this.getThemeColors();
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(colors.background);
+    const sunEl = this.hass?.states?.['sun.sun']?.attributes?.elevation;
+    const bgTex = createBackdropTexture(this.theme, typeof sunEl === 'number' ? sunEl : 45);
+    this.scene.background = bgTex || new THREE.Color(colors.background);
 
     this.modelGroup = new THREE.Group();
     const { SCALE } = DIMENSIONS.MODEL_3D;
@@ -509,7 +553,13 @@ export class FloorplanView3D extends LitElement {
 
     const groundGeom = new THREE.PlaneGeometry(DIMENSIONS.MODEL_3D.GROUND_PLANE_SIZE, DIMENSIONS.MODEL_3D.GROUND_PLANE_SIZE);
     groundGeom.rotateX(-Math.PI / 2);
-    const groundMat = new THREE.MeshStandardMaterial({ color: colors.ground, roughness: 0.85, metalness: 0.1 });
+    const groundTex = createGroundGridTexture(this.theme);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: groundTex ? 0xffffff : colors.ground,
+      map: groundTex || null,
+      roughness: 0.88,
+      metalness: 0.05,
+    });
     this.groundMesh = new THREE.Mesh(groundGeom, groundMat);
     this.groundMesh.position.y = -0.2;
     this.groundMesh.receiveShadow = true;
@@ -577,13 +627,23 @@ export class FloorplanView3D extends LitElement {
     const { value: cachedExtVal } = findExteriorSensorValue(this.config.entities || [], this.entities, sensorType);
 
     if (isHeatmap && this.groundMesh) {
+      if (this.groundMesh.material.map) {
+        this.groundMesh.material.map.dispose();
+        this.groundMesh.material.map = null;
+        this.groundMesh.material.needsUpdate = true;
+      }
       if (!Number.isNaN(cachedExtVal)) {
         this.groundMesh.material.color.set(getHeatmapColor(sensorType, cachedExtVal, undefined, undefined));
       } else {
         this.groundMesh.material.color.set(COLORS.CLIMATE_MISSING);
       }
     } else if (this.groundMesh) {
-      this.groundMesh.material.color.set(this.getThemeColors().ground);
+      if (!this.groundMesh.material.map) {
+        const gridTex = createGroundGridTexture(this.theme);
+        this.groundMesh.material.map = gridTex;
+        this.groundMesh.material.color.set(gridTex ? 0xffffff : this.getThemeColors().ground);
+        this.groundMesh.material.needsUpdate = true;
+      }
     }
 
     const activeFloorIdx = this.activeFloorIndex ?? 0;
@@ -706,6 +766,20 @@ export class FloorplanView3D extends LitElement {
     this.meshes.forEach((m) => {
       const eid = m.userData?.entityId;
       if (!eid) return;
+      const stateObj = this.entities?.[eid];
+
+      // Linked decorative element (aesthetic with entity_id)
+      if (m.userData?.type === 'aesthetic') {
+        const active = isEntityActive(stateObj);
+        m.traverse((child) => {
+          if (child.isMesh && child.material?.emissive && !child.material.userData?._sharedGltfMaterial) {
+            child.material.emissive.setHex(active ? 0x0ea5e9 : 0x000000);
+            child.material.emissiveIntensity = active ? 0.25 : 0;
+          }
+        });
+        return;
+      }
+
       const ent = this._entityById?.get(eid);
       if (!ent) return;
 
@@ -715,12 +789,47 @@ export class FloorplanView3D extends LitElement {
       }
 
       m.visible = passesDeviceFilter(ent, this.deviceFilters);
-      if (m.userData?.type === 'climate' && this.entities?.[eid]) {
-        const state = this.entities[eid].state;
+      if (m.userData?.type === 'climate' && stateObj) {
+        const state = stateObj.state;
         const targetHex = climateColors[state] ?? 0x607d8b;
         m.traverse((child) => {
           if (child.userData?.type === 'climate-dial' && child.material?.color) {
             child.material.color.setHex(targetHex);
+          }
+        });
+      } else if (m.userData?.type && !['light', 'camera', 'sensor', 'climate'].includes(m.userData.type)) {
+        const active = isEntityActive(stateObj);
+        const accentHex = {
+          tv: 0x38bdf8,
+          tv_wall: 0x0ea5e9,
+          speaker: 0xf472b6,
+          speaker_ceiling: 0xe879f9,
+          media: 0xec4899,
+          fan: 0x2dd4bf,
+          fan_ceiling: 0x14b8a6,
+          fan_pedestal: 0x5eead4,
+          ac_wall: 0x38bdf8,
+          ac_portable: 0x7dd3fc,
+          alarm: 0xef4444,
+          lock: 0xf59e0b,
+          vacuum: 0x818cf8,
+          access_point: 0x06b6d4,
+          desktop_pc: 0x6366f1,
+          tablet: 0x8b5cf6,
+          person: 0x4ade80,
+          auto_door: 0xfb923c,
+          auto_gate: 0xf97316,
+          garage_door: 0xea580c,
+          switch: 0x34d399,
+          cover: 0xfb923c,
+        }[m.userData.type] ?? 0x38bdf8;
+        m.traverse((child) => {
+          if (child.userData?.type === 'device-accent' && child.material) {
+            child.material.color.setHex(active ? accentHex : 0x334155);
+            if (child.material.emissive) {
+              child.material.emissive.setHex(active ? accentHex : 0x000000);
+              child.material.emissiveIntensity = active ? 0.9 : 0;
+            }
           }
         });
       }
@@ -940,7 +1049,23 @@ export class FloorplanView3D extends LitElement {
     this.mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.mouse, this.camera);
-    const intersects = this.raycaster.intersectObjects(this.meshes);
+    const intersects = this.raycaster.intersectObjects(this.meshes, true);
+
+    // Direct 3D entity interaction: clicking a visible smart device toggles/inspects it
+    for (const hit of intersects) {
+      let cur = hit.object;
+      while (cur && !cur.userData?.entityId && cur.parent) cur = cur.parent;
+      if (cur?.userData?.entityId && cur.visible) {
+        const ent = this._entityById?.get(cur.userData.entityId)
+          || { entity_id: cur.userData.entityId, type: cur.userData.type || 'other' };
+        this.dispatchEvent(new CustomEvent('entity-interact', {
+          detail: { entity: ent, action: 'tap' },
+          bubbles: true,
+          composed: true,
+        }));
+        return;
+      }
+    }
 
     let room = null;
     const floorHit = intersects.find((i) => i.object.userData?.type === 'floor');

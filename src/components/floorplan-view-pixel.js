@@ -100,6 +100,91 @@ const SPRITE_SWITCH = [
   '..oooooooo..',
 ];
 
+const SPRITE_TV = [
+  '.oooooooooooo.',
+  'oDDDDDDDDDDDDo',
+  'oDCCCCCCCCCCDo',
+  'oDCWWCCCCWWCDo',
+  'oDCCCCCCCCCCDo',
+  'oDMMCCCCCCMMDo',
+  'oDDDDDDDDDDDDo',
+  '.oooooooooooo.',
+  '.....oDDo.....',
+  '...ooDDDDoo...',
+];
+
+const SPRITE_SPEAKER = [
+  '..oooooooo..',
+  '.oDDDDDDDDo.',
+  '.oDDCCCCDDo.',
+  '.oDDDDDDDDo.',
+  '.oDooooooDo.',
+  '.oDoCCCCoDo.',
+  '.oDoCWWCoDo.',
+  '.oDoCCCCoDo.',
+  '.oDooooooDo.',
+  '..oooooooo..',
+];
+
+const SPRITE_MEDIA = [
+  '.oooooooooo.',
+  'oDDDDDDDDDDo',
+  'oDDCCDDDDDDo',
+  'oDDCCCDDDDDo',
+  'oDDCCCCDDDDo',
+  'oDDCCCDDDDDo',
+  'oDDCCDDDDDDo',
+  'oDDDDDDDDDDo',
+  '.oooooooooo.',
+];
+
+const SPRITE_FAN_A = [
+  '....oooo....',
+  '...oCCCCo...',
+  '...oCCCCo...',
+  '.oo..oo..oo.',
+  'oCCooWWooCCo',
+  '.oo..oo..oo.',
+  '...oCCCCo...',
+  '...oCCCCo...',
+  '....oooo....',
+];
+
+const SPRITE_FAN_B = [
+  '.oo......oo.',
+  'oCCo....oCCo',
+  '.oCCo..oCCo.',
+  '..ooWWWWoo..',
+  '...oWWWWo...',
+  '..ooWWWWoo..',
+  '.oCCo..oCCo.',
+  'oCCo....oCCo',
+  '.oo......oo.',
+];
+
+const SPRITE_LOCK = [
+  '...oooooo...',
+  '..oSSSSSSo..',
+  '..oSo..oSo..',
+  '.oooooooooo.',
+  'oCCCCCCCCCCo',
+  'oCCCCooCCCCo',
+  'oCCCCooCCCCo',
+  'oCCCCCCCCCCo',
+  '.oooooooooo.',
+];
+
+const SPRITE_VACUUM = [
+  '...oooooo...',
+  '.ooDDDDDDoo.',
+  'oDDCCCCCCDD.',
+  'oDCWWDDDDCDo',
+  'oDDDDDDDDDDo',
+  'oDDWWWWWWDD.',
+  '.ooDDDDDDoo.',
+  '...oooooo...',
+];
+
 const SPRITE_PLANT = [
   '....oooo....',
   '..ooGGGGoo..',
@@ -207,6 +292,7 @@ export class FloorplanViewPixel extends LitElement {
     deviceFilters: { type: Object },
     heatmapSensorType: { type: String },
     selectedRoomId: { type: String },
+    focusTarget: { type: Object },
     editorSelection: { type: Object },
     _rotStep: { state: true },
     _showPet: { state: true },
@@ -323,6 +409,9 @@ export class FloorplanViewPixel extends LitElement {
     this._zoom = 1;
     this._panX = 0;
     this._panY = 0;
+    this._targetZoom = null;
+    this._targetPanX = null;
+    this._targetPanY = null;
     this._px = 2; // 2x2 CSS pixel blocks for razor-sharp retro pixel art
 
     this._isDragging = false;
@@ -378,6 +467,25 @@ export class FloorplanViewPixel extends LitElement {
     if (changed.has('config')) {
       this._bounds = null;
       this._pet.initialized = false;
+    }
+    if (changed.has('focusTarget')) {
+      const ft = this.focusTarget;
+      if (ft && typeof ft.x === 'number' && typeof ft.z === 'number') {
+        if (!this._bounds) this._bounds = this._computeBounds();
+        const pw = this._cssW || 800;
+        const ph = this._cssH || 500;
+        const fitScale = Math.min(pw / (this._bounds.span * 1.15), ph / (this._bounds.span * 0.72));
+        const z = 1.95;
+        const scale = fitScale * z;
+        const { rx, rz } = _rotateRel(ft.x - this._bounds.cx, ft.z - this._bounds.cz, this._rotStep);
+        this._targetZoom = z;
+        this._targetPanX = -(rx - rz) * 0.5 * scale;
+        this._targetPanY = -(rx + rz) * 0.25 * scale;
+      } else {
+        this._targetZoom = 1;
+        this._targetPanX = 0;
+        this._targetPanY = 0;
+      }
     }
   }
 
@@ -516,6 +624,24 @@ export class FloorplanViewPixel extends LitElement {
     const dt = Math.min(0.1, elapsed / 1000);
     this._lastTick = now;
     this._animTime += dt;
+
+    // Smooth camera lerp for Standby focusTarget auto-zoom
+    if (!this._isDragging && this._targetZoom !== null) {
+      const f = 1 - Math.exp(-6 * dt);
+      this._zoom += (this._targetZoom - this._zoom) * f;
+      this._panX += (this._targetPanX - this._panX) * f;
+      this._panY += (this._targetPanY - this._panY) * f;
+      if (
+        Math.abs(this._targetZoom - this._zoom) < 0.01 &&
+        Math.abs(this._targetPanX - this._panX) < 1 &&
+        Math.abs(this._targetPanY - this._panY) < 1
+      ) {
+        this._zoom = this._targetZoom;
+        this._panX = this._targetPanX;
+        this._panY = this._targetPanY;
+        this._targetZoom = null;
+      }
+    }
 
     if (!this._ctx || !this.config) return;
     this._renderPixelScene(dt);
@@ -1053,10 +1179,28 @@ export class FloorplanViewPixel extends LitElement {
       const color = item.color || AESTHETIC_COLOR_MAP.get(item.type) || '#8b7355';
       const p = this._project(wx, wz, 0, proj);
       const isRug = item.type === 'rug';
+      const linkedState = item.entity_id ? this.entities?.[item.entity_id] : null;
+      const linkedActive = Boolean(linkedState && isEntityActive(linkedState));
 
       drawables.push({
         depth: isRug ? -99999 : p.depth + 4,
-        draw: () => this._drawPixelFurniture(ctx, proj, item.type, wx, wz, w, d, rot, color),
+        draw: () => {
+          this._drawPixelFurniture(ctx, proj, item.type, wx, wz, w, d, rot, color, linkedActive);
+          if (item.entity_id) {
+            if (linkedActive) {
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(p.x - 14, p.y - 24, 28, 28);
+            }
+            this._hitTargets.push({
+              entity: { entity_id: item.entity_id, type: item.type, name_override: item.name },
+              stateObj: linkedState,
+              x: p.x,
+              y: p.y - 10,
+              r: 20,
+            });
+          }
+        },
       });
     }
 
@@ -1124,6 +1268,16 @@ export class FloorplanViewPixel extends LitElement {
         color: '#93c5fd',
         fontSize: 10,
       });
+    }
+
+    // Standby radar ping box around focused entity/room
+    if (this.focusTarget && typeof this.focusTarget.x === 'number') {
+      const fp = this._project(this.focusTarget.x, this.focusTarget.z, 24, proj);
+      const pulse = (this._animTime * 2) % 1;
+      const half = Math.round(14 + pulse * 28);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - pulse).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(fp.x - half, fp.y - half, half * 2, half * 2);
     }
 
     ctx.restore();
@@ -1275,6 +1429,28 @@ export class FloorplanViewPixel extends LitElement {
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 44, color, { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w * 1.04, d * 1.04, 44, 4, '#e2e8f0', { rot });
         break;
+      case 'fridge_double':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 96, color, { rot });
+        break;
+      case 'dryer': {
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 44, color, { rot });
+        const p = this._project(wx, wz, 22, proj);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
+        ctx.fillStyle = '#fb923c';
+        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+        break;
+      }
+      case 'recliner':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 24, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.28, 24, 24, _shade(color, 0.8), { rot });
+        break;
+      case 'bench':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 18, 6, color, { rot });
+        break;
+      case 'side_table':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 22, 6, color, { rot });
+        break;
       default:
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 34, color, { rot });
     }
@@ -1366,7 +1542,7 @@ export class FloorplanViewPixel extends LitElement {
         ctx.fillRect(px - 14 + sp, y - 14, step, step);
         ctx.fillRect(px + 12 - sp, y - 12, step, step);
       }
-    } else if (type === 'climate') {
+    } else if (type === 'climate' || type === 'ac_wall' || type === 'ac_portable') {
       const mode = st?.state || 'off';
       const col = mode === 'heat' ? '#f97316' : mode === 'cool' ? '#38bdf8' : mode === 'auto' ? '#4ade80' : '#64748b';
       this._drawSprite(ctx, SPRITE_CLIMATE, { o: '#0f172a', W: '#e2e8f0', C: col }, px, y, step);
@@ -1376,7 +1552,7 @@ export class FloorplanViewPixel extends LitElement {
         ctx.fillStyle = '#fb923c';
         ctx.fillRect(px - 6, y - 14 - rise, step, step * 2);
         ctx.fillRect(px + 4, y - 18 - ((rise + 6) % 12), step, step * 2);
-      } else if (mode === 'cool') {
+      } else if (mode === 'cool' || (isActive && (type === 'ac_wall' || type === 'ac_portable'))) {
         const fall = (Math.floor(t * 8) % 6) * step;
         ctx.fillStyle = '#7dd3fc';
         ctx.fillRect(px - 6, y + 12 + fall, step, step);
@@ -1391,10 +1567,10 @@ export class FloorplanViewPixel extends LitElement {
         C: '#38bdf8',
         R: recOn ? '#ef4444' : '#7c3aed',
       }, px, y, step);
-    } else if (type === 'sensor') {
+    } else if (type === 'sensor' || type === 'motion_sensor' || type === 'door_sensor' || type === 'access_point') {
       this._drawSprite(ctx, SPRITE_SENSOR, {
         o: '#0f172a',
-        B: isActive ? '#38bdf8' : '#3b82f6',
+        B: type === 'access_point' ? '#06b6d4' : (isActive ? '#38bdf8' : '#3b82f6'),
         W: '#e0f2fe',
       }, px, y, step);
 
@@ -1410,15 +1586,89 @@ export class FloorplanViewPixel extends LitElement {
         pendingBadges.push({
           x: px,
           y: y - 20,
-          text: '!',
+          text: type === 'access_point' ? 'WiFi' : '!',
         });
       }
-    } else if (type === 'cover') {
+    } else if (type === 'cover' || type === 'auto_door' || type === 'auto_gate' || type === 'garage_door') {
       this._drawSprite(ctx, SPRITE_COVER, {
         o: '#0f172a',
         C: isActive ? '#fb923c' : '#64748b',
         W: '#fed7aa',
         D: '#9a3412',
+      }, px, y, step);
+    } else if (type === 'tv' || type === 'tv_wall' || type === 'desktop_pc' || type === 'tablet') {
+      const alt = Math.floor(t * 3) % 2 === 0;
+      this._drawSprite(ctx, SPRITE_TV, {
+        o: '#020617',
+        D: '#1e293b',
+        C: isActive ? (alt ? '#38bdf8' : '#818cf8') : '#334155',
+        W: isActive ? '#e0f2fe' : '#475569',
+        M: isActive ? (alt ? '#f472b6' : '#34d399') : '#334155',
+      }, px, y, step);
+    } else if (type === 'speaker' || type === 'speaker_ceiling') {
+      this._drawSprite(ctx, SPRITE_SPEAKER, {
+        o: '#020617',
+        D: '#1e293b',
+        C: isActive ? '#f472b6' : '#64748b',
+        W: isActive ? '#fbcfe8' : '#94a3b8',
+      }, px, y, step);
+      // Floating pixel music notes when playing!
+      if (isActive) {
+        const lift = (Math.floor(t * 6) % 7) * step;
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(px + 10, y - 10 - lift, step * 2, step * 2);
+        ctx.fillRect(px + 12, y - 14 - lift, step, step * 3);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(px - 14, y - 14 - ((lift + 6) % 14), step * 2, step * 2);
+      }
+    } else if (type === 'media') {
+      this._drawSprite(ctx, SPRITE_MEDIA, {
+        o: '#020617',
+        D: '#1e293b',
+        C: isActive ? '#ec4899' : '#64748b',
+      }, px, y, step);
+      if (isActive) {
+        const b1 = 2 + (Math.floor(t * 9) % 4);
+        const b2 = 2 + (Math.floor(t * 11 + 1) % 4);
+        const b3 = 2 + (Math.floor(t * 7 + 2) % 4);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(px - 8, y - 12 - b1 * step, step * 2, b1 * step);
+        ctx.fillStyle = '#ec4899';
+        ctx.fillRect(px - 2, y - 12 - b2 * step, step * 2, b2 * step);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(px + 4, y - 12 - b3 * step, step * 2, b3 * step);
+      }
+    } else if (type === 'fan' || type === 'fan_ceiling' || type === 'fan_pedestal') {
+      const spin = isActive && (Math.floor(t * 10) % 2 === 1);
+      this._drawSprite(ctx, spin ? SPRITE_FAN_B : SPRITE_FAN_A, {
+        o: '#020617',
+        C: isActive ? '#2dd4bf' : '#64748b',
+        W: '#f8fafc',
+      }, px, y, step);
+    } else if (type === 'lock' || type === 'alarm') {
+      const unlocked = isActive;
+      this._drawSprite(ctx, SPRITE_LOCK, {
+        o: '#020617',
+        S: '#cbd5e1',
+        C: type === 'alarm' ? (unlocked ? '#ef4444' : '#22c55e') : (unlocked ? '#f59e0b' : '#22c55e'),
+      }, px, y, step);
+    } else if (type === 'person') {
+      // Cute 8-bit pixel resident avatar!
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(px - 6, y - 12, 12, 22);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(px - 4, y - 10, 8, 8);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(px - 2, y - 7, 2, 2);
+      ctx.fillRect(px + 2, y - 7, 2, 2);
+      ctx.fillStyle = isActive ? '#4ade80' : '#64748b';
+      ctx.fillRect(px - 4, y - 1, 8, 9);
+    } else if (type === 'vacuum') {
+      this._drawSprite(ctx, SPRITE_VACUUM, {
+        o: '#020617',
+        D: '#1e293b',
+        C: isActive ? '#818cf8' : '#64748b',
+        W: '#e2e8f0',
       }, px, y, step);
     } else {
       this._drawSprite(ctx, SPRITE_SWITCH, {
@@ -1449,6 +1699,7 @@ export class FloorplanViewPixel extends LitElement {
 
   _onPointerDown(e) {
     if (e.button !== 0) return;
+    this._targetZoom = null;
     this._isDragging = true;
     this._didDrag = false;
     this._dragStart = { x: e.clientX, y: e.clientY };
@@ -1544,6 +1795,7 @@ export class FloorplanViewPixel extends LitElement {
 
   _onWheel(e) {
     e.preventDefault();
+    this._targetZoom = null;
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
     this._zoom = Math.max(0.45, Math.min(3.5, this._zoom * factor));
   }
