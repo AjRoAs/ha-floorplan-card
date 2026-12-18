@@ -1,0 +1,411 @@
+{
+  "rooms": [
+    {
+      "id": "visitorRestroom",
+      "center": {
+        "x": 336.5,
+        "z": 77
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "entry",
+      "center": {
+        "x": 442,
+        "z": 181.5
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "id": "living",
+      "center": {
+        "x": 1206.6666666666667,
+        "z": 259.3333333333333
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "id": "estar",
+      "center": {
+        "x": 891.6666666666666,
+        "z": 420
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "id": "2bath",
+      "center": {
+        "x": 960.5,
+        "z": 306.5
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "kitchen",
+      "center": {
+        "x": 573.6,
+        "z": 606.6
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "id": "logia",
+      "center": {
+        "x": 391,
+        "z": 853.5
+      },
+      "walls": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "office",
+      "center": {
+        "x": 430,
+        "z": 537.6666666666666
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "id": "3bath",
+      "center": {
+        "x": 403,
+        "z": 343
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "2dorm",
+      "center": {
+        "x": 801,
+        "z": 809.5
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "mdorm",
+      "center": {
+        "x": 1104,
+        "z": 809.5
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "1bath",
+      "center": {
+        "x": 1524.5,
+        "z": 568
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "1dorm",
+      "center": {
+        "x": 1340,
+        "z": 737.5555555555555
+      },
+      "walls": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "id": "balcony_living",
+      "center": {
+        "x": 1725.5,
+        "z": 284
+      },
+      "walls": [
+        0
+      ]
+    },
+    {
+      "id": "balcony_dorm",
+      "center": {
+        "x": 1725.5,
+        "z": 809.5
+      },
+      "walls": [
+        0
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "light.living_main",
+      "x": 1272,
+      "z": 279,
+      "valid": true
+    },
+    {
+      "entity_id": "light.living_spot",
+      "x": 1572,
+      "z": 129,
+      "valid": true
+    },
+    {
+      "entity_id": "light.kitchen_strip",
+      "x": 524,
+      "z": 260,
+      "valid": true
+    },
+    {
+      "entity_id": "light.office_bulb",
+      "x": 430,
+      "z": 537.6666666666666,
+      "valid": true
+    },
+    {
+      "entity_id": "sensor.temp_living",
+      "x": 922,
+      "z": 129,
+      "valid": true
+    },
+    {
+      "entity_id": "sensor.temp_master",
+      "x": 1185,
+      "z": 667,
+      "valid": true
+    },
+    {
+      "entity_id": "sensor.temp_exterior",
+      "x": 150,
+      "z": 75,
+      "valid": true
+    },
+    {
+      "entity_id": "camera.backyard",
+      "x": 1206.6666666666667,
+      "z": 259.3333333333333,
+      "valid": true
+    }
+  ],
+  "doors": [
+    {
+      "x": 100,
+      "z": 283,
+      "w": 90,
+      "h": 210,
+      "rot": 0,
+      "entities": [
+        "binary_sensor.entry_door"
+      ],
+      "door_type": "single",
+      "swing": "in"
+    },
+    {
+      "x": 872,
+      "z": 150,
+      "w": 90,
+      "h": 210,
+      "rot": 90,
+      "swing": "out",
+      "entities": [
+        "binary_sensor.living_door"
+      ],
+      "door_type": "single"
+    },
+    {
+      "x": 498,
+      "z": 600,
+      "w": 80,
+      "h": 210,
+      "rot": 90,
+      "swing": "in",
+      "entities": [
+        "binary_sensor.kitchen_door"
+      ],
+      "door_type": "single"
+    }
+  ],
+  "windows": [
+    {
+      "x": 1661,
+      "z": 284,
+      "w": 410,
+      "height_percent": 100,
+      "y": 0,
+      "rot": 90,
+      "h": 260,
+      "window_type": "standard",
+      "entities": []
+    },
+    {
+      "x": 1661,
+      "z": 810,
+      "w": 325,
+      "height_percent": 100,
+      "y": 0,
+      "rot": 90,
+      "h": 260,
+      "window_type": "standard",
+      "entities": []
+    },
+    {
+      "x": 1462,
+      "z": 972,
+      "w": 150,
+      "rot": 0,
+      "h": 120,
+      "y": 90,
+      "window_type": "standard",
+      "entities": []
+    },
+    {
+      "x": 1661,
+      "z": 400,
+      "w": 80,
+      "rot": 90,
+      "h": 120,
+      "y": 90,
+      "window_type": "standard",
+      "entities": []
+    },
+    {
+      "x": 1100,
+      "z": 972,
+      "w": 120,
+      "rot": 0,
+      "h": 120,
+      "y": 90,
+      "window_type": "standard",
+      "entities": []
+    },
+    {
+      "x": 800,
+      "z": 972,
+      "w": 120,
+      "rot": 0,
+      "h": 120,
+      "y": 90,
+      "window_type": "standard",
+      "entities": []
+    },
+    {
+      "x": 383.5,
+      "z": 972,
+      "w": 151,
+      "height_percent": 100,
+      "y": 0,
+      "rot": 0,
+      "h": 260,
+      "window_type": "standard",
+      "entities": []
+    },
+    {
+      "x": 474,
+      "z": 932,
+      "w": 80,
+      "height_percent": 100,
+      "y": 0,
+      "rot": 90,
+      "h": 260,
+      "window_type": "standard",
+      "entities": []
+    },
+    {
+      "x": 474,
+      "z": 810,
+      "w": 146,
+      "height_percent": 60,
+      "y": 100,
+      "rot": 90,
+      "h": 156,
+      "window_type": "standard",
+      "entities": []
+    },
+    {
+      "x": 1661,
+      "z": 400,
+      "w": 80,
+      "h": 120,
+      "y": 0,
+      "rot": 90,
+      "entities": [
+        "cover.living_balcony",
+        "binary_sensor.living_balcony"
+      ],
+      "window_type": "standard"
+    }
+  ]
+}

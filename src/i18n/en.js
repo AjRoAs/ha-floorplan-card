@@ -98,7 +98,8 @@ export const en = {
 
   // ── Card: Errors ─────────────────────────────────────────────────────────
   'card.error.configRequired': 'Floorplan Card: configuration required.',
-  'card.error.roomsRequired': "Floorplan Card: 'rooms' or 'floors[]' required in configuration.",
+  'card.error.roomsRequired': "Floorplan Card: 'floorplan.rooms' or 'floorplan.floors[]' is required.",
+  'card.warn.rootFloorplanKeys': "Floorplan Card: {keys} found at the card root; moved under 'floorplan:'. Please nest them in your YAML.",
   'card.error.noConfig': 'Floorplan Card: no configuration.',
   'card.error.webglNotSupported': 'WebGL not supported on this device. Please use the 2D view.',
 

@@ -2,7 +2,7 @@ import { LitElement, css, html, svg } from "lit";
 import "./components/floorplan-view-2d";
 import "./components/floorplan-view-pixel";
 import { getIcon, icons } from "./utils/icons";
-import { resolveConfig, getFloorConfig, getItemEntities } from "./utils/configResolver";
+import { resolveConfig, getFloorConfig, getItemEntities, normalizeCardConfig } from "./utils/configResolver";
 import { FILTER_TYPES } from "./utils/filterUtils";
 import { isEntityActive, isDoorOpen, resolveEntityWorldPosition, getRoomMinBounds } from "./utils/floorplanLogic";
 import { HEATMAP_LEGENDS } from "./utils/luts";
@@ -925,14 +925,18 @@ export class FloorplanCard extends LitElement {
 
   // HA Lovelace API: setConfig with validation
   setConfig(config) {
-    if (!config) {
+    if (!config || typeof config !== 'object') {
       throw new Error(t('card.error.configRequired'));
     }
-    const fp = config.floorplan || {};
-    if (!fp.rooms && (!fp.floors || !Array.isArray(fp.floors) || fp.floors.length === 0)) {
+    const { config: normalized, moved } = normalizeCardConfig(config);
+    if (moved.length > 0) {
+      console.warn(t('card.warn.rootFloorplanKeys', { keys: moved.join(', ') }));
+    }
+    const fp = normalized.floorplan || {};
+    if (!Array.isArray(fp.rooms) && (!Array.isArray(fp.floors) || fp.floors.length === 0)) {
       throw new Error(t('card.error.roomsRequired'));
     }
-    this.config = config;
+    this.config = normalized;
   }
 
   /**

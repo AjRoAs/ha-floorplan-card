@@ -121,5 +121,5 @@ export function distributePointsInPolygon(points, count, seed = null) {
   }
   // Rooms smaller than the sample grid: reuse the seed rather than return fewer points.
   while (chosen.length < count) chosen.push({ ...chosen[0] });
-  return chosen.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) }));
+  return chosen;
 }

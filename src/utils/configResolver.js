@@ -14,6 +14,25 @@ const roomCenterCache = new WeakMap();
  * @param {Object} config - Card config object from setConfig()
  * @returns {Object} Config with levels and floors[]
  */
+const FLOORPLAN_KEYS = ['rooms', 'doors', 'windows', 'floors', 'aesthetics'];
+
+/**
+ * Accept architectural keys at the card root (rooms/doors/windows/floors/aesthetics) and move them
+ * under `floorplan:`. Never mutates the input (Lovelace passes frozen objects).
+ * @returns {{ config: Object, moved: string[] }}
+ */
+export function normalizeCardConfig(config) {
+  if (!config || typeof config !== 'object') return { config, moved: [] };
+  const moved = FLOORPLAN_KEYS.filter((k) => config[k] !== undefined && config.floorplan?.[k] === undefined);
+  if (moved.length === 0) return { config, moved };
+  const next = { ...config, floorplan: { ...(config.floorplan || {}) } };
+  for (const k of moved) {
+    next.floorplan[k] = config[k];
+    delete next[k];
+  }
+  return { config: next, moved };
+}
+
 export function resolveConfig(config) {
   if (!config) return null;
 
