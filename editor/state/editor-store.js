@@ -1,6 +1,7 @@
 // Simple reactive store using EventTarget
 import { history } from './history.js';
 import { reattachOpenings } from '../utils/wall-detector.js';
+import { buildRoomBoundsMap, findContainingRoom } from '../utils/geometry.js';
 import { FLOOR_DEFAULTS } from '../constants.js';
 import { t } from '../../src/i18n/index.js';
 
@@ -501,7 +502,7 @@ export class EditorStore extends EventTarget {
   }
 
   deleteMultiSelection() {
-    const items = this.state.ui.multiSelection;
+    const items = this.state.ui.multiSelection.filter((s) => !this.isItemLocked(s));
     if (!items.length) return;
     const config = this.state.config;
     const locked = this.state.ui.layerLocked || {};
@@ -609,6 +610,203 @@ export class EditorStore extends EventTarget {
     this.setUI({ selection: newSelections[0] || null, multiSelection: newSelections });
   }
 
+  /** Config object behind a selection ({type, id|index}). */
+  selectionItem(sel) {
+    const c = this.state.config;
+    if (!sel) return null;
+    if (sel.type === 'room') return c.rooms.find((r) => r.id === sel.id) || null;
+    if (sel.type === 'door') return c.doors[sel.index] || null;
+    if (sel.type === 'window') return c.windows[sel.index] || null;
+    if (sel.type === 'entity') return c.entities[sel.index ?? c.entities.findIndex((e) => e.entity_id === sel.id)] || null;
+    if (sel.type === 'aesthetic') return (c.aesthetics || []).find((a) => a.id === sel.id) || null;
+    return null;
+  }
+
+  /** Per-element `locked: true` blocks canvas moves, rotation, resize and delete (the panel can still unlock). */
+  isItemLocked(sel) {
+    return this.selectionItem(sel)?.locked === true;
+  }
+
+  /** Selections for every element tagged with `group`. */
+  groupMembers(group) {
+    if (!group) return [];
+    const c = this.state.config;
+    const out = [];
+    c.rooms.forEach((r) => r.group === group && out.push({ type: 'room', id: r.id }));
+    c.doors.forEach((d, i) => d.group === group && out.push({ type: 'door', index: i }));
+    c.windows.forEach((w, i) => w.group === group && out.push({ type: 'window', index: i }));
+    c.entities.forEach((e, i) => e.group === group && out.push({ type: 'entity', index: i, id: e.entity_id }));
+    (c.aesthetics || []).forEach((a) => a.group === group && out.push({ type: 'aesthetic', id: a.id }));
+    return out;
+  }
+
+  _selectedItems() {
+    const { selection, multiSelection } = this.state.ui;
+    return multiSelection?.length > 0 ? multiSelection : (selection ? [selection] : []);
+  }
+
+  /** Write `patch` (undefined values delete the key) onto every selected element. */
+  _patchSelected(patch) {
+    const items = this._selectedItems();
+    if (!items.length) return false;
+    const c = this.state.config;
+    const rooms = [...c.rooms];
+    const doors = [...c.doors];
+    const windows = [...c.windows];
+    const entities = [...c.entities];
+    const aesthetics = [...(c.aesthetics || [])];
+    const apply = (obj) => {
+      const next = { ...obj, ...patch };
+      for (const k of Object.keys(patch)) if (patch[k] === undefined) delete next[k];
+      return next;
+    };
+    for (const sel of items) {
+      if (sel.type === 'room') {
+        const i = rooms.findIndex((r) => r.id === sel.id);
+        if (i >= 0) rooms[i] = apply(rooms[i]);
+      } else if (sel.type === 'door' && doors[sel.index]) doors[sel.index] = apply(doors[sel.index]);
+      else if (sel.type === 'window' && windows[sel.index]) windows[sel.index] = apply(windows[sel.index]);
+      else if (sel.type === 'entity') {
+        const i = sel.index ?? entities.findIndex((e) => e.entity_id === sel.id);
+        if (entities[i]) entities[i] = apply(entities[i]);
+      } else if (sel.type === 'aesthetic') {
+        const i = aesthetics.findIndex((a) => a.id === sel.id);
+        if (i >= 0) aesthetics[i] = apply(aesthetics[i]);
+      }
+    }
+    this.pushHistory();
+    this.setConfig({ rooms, doors, windows, entities, aesthetics });
+    return true;
+  }
+
+  /** Lock the selection, or unlock it when every selected element is already locked. */
+  toggleLockSelection() {
+    const items = this._selectedItems();
+    if (!items.length) return;
+    const allLocked = items.every((s) => this.isItemLocked(s));
+    this._patchSelected({ locked: allLocked ? undefined : true });
+  }
+
+  /** Tag 2+ selected elements with a fresh group id, or ungroup when they already share one. */
+  toggleGroupSelection() {
+    const items = this._selectedItems();
+    if (!items.length) return;
+    const groups = new Set(items.map((s) => this.selectionItem(s)?.group));
+    if (groups.size === 1 && [...groups][0]) {
+      this._patchSelected({ group: undefined });
+      return;
+    }
+    if (items.length < 2) return;
+    const used = new Set();
+    const c = this.state.config;
+    [...c.rooms, ...c.doors, ...c.windows, ...c.entities, ...(c.aesthetics || [])].forEach((o) => o.group && used.add(o.group));
+    this._patchSelected({ group: this._uniqueId('group_1', used) });
+  }
+
+  /**
+   * Copy the current selection to the in-memory clipboard. Room-relative items are stored
+   * in absolute cm so they can be pasted into any room.
+   * @returns {number} items copied
+   */
+  copySelection() {
+    const { selection, multiSelection } = this.state.ui;
+    const items = multiSelection?.length > 0 ? multiSelection : (selection ? [selection] : []);
+    const config = this.state.config;
+    const bounds = buildRoomBoundsMap(config.rooms);
+    const abs = (item) => {
+      const b = item.room ? bounds.get(item.room) : null;
+      return { ...structuredClone(item), x: (b?.minX ?? 0) + (item.x ?? 0), z: (b?.minZ ?? 0) + (item.z ?? 0) };
+    };
+    const clip = [];
+    for (const sel of items) {
+      if (sel.type === 'room') {
+        const room = config.rooms.find((r) => r.id === sel.id);
+        if (room) clip.push({ type: 'room', data: structuredClone(room) });
+      } else if (sel.type === 'door' || sel.type === 'window') {
+        const item = config[`${sel.type}s`][sel.index];
+        if (item) clip.push({ type: sel.type, data: structuredClone(item) });
+      } else if (sel.type === 'entity') {
+        const e = config.entities[sel.index ?? config.entities.findIndex((it) => it.entity_id === sel.id)];
+        if (e) clip.push({ type: 'entity', data: abs(e) });
+      } else if (sel.type === 'aesthetic') {
+        const a = (config.aesthetics || []).find((it) => it.id === sel.id);
+        if (a) clip.push({ type: 'aesthetic', data: abs(a) });
+      }
+    }
+    if (clip.length) {
+      this._clipboard = clip;
+      this._pasteCount = 0;
+    }
+    return clip.length;
+  }
+
+  /**
+   * Paste the clipboard. With `at` (content cm) the copy is centred there, otherwise it is
+   * offset 20 cm per paste. Entities/furniture join the room they land in.
+   * @param {{x:number,y:number}|null} at
+   */
+  pasteClipboard(at = null) {
+    const clip = this._clipboard;
+    if (!clip?.length) return;
+    const locked = this.state.ui.layerLocked || {};
+    const config = this.state.config;
+    const pts = clip.flatMap(({ type, data }) => (type === 'room' ? data.points.map(([x, z]) => ({ x, z })) : [{ x: data.x, z: data.z }]));
+    const cx = (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2;
+    const cz = (Math.min(...pts.map((p) => p.z)) + Math.max(...pts.map((p) => p.z))) / 2;
+    this._pasteCount = (this._pasteCount || 0) + 1;
+    const dx = Math.round(at ? at.x - cx : 20 * this._pasteCount);
+    const dz = Math.round(at ? at.y - cz : 20 * this._pasteCount);
+
+    const rooms = [...config.rooms];
+    const doors = [...config.doors];
+    const windows = [...config.windows];
+    const entities = [...config.entities];
+    const aesthetics = [...(config.aesthetics || [])];
+    const roomIds = new Set(rooms.map((r) => r.id));
+    const entityIds = new Set(entities.map((e) => e.entity_id));
+    const aestheticIds = new Set(aesthetics.map((a) => a.id));
+    const sel = [];
+
+    // Rooms first so pasted contents can land inside pasted rooms
+    for (const { type, data } of clip) {
+      if (type !== 'room' || locked.structure) continue;
+      const id = this._uniqueId(`${data.id}_copy`, roomIds);
+      roomIds.add(id);
+      rooms.push({ ...structuredClone(data), id, points: data.points.map(([x, z]) => [x + dx, z + dz]) });
+      sel.push({ type: 'room', id });
+    }
+    const bounds = buildRoomBoundsMap(rooms);
+    const place = (data, centre) => {
+      const x = data.x + dx;
+      const z = data.z + dz;
+      const room = findContainingRoom(rooms, { x: x + centre.x, y: z + centre.z })
+        || rooms.find((r) => r.id === data.room);
+      const b = room ? bounds.get(room.id) : null;
+      return { ...structuredClone(data), room: room?.id, x: Math.round(x - (b?.minX ?? 0)), z: Math.round(z - (b?.minZ ?? 0)) };
+    };
+    for (const { type, data } of clip) {
+      if ((type === 'door' || type === 'window') && !locked.openings) {
+        const list = type === 'door' ? doors : windows;
+        list.push({ ...structuredClone(data), x: data.x + dx, z: data.z + dz });
+        sel.push({ type, index: list.length - 1 });
+      } else if (type === 'entity' && !locked.entities) {
+        const id = this._uniqueId(`${data.entity_id}_copy`, entityIds);
+        entityIds.add(id);
+        entities.push({ ...place(data, { x: 0, z: 0 }), entity_id: id });
+        sel.push({ type: 'entity', index: entities.length - 1, id });
+      } else if (type === 'aesthetic' && !locked.aesthetics) {
+        const id = this._uniqueId(`${data.id}_copy`, aestheticIds);
+        aestheticIds.add(id);
+        aesthetics.push({ ...place(data, { x: (data.w || 100) / 2, z: (data.d || 100) / 2 }), id });
+        sel.push({ type: 'aesthetic', id });
+      }
+    }
+    if (!sel.length) return;
+    this.pushHistory();
+    this.setConfig({ rooms, doors, windows, entities, aesthetics });
+    this.setUI({ selection: sel[0], multiSelection: sel.length > 1 ? sel : [] });
+  }
+
   _uniqueId(base, usedSet) {
     let id = base;
     let n = 1;
@@ -623,8 +821,8 @@ export class EditorStore extends EventTarget {
    */
   nudgeSelection(dx, dy) {
     if (!dx && !dy) return;
-    const { selection, multiSelection, layerLocked = {} } = this.state.ui;
-    const items = multiSelection?.length > 0 ? multiSelection : (selection ? [selection] : []);
+    const { layerLocked = {} } = this.state.ui;
+    const items = this._selectedItems().filter((s) => !this.isItemLocked(s));
     if (!items.length) return;
 
     const config = this.state.config;
@@ -677,8 +875,8 @@ export class EditorStore extends EventTarget {
    */
   rotateSelection(deltaDeg) {
     if (!deltaDeg) return;
-    const { selection, multiSelection, layerLocked = {} } = this.state.ui;
-    const items = multiSelection?.length > 0 ? multiSelection : (selection ? [selection] : []);
+    const { layerLocked = {} } = this.state.ui;
+    const items = this._selectedItems().filter((s) => !this.isItemLocked(s));
     if (!items.length) return;
 
     const config = this.state.config;
@@ -719,11 +917,12 @@ export class EditorStore extends EventTarget {
 
   /**
    * Align 2+ multi-selected items along an edge or center axis.
-   * @param {'left'|'centerX'|'right'|'top'|'centerY'|'bottom'} mode
+   * @param {'left'|'centerX'|'right'|'top'|'centerY'|'bottom'|'distributeX'|'distributeY'} mode
    */
   alignMultiSelection(mode) {
-    const { multiSelection, layerLocked = {} } = this.state.ui;
-    if (!multiSelection || multiSelection.length < 2) return;
+    const { layerLocked = {} } = this.state.ui;
+    const multiSelection = (this.state.ui.multiSelection || []).filter((s) => !this.isItemLocked(s));
+    if (multiSelection.length < 2) return;
 
     const config = this.state.config;
     const rooms = config.rooms.map((r) => ({ ...r, points: r.points.map((p) => [...p]) }));
@@ -798,6 +997,24 @@ export class EditorStore extends EventTarget {
     }
 
     if (entries.length < 2) return;
+
+    if (mode === 'distributeX' || mode === 'distributeY') {
+      // Equal gaps between consecutive items; the two outermost stay put
+      if (entries.length < 3) return;
+      const [lo, hi] = mode === 'distributeX' ? ['minX', 'maxX'] : ['minY', 'maxY'];
+      const sorted = [...entries].sort((a, b) => (a[lo] + a[hi]) - (b[lo] + b[hi]));
+      const span = sorted.at(-1)[hi] - sorted[0][lo];
+      const gap = (span - sorted.reduce((sum, e) => sum + e[hi] - e[lo], 0)) / (sorted.length - 1);
+      let cursor = sorted[0][hi] + gap;
+      for (const entry of sorted.slice(1, -1)) {
+        const d = cursor - entry[lo];
+        if (Math.abs(d) > 0.01) entry.move(mode === 'distributeX' ? d : 0, mode === 'distributeY' ? d : 0);
+        cursor += entry[hi] - entry[lo] + gap;
+      }
+      this.pushHistory();
+      this.setConfig({ rooms, doors, windows, entities, aesthetics });
+      return;
+    }
 
     const gMinX = Math.min(...entries.map((e) => e.minX));
     const gMaxX = Math.max(...entries.map((e) => e.maxX));
@@ -885,11 +1102,11 @@ export class EditorStore extends EventTarget {
   }
 
   deleteSelection() {
-    const { selection, subSelection } = this.state.ui;
-    if (!selection) return;
+    const { selection } = this.state.ui;
+    if (!selection || this.isItemLocked(selection)) return;
     const config = this.state.config;
     const locked = this.state.ui.layerLocked || {};
-    
+
     switch (selection.type) {
       case 'room':
         if (locked.structure) return;

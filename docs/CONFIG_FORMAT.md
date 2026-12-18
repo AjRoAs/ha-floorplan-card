@@ -98,6 +98,8 @@ Todos son opcionales; una config sin ellos se ve igual que antes.
 |-------|-------|-------------|
 | `default_view` | raíz | Vista inicial: `2d`, `3d` o `pixel`. Sin él: `3d`. Con `2d` la tarjeta no descarga Three.js hasta que el usuario cambie a 3D. |
 | `area_id` | `floorplan.rooms[]` | Área de Home Assistant vinculada a la sala. La tarjeta lo ignora al renderizar; el editor lo usa para el asistente de auto-poblado. |
+| `locked` | rooms, doors, windows, entities, aesthetics | `true` impide mover, rotar, redimensionar o borrar el elemento desde el canvas del editor (tecla `L`). La tarjeta lo ignora. |
+| `group` | rooms, doors, windows, entities, aesthetics | Id de grupo: clic en un miembro selecciona y arrastra todo el grupo (`Ctrl+G` agrupa/desagrupa). La tarjeta lo ignora. |
 
 ```yaml
 type: custom:floorplan-card

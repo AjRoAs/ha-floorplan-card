@@ -68,6 +68,24 @@ export class ShortcutManager {
       return;
     }
 
+    // Ctrl+C: copy selection; Ctrl+V: paste centred on the cursor, Ctrl+Shift+V: paste offset in place
+    if (ctrl && key === 'c') {
+      if (store.copySelection()) e.preventDefault();
+      return;
+    }
+    if (ctrl && key === 'v') {
+      e.preventDefault();
+      store.pasteClipboard(shift ? null : store.getState().ui.mousePos);
+      return;
+    }
+
+    // Ctrl+G: group / ungroup the selection (overrides the browser's find-next)
+    if (ctrl && key === 'g') {
+      e.preventDefault();
+      store.toggleGroupSelection();
+      return;
+    }
+
     // Ctrl+D: duplicate selected element(s) or clear multi-sub-selection
     if (ctrl && key === 'd') {
       e.preventDefault();
@@ -119,6 +137,16 @@ export class ShortcutManager {
       } else if (ui.selection || ui.multiSelection?.length > 0) {
         e.preventDefault();
         store.rotateSelection(90);
+        return;
+      }
+    }
+
+    // L: lock / unlock the selected element(s)
+    if (key === 'l') {
+      const ui = store.getState().ui;
+      if (ui.selection || ui.multiSelection?.length > 0) {
+        e.preventDefault();
+        store.toggleLockSelection();
         return;
       }
     }

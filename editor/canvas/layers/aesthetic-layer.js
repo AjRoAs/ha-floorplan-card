@@ -694,7 +694,7 @@ export class AestheticLayer {
         next.set(key, cached);
         cached.moveTo(this.group);
         cached.moveToTop();
-        if (isSelected && !isLocked) this._selectedNode = cached;
+        if (isSelected && !isLocked && !aesthetic.locked) this._selectedNode = cached;
         return;
       }
 
@@ -757,7 +757,7 @@ export class AestheticLayer {
 
       this.group.add(itemGroup);
       next.set(key, itemGroup);
-      if (isSelected && !isLocked) this._selectedNode = itemGroup;
+      if (isSelected && !isLocked && !aesthetic.locked) this._selectedNode = itemGroup;
     });
 
     prev.forEach((n) => n.destroy());

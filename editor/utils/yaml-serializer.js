@@ -6,6 +6,11 @@ function scale(n, sf) {
   return typeof n === 'number' ? Math.round(n * sf * 100) / 100 : n;
 }
 
+/** Editor-only metadata (`locked`, `group`); the card ignores both. */
+function meta(o) {
+  return { ...(o.locked ? { locked: true } : {}), ...(o.group ? { group: o.group } : {}) };
+}
+
 function serializeRooms(rooms, sf = 1) {
   if (!rooms?.length) return undefined;
   return rooms.map(room => ({
@@ -18,7 +23,8 @@ function serializeRooms(rooms, sf = 1) {
     ...(Array.isArray(room.walls) ? { walls: room.walls } : {}),
     ...(room.center ? { center: { x: scale(room.center.x, sf), z: scale(room.center.z, sf) } } : {}),
     ...(typeof room.height === 'number' ? { height: scale(room.height, sf) } : {}),
-    ...(room.area_id ? { area_id: room.area_id } : {})
+    ...(room.area_id ? { area_id: room.area_id } : {}),
+    ...meta(room)
   }));
 }
 
@@ -34,7 +40,8 @@ function serializeDoors(doors, sf = 1) {
     ...(door.swing && door.swing !== 'in' ? { swing: door.swing } : {}),
     ...(door.door_type && door.door_type !== 'single' ? { door_type: door.door_type } : {}),
     ...(door.offset != null ? { offset: scale(door.offset, sf) } : {}),
-    ...(door.entities?.length > 0 ? { entities: door.entities } : {})
+    ...(door.entities?.length > 0 ? { entities: door.entities } : {}),
+    ...meta(door)
   }));
 }
 
@@ -51,7 +58,8 @@ function serializeWindows(windows, sf = 1) {
     ...(w.window_type && w.window_type !== 'standard' ? { window_type: w.window_type } : {}),
     ...(w.width_percent != null ? { width_percent: w.width_percent } : {}),
     ...(w.height_percent != null ? { height_percent: w.height_percent } : {}),
-    ...(w.entities?.length > 0 ? { entities: w.entities } : {})
+    ...(w.entities?.length > 0 ? { entities: w.entities } : {}),
+    ...meta(w)
   }));
 }
 
@@ -72,7 +80,7 @@ function serializeAesthetics(aesthetics, sf = 1) {
     if (a.rot) out.rot = a.rot;
     if (a.color) out.color = a.color;
     if (a.entity_id) out.entity_id = a.entity_id;
-    return out;
+    return { ...out, ...meta(a) };
   });
 }
 
@@ -97,7 +105,7 @@ function serializeEntities(entities, sf = 1) {
     if (entity.rot != null) result.rot = entity.rot;
     if (entity.length != null) result.length = entity.length;
     if (entity.angle != null) result.angle = entity.angle;
-    return result;
+    return { ...result, ...meta(entity) };
   });
 }
 

@@ -88,7 +88,7 @@ export class LengthHandles {
     const locked = ui.layerLocked || {};
     const sel = (ui.multiSelection?.length || 0) > 1 ? null : ui.selection;
     const lockedLayer = sel?.type === 'entity' ? locked.entities : locked.openings;
-    const geom = lockedLayer ? null : linearItemGeometry(sel, config);
+    const geom = lockedLayer || store.isItemLocked(sel) ? null : linearItemGeometry(sel, config);
     if (geom) {
       const r = 6 / Math.max(this.stage.scaleX(), 0.05);
       [-1, 1].forEach((side) => this.group.add(this._handle(sel, geom, side, r)));

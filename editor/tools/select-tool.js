@@ -125,6 +125,13 @@ export class SelectTool {
         return;
       }
 
+      // Grouped element: clicking any member selects (and drags) the whole group
+      const group = store.selectionItem(hit)?.group;
+      if (group && !store.isInMultiSelection(hit)) {
+        const members = store.groupMembers(group);
+        if (members.length > 1) store.setMultiSelection(members);
+      }
+
       const multi = store.getState().ui.multiSelection || [];
       if (multi.length > 1 && store.isInMultiSelection(hit)) {
         this.draggedSelection = null;
@@ -139,10 +146,12 @@ export class SelectTool {
       this._openingRaw = null;
       this._openingOnWall = false;
       this._aestheticRaw = null;
-      this.draggedSelection = hit;
-      this.isDragging = true;
-      this._dragArmed = true;
-      this.dragStart = { ...contentPos };
+      // Locked elements can be selected (to unlock them in the panel) but never dragged
+      const canDrag = !store.isItemLocked(hit);
+      this.draggedSelection = canDrag ? hit : null;
+      this.isDragging = canDrag;
+      this._dragArmed = canDrag;
+      this.dragStart = canDrag ? { ...contentPos } : null;
       store.setUI({ selection: hit });
       store.clearMultiSubSelection();
       store.clearMultiSelection();
@@ -451,8 +460,9 @@ export class SelectTool {
     store.setConfig({ rooms: newRooms });
   }
 
-  _moveMultiSelectionElements(dx, dy, config, multi, ui) {
+  _moveMultiSelectionElements(dx, dy, config, allMulti, ui) {
     const locked = ui.layerLocked || {};
+    const multi = allMulti.filter((m) => !store.isItemLocked(m));
     const roomIds = new Set(multi.filter(m => m.type === 'room').map(m => m.id));
     const doorIdx = new Set(multi.filter(m => m.type === 'door').map(m => m.index));
     const windowIdx = new Set(multi.filter(m => m.type === 'window').map(m => m.index));

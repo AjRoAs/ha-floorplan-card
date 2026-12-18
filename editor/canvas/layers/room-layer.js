@@ -181,8 +181,9 @@ export class RoomLayer {
       const tgt = this.handlesLayer || this._layer;
 
       if (isSelected && editPoints) {
-        this._renderVertexHandles(room, poly, wallLines, tgt, subSelection, multiSubSelection || [], isLocked);
-        this._renderWallHandles(room, poly, wallLines, tgt, subSelection, multiSubSelection || [], isLocked);
+        const roomLocked = isLocked || room.locked === true;
+        this._renderVertexHandles(room, poly, wallLines, tgt, subSelection, multiSubSelection || [], roomLocked);
+        this._renderWallHandles(room, poly, wallLines, tgt, subSelection, multiSubSelection || [], roomLocked);
       }
     });
 

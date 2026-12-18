@@ -629,6 +629,10 @@ export class EditorToolbar extends LitElement {
               <div class="shortcut-row"><span>${t('editor.shortcuts.rotateWheel')}</span><kbd>Alt + Wheel</kbd></div>
               <div class="shortcut-row"><span>${t('editor.shortcuts.rotate90')}</span><kbd>R</kbd></div>
               <div class="shortcut-row"><span>${t('editor.shortcuts.duplicate')}</span><kbd>Ctrl + D</kbd></div>
+              <div class="shortcut-row"><span>${t('editor.shortcuts.copyPaste')}</span><kbd>Ctrl + C / V</kbd></div>
+              <div class="shortcut-row"><span>${t('editor.shortcuts.pasteInPlace')}</span><kbd>Ctrl + Shift + V</kbd></div>
+              <div class="shortcut-row"><span>${t('editor.shortcuts.group')}</span><kbd>Ctrl + G</kbd></div>
+              <div class="shortcut-row"><span>${t('editor.lock.lock')}</span><kbd>L</kbd></div>
               <div class="shortcut-row"><span>${t('editor.shortcuts.delete')}</span><kbd>Del / Backspace</kbd></div>
               <div class="shortcut-row"><span>${t('editor.shortcuts.undoRedo')}</span><kbd>Ctrl + Z / Y</kbd></div>
               <div class="shortcut-row"><span>${t('editor.shortcuts.gridSnap')}</span><kbd>G / S</kbd></div>

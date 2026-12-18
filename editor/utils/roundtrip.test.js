@@ -12,6 +12,24 @@ function roundtrip(config) {
 }
 
 describe('Roundtrip: configToYaml → yamlToConfig', () => {
+  it('keeps editor-only locked/group metadata on every element kind', () => {
+    const config = {
+      title: 'T', north_offset: 0,
+      rooms: [{ id: 'r', points: [[0, 0], [300, 0], [300, 300], [0, 300]], open_walls: [], locked: true }],
+      doors: [{ x: 0, z: 100, w: 90, rot: 90, group: 'g1' }],
+      windows: [],
+      entities: [{ entity_id: 'light.a', type: 'light', room: 'r', x: 50, z: 50, locked: true, group: 'g1' }],
+      aesthetics: [{ id: 'sofa', type: 'sofa', room: 'r', x: 10, z: 10, w: 200, d: 90, group: 'g1' }],
+    };
+    const { parsed, errors } = roundtrip(config);
+    expect(errors).toEqual([]);
+    expect(parsed.rooms[0].locked).toBe(true);
+    expect(parsed.doors[0].group).toBe('g1');
+    expect(parsed.entities[0]).toMatchObject({ locked: true, group: 'g1' });
+    expect(parsed.aesthetics[0].group).toBe('g1');
+    expect(parsed.entities[0]._extra).toBeUndefined();
+  });
+
   // ── Basic roundtrip (single floor) ──────────────────────────────────
 
   describe('single-floor basics', () => {

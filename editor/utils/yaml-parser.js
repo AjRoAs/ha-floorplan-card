@@ -21,10 +21,12 @@ const KNOWN_KEYS = {
 function extraFields(raw, kind) {
   const known = KNOWN_KEYS[kind];
   const extra = {};
+  const meta = {};
   for (const key of Object.keys(raw)) {
-    if (!known.includes(key)) extra[key] = raw[key];
+    // Editor-only metadata (ignored by the card) is modelled on every element kind except floors
+    if (kind !== 'floor' && key === 'locked') { if (raw.locked === true) meta.locked = true; } else if (kind !== 'floor' && key === 'group') { if (raw.group) meta.group = String(raw.group); } else if (!known.includes(key)) extra[key] = raw[key];
   }
-  return Object.keys(extra).length ? { _extra: extra } : {};
+  return Object.keys(extra).length ? { ...meta, _extra: extra } : meta;
 }
 
 /**

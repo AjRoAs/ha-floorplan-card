@@ -324,7 +324,13 @@ export class EditorCanvas extends LitElement {
           <button class="hud-btn icon" title="${t('editor.align.top')}" @click="${() => store.alignMultiSelection('top')}">${uiIcon('alignTop', 14)}</button>
           <button class="hud-btn icon" title="${t('editor.align.centerY')}" @click="${() => store.alignMultiSelection('centerY')}">${uiIcon('alignCenterV', 14)}</button>
           <button class="hud-btn icon" title="${t('editor.align.bottom')}" @click="${() => store.alignMultiSelection('bottom')}">${uiIcon('alignBottom', 14)}</button>
+          ${multi.length > 2 ? html`
+            <div class="hud-sep"></div>
+            <button class="hud-btn icon" title="${t('editor.align.distributeX')}" @click="${() => store.alignMultiSelection('distributeX')}">${uiIcon('distributeH', 14)}</button>
+            <button class="hud-btn icon" title="${t('editor.align.distributeY')}" @click="${() => store.alignMultiSelection('distributeY')}">${uiIcon('distributeV', 14)}</button>
+          ` : ''}
           <div class="hud-sep"></div>
+          ${this._renderGroupLockButtons(multi)}
           <button class="hud-btn icon" title="${t('editor.multi.duplicateTip')}" @click="${() => store.duplicateMultiSelection()}">${uiIcon('duplicate', 14)}</button>
           <button class="hud-btn icon danger" title="${t('editor.multi.deleteTip')}" @click="${() => { store.pushHistory(); store.deleteMultiSelection(); }}">${uiIcon('trash', 14)}</button>
         </div>
@@ -353,10 +359,27 @@ export class EditorCanvas extends LitElement {
           <button class="hud-btn icon" title="${t('editor.hud.rotateRight')}" @click="${() => store.rotateSelection(90)}">${uiIcon('rotateRight', 14)}</button>
           <div class="hud-sep"></div>
         ` : ''}
+        ${this._renderGroupLockButtons([sel])}
         <button class="hud-btn icon" title="${t('editor.layers.focus')}" @click="${() => this.focusItem(sel)}">${uiIcon('recenter', 14)}</button>
         <button class="hud-btn icon" title="${t('editor.multi.duplicateTip')}" @click="${() => store.duplicateSelection()}">${uiIcon('duplicate', 14)}</button>
         <button class="hud-btn icon danger" title="${t('editor.multi.deleteTip')}" @click="${() => { store.pushHistory(); store.deleteSelection(); }}">${uiIcon('trash', 14)}</button>
       </div>
+    `;
+  }
+
+  _renderGroupLockButtons(items) {
+    const objs = items.map((s) => store.selectionItem(s)).filter(Boolean);
+    if (!objs.length) return '';
+    const allLocked = objs.every((o) => o.locked === true);
+    const shared = objs[0].group && objs.every((o) => o.group === objs[0].group) ? objs[0].group : null;
+    const act = (fn) => () => { fn(); this.requestUpdate(); };
+    return html`
+      ${shared || objs.length > 1 ? html`
+        <button class="hud-btn icon ${shared ? 'active' : ''}" title="${t(shared ? 'editor.group.ungroup' : 'editor.group.group')} (Ctrl+G)"
+                @click="${act(() => store.toggleGroupSelection())}">${uiIcon(shared ? 'ungroup' : 'group', 14)}</button>
+      ` : ''}
+      <button class="hud-btn icon ${allLocked ? 'active' : ''}" title="${t(allLocked ? 'editor.lock.unlock' : 'editor.lock.lock')} (L)"
+              @click="${act(() => store.toggleLockSelection())}">${uiIcon(allLocked ? 'lock' : 'unlock', 14)}</button>
     `;
   }
 
