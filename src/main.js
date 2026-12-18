@@ -1460,3 +1460,20 @@ if (!window.customCards.some((c) => c.type === "floorplan-card")) {
     documentationURL: "https://github.com/AjRoAs/ha-floorplan-card/blob/main/docs/CONFIG_FORMAT.md",
   });
 }
+
+// --- Dev Mode Preview ---
+if (import.meta.env.DEV) {
+  const root = document.getElementById("root");
+  if (root) {
+    root.innerHTML = "";
+    root.style.width = "100%";
+    root.style.height = "100%";
+    root.style.display = "block";
+
+    const card = document.createElement("floorplan-card");
+    card.style.width = "100%";
+    card.style.height = "100%";
+    card.style.display = "block";
+    root.appendChild(card);
+  }
+}
