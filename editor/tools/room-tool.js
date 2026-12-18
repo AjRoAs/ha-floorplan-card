@@ -241,6 +241,9 @@ export class RoomTool {
 
     const shape = this._shape();
     if (shape === 'polygon') {
+      // Native click count; Konva fires dblclick for 2 fast clicks at different spots
+      this._lastDownDetail = e.evt.detail || 1;
+      if (this._lastDownDetail >= 2) return;
       this._handlePolygonClick(e, contentPos);
       return;
     }
@@ -338,7 +341,7 @@ export class RoomTool {
   }
 
   handleDblClick() {
-    if (this._shape() === 'polygon' && this.vertices.length >= 3) {
+    if (this._shape() === 'polygon' && this.vertices.length >= 3 && this._lastDownDetail >= 2) {
       this.closePolygon();
     }
   }
