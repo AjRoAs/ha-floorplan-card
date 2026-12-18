@@ -1,14 +1,19 @@
 import { defineConfig } from 'vite';
 import path from 'path';
+import fs from 'fs';
 
 const rootDir = import.meta.dirname;
 const target = process.env.VITE_TARGET || 'card';
 const isEditor = target === 'editor';
+const pkg = JSON.parse(fs.readFileSync(path.resolve(rootDir, 'package.json'), 'utf8'));
 
 export default defineConfig({
   root: isEditor ? path.resolve(rootDir, 'editor') : rootDir,
   base: isEditor ? './' : '/',
   plugins: [],
+  define: {
+    __CARD_VERSION__: JSON.stringify(pkg.version),
+  },
   build: isEditor
     ? {
         outDir: path.resolve(rootDir, 'dist/editor'),
@@ -31,7 +36,9 @@ export default defineConfig({
         rolldownOptions: {
           output: {
             entryFileNames: 'floorplan-card.js',
-            codeSplitting: false,
+            // Flat names: HACS downloads every .js release asset into one directory,
+            // and the entry resolves chunks relative to import.meta.url.
+            chunkFileNames: 'floorplan-card-[name]-[hash].js',
           },
         },
       },

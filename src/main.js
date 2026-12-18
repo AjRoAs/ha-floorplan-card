@@ -11,6 +11,14 @@ import { t, detectLanguage } from "./i18n/index.js";
 // Initialize language from browser before customCards registration
 detectLanguage();
 
+// Version banner: tells stale browser/HACS caches apart from the installed release
+const CARD_VERSION = typeof __CARD_VERSION__ !== 'undefined' ? __CARD_VERSION__ : 'dev';
+console.info(
+  `%c FLOORPLAN-CARD %c v${CARD_VERSION} `,
+  'color: #fff; background: #0f766e; font-weight: 700;',
+  'color: #0f766e; background: #ecfeff; font-weight: 700;'
+);
+
 const FILTER_META = {
   light:   { color: '#fbbf24', icon: 'light' },
   media:   { color: '#ec4899', icon: 'media' },
