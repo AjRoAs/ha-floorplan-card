@@ -3,7 +3,8 @@ import { store } from '../../state/editor-store.js';
 import { buildRoomBoundsMap } from '../../utils/geometry.js';
 import { ENTITY_COLORS, entitySpriteHtml } from '../../utils/icons.js';
 import { getCameraDirection } from '../../../src/utils/cameraDirection.js';
-import { resolveCameraFOV } from '../../../src/utils/floorplanLogic.js';
+import { resolveCameraFOV, isEntityActive } from '../../../src/utils/floorplanLogic.js';
+import { getHass, onHassChange } from '../../ha/hass-context.js';
 import { DIMENSIONS } from '../../../src/constants.js';
 
 // Sprites whose drawing has a facing (beam, dock side) and follow `rot`
@@ -16,6 +17,18 @@ const _spriteImages = new Map();
 export function spriteTypeFor(entity) {
   if (entity.type === 'light' && entity.light_type && entity.light_type !== 'bulb') return `light_${entity.light_type}`;
   return entity.type || 'other';
+}
+
+/**
+ * Live HA state reduced to what the canvas draws. null when there is no real hass (standalone editor).
+ * @returns {{on: boolean, unavailable: boolean, rgb: string|null}|null}
+ */
+export function entityLiveState(stateObj, hasHass = true) {
+  if (!hasHass) return null;
+  const unavailable = !stateObj || stateObj.state === 'unavailable' || stateObj.state === 'unknown';
+  const on = !unavailable && isEntityActive(stateObj);
+  const c = stateObj?.attributes?.rgb_color;
+  return { on, unavailable, rgb: on && Array.isArray(c) ? `rgb(${c[0]},${c[1]},${c[2]})` : null };
 }
 
 function spriteImage(type) {
@@ -37,9 +50,12 @@ export function buildEntitySpriteGroup(entity, absX, absY, {
   isMulti = false,
   isGhost = false,
   showLabel = false,
+  live = null,
 } = {}) {
   const color = ENTITY_COLORS[entity.type] || ENTITY_COLORS.other;
-  const g = new Konva.Group({ x: absX, y: absY, opacity: isGhost ? 0.72 : 1 });
+  const lightCol = live?.rgb || (live && !live.on ? '#64748b' : null);
+  const opacity = isGhost ? 0.72 : live?.unavailable ? 0.4 : live && !live.on ? 0.7 : 1;
+  const g = new Konva.Group({ x: absX, y: absY, opacity });
 
   // 1. Type-specific ambient halos / cones
   const isLinearLight = entity.type === 'light' && (entity.light_type === 'strip' || entity.light_type === 'tube');
@@ -50,21 +66,23 @@ export function buildEntitySpriteGroup(entity, absX, absY, {
     const thick = isTube ? 6 : 4;
     g.add(new Konva.Rect({
       x: 0, y: 0, offsetX: len / 2, offsetY: thick * 2, width: len, height: thick * 4, rotation: entity.rot || 0,
-      fill: isTube ? 'rgba(224, 242, 254, 0.22)' : 'rgba(251, 191, 36, 0.2)', cornerRadius: thick * 2, listening: false,
+      fill: lightCol || (isTube ? 'rgba(224, 242, 254, 0.22)' : 'rgba(251, 191, 36, 0.2)'), opacity: lightCol ? (live.on ? 0.3 : 0) : 1,
+      cornerRadius: thick * 2, listening: false,
     }));
     g.add(new Konva.Rect({
       x: 0, y: 0, offsetX: len / 2, offsetY: thick / 2, width: len, height: thick, rotation: entity.rot || 0,
-      fill: isTube ? '#f8fafc' : color, stroke: isSelected ? '#3b82f6' : 'rgba(15,23,42,0.6)', strokeWidth: 1,
+      fill: lightCol || (isTube ? '#f8fafc' : color), stroke: isSelected ? '#3b82f6' : 'rgba(15,23,42,0.6)', strokeWidth: 1,
       cornerRadius: thick / 2, listening: false,
     }));
-  } else if (entity.type === 'light') {
+  } else if (entity.type === 'light' && (!live || live.on)) {
+    const glow = live?.rgb ? live.rgb.replace('rgb(', 'rgba(').replace(')', ',') : 'rgba(251, 191, 36,';
     g.add(new Konva.Circle({
       radius: 28,
       fillRadialGradientStartPoint: { x: 0, y: 0 },
       fillRadialGradientStartRadius: 4,
       fillRadialGradientEndPoint: { x: 0, y: 0 },
       fillRadialGradientEndRadius: 28,
-      fillRadialGradientColorStops: [0, 'rgba(251, 191, 36, 0.36)', 0.55, 'rgba(251, 191, 36, 0.12)', 1, 'rgba(251, 191, 36, 0)'],
+      fillRadialGradientColorStops: [0, `${glow} 0.36)`, 0.55, `${glow} 0.12)`, 1, `${glow} 0)`],
       listening: false,
     }));
   } else if (entity.type === 'speaker' || entity.type === 'media') {
@@ -182,6 +200,8 @@ export class EntityLayer {
       }
     };
     store.addEventListener('change', this._onStoreChange);
+    // Embedded editor: repaint when HA state of a placed entity changes (render() is hash-gated)
+    this._offHass = onHassChange(() => this.render());
 
     this.render();
   }
@@ -203,7 +223,10 @@ export class EntityLayer {
     const rev = store.configRevision;
     const zoomShowLabels = zoom >= 1.15 ? 1 : 0;
     const multiHash = multiSelection?.length ? JSON.stringify(multiSelection) : '';
-    const currentHash = `${rev}|${selection?.type}-${selection?.id}|${multiHash}|${zoomShowLabels}`;
+    const hass = getHass();
+    const lives = (entities || []).map((e) => entityLiveState(hass?.states?.[e.entity_id], !!hass));
+    const liveHash = hass ? JSON.stringify(lives) : '';
+    const currentHash = `${rev}|${selection?.type}-${selection?.id}|${multiHash}|${zoomShowLabels}|${liveHash}`;
     if (this._lastHash === currentHash) return;
     this._lastHash = currentHash;
 
@@ -211,7 +234,8 @@ export class EntityLayer {
     const next = new Map();
     const roomMap = buildRoomBoundsMap(rooms);
 
-    (entities || []).forEach((entity) => {
+    (entities || []).forEach((entity, i) => {
+      const live = lives[i];
       let absX, absY;
       if (entity.room) {
         const room = roomMap.get(entity.room);
@@ -229,12 +253,12 @@ export class EntityLayer {
       const isMulti = (multiSelection || []).some((s) => s.type === 'entity' && s.id === entity.entity_id);
 
       const showLabel = isSelected || zoomShowLabels === 1;
-      const base = JSON.stringify([entity, absX, absY, isSelected, isMulti, showLabel]);
+      const base = JSON.stringify([entity, absX, absY, isSelected, isMulti, showLabel, live]);
       let key = base;
       for (let n = 1; next.has(key); n++) key = `${base}#${n}`; // identical duplicates
       let sprite = prev.get(key);
       if (sprite) prev.delete(key);
-      else sprite = buildEntitySpriteGroup(entity, absX, absY, { isSelected, isMulti, showLabel });
+      else sprite = buildEntitySpriteGroup(entity, absX, absY, { isSelected, isMulti, showLabel, live });
       next.set(key, sprite);
       sprite.moveTo(this.group);
       sprite.moveToTop();
@@ -247,6 +271,7 @@ export class EntityLayer {
 
   destroy() {
     store.removeEventListener('change', this._onStoreChange);
+    this._offHass();
     this.group.destroy();
   }
 }
