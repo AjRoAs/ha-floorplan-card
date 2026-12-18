@@ -316,6 +316,23 @@ export function buildAesthetics(view, floorConfig = null, yOffset = 0, opacity =
     const absX = room.minX + (aesthetic.x || 0) + w / 2;
     const absZ = room.minZ + (aesthetic.z || 0) + d / 2;
 
+    if (aesthetic.type === 'presence_zone') {
+      // Flat glow on the floor; LightingManager.updatePresenceZones toggles it from the sensor state
+      const mat = new THREE.MeshBasicMaterial({
+        color: _parseSafeColor(aesthetic.color, typeInfo?.color), transparent: true, opacity: 0.06, depthWrite: false,
+      });
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+      plane.rotation.x = -Math.PI / 2;
+      const grp = new THREE.Group();
+      grp.position.set(absX, yOffset + 1, absZ);
+      grp.rotation.y = -rot;
+      grp.userData = { type: 'aesthetic', id: aesthetic.id, presenceZone: true, entityId: aesthetic.entity_id };
+      grp.add(plane);
+      view.modelGroup.add(grp);
+      view.meshes.push(grp);
+      return;
+    }
+
     if (aesthetic.type === 'stairs') {
       const color = _parseSafeColor(aesthetic.color, typeInfo?.color || '#999999');
       const mat = new THREE.MeshStandardMaterial({

@@ -20,12 +20,13 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
   const hd = d / 2;
   const isRound = type === 'table_round' || type === 'plant' || type === 'tree' || type === 'side_table' || type === 'rug_round';
   const isRug = type === 'rug' || type === 'rug_round';
-  const fillOpacity = isGhost ? 0.45 : (isRug || type === 'pool' ? 0.65 : 0.84);
+  const isZone = type === 'presence_zone';
+  const fillOpacity = isZone ? 0.18 : isGhost ? 0.45 : (isRug || type === 'pool' ? 0.65 : 0.84);
   const dark = 'rgba(0,0,0,0.34)';
   const subtle = 'rgba(0,0,0,0.2)';
   const light = 'rgba(255,255,255,0.28)';
   const sheen = 'rgba(224,242,254,0.62)';
-  const shadowProps = isGhost || isRug ? {} : {
+  const shadowProps = isGhost || isRug || isZone ? {} : {
     shadowColor: 'rgba(0,0,0,0.35)',
     shadowBlur: 5,
     shadowOffset: { x: 1.5, y: 2.5 },
@@ -55,8 +56,8 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
       opacity: fillOpacity,
       stroke,
       strokeWidth,
-      dash: type === 'rug' || type === 'upper_cabinet' ? [6, 3] : undefined,
-      cornerRadius: type === 'sofa' || type === 'armchair' || type === 'car' ? 10 : type === 'rug' || type === 'pool' ? 6 : type === 'chair' ? 6 : 3,
+      dash: isZone ? [10, 6] : type === 'rug' || type === 'upper_cabinet' ? [6, 3] : undefined,
+      cornerRadius: isZone ? 8 : type === 'sofa' || type === 'armchair' || type === 'car' ? 10 : type === 'rug' || type === 'pool' ? 6 : type === 'chair' ? 6 : 3,
       ...shadowProps,
     }));
   }

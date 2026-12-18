@@ -62,6 +62,8 @@ export const AESTHETIC_TYPES = [
   { id: 'plant',           label: 'Plant',           category: 'decor',   w: 45,  d: 45,  h3d: 100, color: '#3a7d44' },
   { id: 'rug',             label: 'Rug',             category: 'decor',   w: 200, d: 140, h3d: 2,   color: '#9b59b6' },
   { id: 'rug_round',       label: 'Round Rug',       category: 'decor',   w: 160, d: 160, h3d: 2,   color: '#c084fc' },
+  // Floor area tied to an occupancy/presence binary_sensor (entity_id); lights up while the sensor is on
+  { id: 'presence_zone',   label: 'Presence Zone',   category: 'decor',   w: 200, d: 200, h3d: 0,   color: '#22c55e' },
   { id: 'custom',          label: 'Custom',          category: 'decor',   w: 100, d: 100, h3d: 80,  color: '#607d8b' },
 ];
 

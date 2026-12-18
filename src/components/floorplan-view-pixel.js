@@ -1213,7 +1213,7 @@ export class FloorplanViewPixel extends LitElement {
       const rot = item.rot || 0;
       const color = item.color || AESTHETIC_COLOR_MAP.get(item.type) || '#8b7355';
       const p = this._project(wx, wz, 0, proj);
-      const isRug = item.type === 'rug' || item.type === 'rug_round';
+      const isRug = item.type === 'rug' || item.type === 'rug_round' || item.type === 'presence_zone';
       const linkedState = item.entity_id ? this.entities?.[item.entity_id] : null;
       const linkedActive = Boolean(linkedState && isEntityActive(linkedState));
 
@@ -1318,8 +1318,13 @@ export class FloorplanViewPixel extends LitElement {
     ctx.restore();
   }
 
-  _drawPixelFurniture(ctx, proj, type, wx, wz, w, d, rot, color) {
+  _drawPixelFurniture(ctx, proj, type, wx, wz, w, d, rot, color, active = false) {
     switch (type) {
+      case 'presence_zone':
+        ctx.globalAlpha = active ? 0.45 + 0.15 * Math.sin(this._animTime * 4) : 0.15;
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 1, color, { outline: color, rot });
+        ctx.globalAlpha = 1;
+        break;
       case 'rug':
       case 'rug_round':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 2, color, { outline: _shade(color, 0.55), rot });

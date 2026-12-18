@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { DIMENSIONS, COLORS, THEME } from '../constants.js';
+import { isEntityActive } from '../utils/floorplanLogic.js';
 
 /**
  * Resolve theme color palette based on current theme setting.
@@ -316,6 +317,13 @@ export function updateLightsState(view) {
       }
     }
   });
+
+  // Presence zones (aesthetics of type presence_zone) glow while their sensor is active
+  for (const grp of view.meshes || []) {
+    if (!grp.userData?.presenceZone) continue;
+    const mat = grp.children[0]?.material;
+    if (mat) mat.opacity = isEntityActive(entities[grp.userData.entityId]) ? 0.35 : 0.06;
+  }
 
   view.requestRender?.();
 }

@@ -527,6 +527,13 @@ function _furnitureInnerMarkup(type, color = '#8b7355') {
         <line x1="5" y1="29" x2="43" y2="29" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>
         <line x1="3" y1="18" x2="45" y2="18" stroke="${dark}" stroke-width="2.5"/>
       `;
+    case 'presence_zone':
+      return `
+        <rect x="5" y="9" width="38" height="30" rx="5" fill="${c}" fill-opacity="0.22" stroke="${c}" stroke-width="1.6" stroke-dasharray="5 3"/>
+        <circle cx="24" cy="20" r="4" fill="${c}"/>
+        <path d="M17 33a7 7 0 0 1 14 0" fill="${c}" fill-opacity="0.85"/>
+        <path d="M33 15a10 10 0 0 1 0 12M36 12a14 14 0 0 1 0 18" stroke="${c}" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+      `;
     case 'rug_round':
       return `
         <circle cx="24" cy="24" r="18" fill="${c}" fill-opacity="0.58" stroke="${stroke}" stroke-width="1.4" stroke-dasharray="4 2"/>

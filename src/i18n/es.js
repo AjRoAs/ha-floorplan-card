@@ -44,6 +44,7 @@ export const es = {
   'aesthetic.type.kitchen_sink': 'Lavaplatos',
   'aesthetic.type.oven': 'Columna Horno',
   'aesthetic.type.upper_cabinet': 'Mueble Aéreo',
+  'aesthetic.type.presence_zone': 'Zona de Presencia',
   'aesthetic.type.rug_round': 'Alfombra Redonda',
   'editor.props.lightType': 'Tipo de luz',
   'editor.props.lightType.bulb': 'Ampolleta',

@@ -23,11 +23,18 @@ function _safeSvgId(str) {
   return String(str || '').replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
-function _renderAestheticSymbol2D(type, w, d, color) {
+function _renderAestheticSymbol2D(type, w, d, color, active = false) {
   const hw = w / 2;
   const hd = d / 2;
   const stroke = color;
   switch (type) {
+    case 'presence_zone':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="8" fill="${color}" fill-opacity="${active ? 0.38 : 0.08}"
+              stroke="${stroke}" stroke-width="${active ? 2.5 : 1.5}" stroke-dasharray="${active ? '' : '8 6'}">
+          ${active ? svg`<animate attributeName="fill-opacity" values="0.38;0.18;0.38" dur="2s" repeatCount="indefinite"/>` : ''}
+        </rect>
+      `;
     case 'sofa':
       return svg`
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="6" fill="${color}" fill-opacity="0.35" stroke="${stroke}" stroke-width="2"/>
@@ -950,7 +957,7 @@ export class FloorplanView2D extends LitElement {
                    }}">
                   ${linkedActive ? svg`<rect x="${-w / 2 - 5}" y="${-d / 2 - 5}" width="${w + 10}" height="${d + 10}" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="2.5" rx="6"/>` : ''}
                   ${isSelected ? svg`<rect x="${-w / 2 - 4}" y="${-d / 2 - 4}" width="${w + 8}" height="${d + 8}" fill="none" stroke="#03a9f4" stroke-width="2" stroke-dasharray="5,3" rx="2"/>` : ''}
-                  ${_renderAestheticSymbol2D(aesthetic.type, w, d, color)}
+                  ${_renderAestheticSymbol2D(aesthetic.type, w, d, color, linkedActive)}
                   ${aesthetic.entity_id ? svg`<circle cx="${w / 2 - 6}" cy="${-d / 2 + 6}" r="5" fill="${linkedActive ? '#38bdf8' : '#64748b'}" stroke="#ffffff" stroke-width="1.5"/>` : ''}
                   ${aesthetic.name ? svg`
                     <text x="0" y="4" text-anchor="middle" font-size="11" font-weight="600"

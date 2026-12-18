@@ -447,7 +447,10 @@ floorplan:
 | Escaleras | `stairs` | 100×200 cm | `#999999` | — (plano) |
 | Planta | `plant` | 40×40 cm | `#3a7d44` | 100 cm |
 | Alfombra | `rug` | 200×140 cm | `#9b59b6` | 2 cm |
+| Zona de presencia | `presence_zone` | 200×200 cm | `#22c55e` | — (plano) |
 | Personalizado | `custom` | 100×100 cm | `#607d8b` | 80 cm |
+
+> **Zona de presencia**: vincula `entity_id` a un `binary_sensor` de ocupación/presencia (p. ej. mmWave). El área se ilumina en 2D, 3D y pixel mientras el sensor está activo.
 
 > **Nota**: `h3D` es la altura de extrusión usada en la vista 3D. Las escaleras tienen `h3D: 0` (se renderizan planas). Las alfombras tienen `h3D: 2` (2 cm).
 

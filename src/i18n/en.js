@@ -44,6 +44,7 @@ export const en = {
   'aesthetic.type.kitchen_sink': 'Kitchen Sink',
   'aesthetic.type.oven': 'Oven Column',
   'aesthetic.type.upper_cabinet': 'Wall Cabinet',
+  'aesthetic.type.presence_zone': 'Presence Zone',
   'aesthetic.type.rug_round': 'Round Rug',
   'editor.props.lightType': 'Light type',
   'editor.props.lightType.bulb': 'Bulb',
