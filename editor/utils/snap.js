@@ -1,5 +1,5 @@
 import { store } from '../state/editor-store.js';
-import { projectPointToLine, areSegmentsColinear } from './geometry.js';
+import { projectPointToSegment } from './geometry.js';
 
 export function snapToGrid(point, gridSize) {
   return {
@@ -94,11 +94,11 @@ export function smartSnapToWalls(x, y, rooms = [], excludeRoomId = null, thresho
       const segStart = pts[i];
       const segEnd = pts[(i + 1) % pts.length];
       
-      const proj = projectPointToLine(point, segStart, segEnd);
+      const proj = projectPointToSegment(point, segStart, segEnd);
       if (proj.distance < bestDist) {
         bestDist = proj.distance;
         snappedPoint = proj.point;
-        snappedWall = { roomId: room.id, segmentIndex: i };
+        snappedWall = { roomId: room.id, segmentIndex: i, segStart, segEnd, t: proj.t };
       }
     }
   }

@@ -88,6 +88,9 @@ const UI_ICONS = {
   // Navigation / Tools
   select: `<path d="M5 3l14 8-6.5 1.8L10 19 5 3z" fill="currentColor" opacity="0.18"/><path d="M5 3l14 8-6.5 1.8L10 19 5 3z"/>`,
   room: `<polygon points="4,7 14,4 20,10 18,19 6,19" fill="currentColor" opacity="0.16"/><polygon points="4,7 14,4 20,10 18,19 6,19"/><circle cx="4" cy="7" r="1.5" fill="currentColor"/><circle cx="14" cy="4" r="1.5" fill="currentColor"/><circle cx="20" cy="10" r="1.5" fill="currentColor"/><circle cx="18" cy="19" r="1.5" fill="currentColor"/><circle cx="6" cy="19" r="1.5" fill="currentColor"/>`,
+  shapeRect: `<rect x="4" y="6" width="16" height="12" rx="1" fill="currentColor" opacity="0.16"/><rect x="4" y="6" width="16" height="12" rx="1"/>`,
+  shapeCircle: `<circle cx="12" cy="12" r="8" fill="currentColor" opacity="0.16"/><circle cx="12" cy="12" r="8"/>`,
+  shapeEllipse: `<ellipse cx="12" cy="12" rx="9" ry="6" fill="currentColor" opacity="0.16"/><ellipse cx="12" cy="12" rx="9" ry="6"/>`,
   editPoints: `<path d="M4 17l5-10 6 4 5-7"/><rect x="2.5" y="15.5" width="3" height="3" fill="currentColor"/><rect x="7.5" y="5.5" width="3" height="3" fill="currentColor"/><rect x="13.5" y="9.5" width="3" height="3" fill="currentColor"/><rect x="18.5" y="2.5" width="3" height="3" fill="currentColor"/>`,
   door: `<path d="M4 20h16"/><path d="M6 20V5h1V20"/><path d="M7 5l9 4v11"/><path d="M7 19a11 11 0 0 0 10-10" stroke-dasharray="2 2"/>`,
   window: `<rect x="3" y="6" width="18" height="12" rx="1"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="12" y1="6" x2="12" y2="18"/><line x1="6" y1="9" x2="9" y2="9" opacity="0.5"/>`,

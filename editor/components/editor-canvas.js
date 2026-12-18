@@ -192,6 +192,8 @@ export class EditorCanvas extends LitElement {
     _pendingPreset: { state: true },
     _calibrationMode: { state: true },
     _editPoints: { state: true },
+    _activeTool: { state: true },
+    _roomShape: { state: true },
     _isEmpty: { state: true },
     _ctxMenu: { state: true },
   };
@@ -215,6 +217,8 @@ export class EditorCanvas extends LitElement {
     this._pendingPreset = ui.pendingPreset || null;
     this._calibrationMode = !!ui.calibrationMode;
     this._editPoints = !!ui.editPoints;
+    this._activeTool = ui.activeTool;
+    this._roomShape = ui.roomShape || 'polygon';
     const hasBg = !!ui.backgroundImage?.url;
     const hasRooms = (config.rooms?.length || 0) > 0;
     const hasEntities = (config.entities?.length || 0) > 0;
@@ -265,6 +269,25 @@ export class EditorCanvas extends LitElement {
           <button class="hud-btn danger" @click="${() => store.setActiveTool('select')}">
             ${uiIcon('close', 13)}
           </button>
+        </div>
+      `;
+    }
+
+    if (this._activeTool === 'room') {
+      const shapes = [
+        ['polygon', 'room'], ['rect', 'shapeRect'], ['circle', 'shapeCircle'], ['ellipse', 'shapeEllipse'],
+      ];
+      return html`
+        <div class="canvas-hud">
+          ${shapes.map(([id, icon]) => html`
+            <button class="hud-btn ${this._roomShape === id ? 'active' : ''}"
+                    title="${t(`editor.roomShape.${id}`)}"
+                    @click="${() => store.setUI({ roomShape: id })}">
+              ${uiIcon(icon, 14)} ${t(`editor.roomShape.${id}`)}
+            </button>
+          `)}
+          <div class="hud-sep"></div>
+          <span class="hud-hint">${t(this._roomShape === 'polygon' ? 'editor.roomShape.polygonHint' : 'editor.roomShape.shapeHint')}</span>
         </div>
       `;
     }

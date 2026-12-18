@@ -48,6 +48,7 @@ export class EditorStore extends EventTarget {
       },
       ui: {
         activeTool: null,
+        roomShape: 'polygon', // polygon | rect | circle | ellipse
         pendingPreset: null, // { kind: 'aesthetic'|'entity', type: string }
         sidebarTab: 'properties', // properties | yaml | preview
         selection: null,

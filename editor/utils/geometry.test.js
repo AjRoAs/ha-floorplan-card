@@ -192,3 +192,45 @@ describe('findContainingRoom', () => {
     expect(findContainingRoom(huge, { x: -100, y: 5000 })).toBeNull();
   });
 });
+
+import {
+  projectPointToSegment,
+  isPointOnPolygonEdge,
+  buildRectPoints,
+  buildCirclePoints,
+  buildEllipsePoints,
+} from './geometry.js';
+import { smartSnapToWalls } from './snap.js';
+
+describe('room shape helpers & wall connection', () => {
+  const square = [[0, 0], [100, 0], [100, 100], [0, 100]];
+
+  it('projectPointToSegment clamps to the segment ends', () => {
+    const r = projectPointToSegment({ x: 150, y: 10 }, [0, 0], [100, 0]);
+    expect(r.point).toEqual({ x: 100, y: 0 });
+    expect(r.t).toBe(1);
+  });
+
+  it('isPointOnPolygonEdge accepts wall points and rejects interior points', () => {
+    expect(isPointOnPolygonEdge([100, 50], square)).toBe(true);
+    expect(isPointOnPolygonEdge([50, 50], square)).toBe(false);
+  });
+
+  it('smartSnapToWalls does not snap to the infinite extension of a wall', () => {
+    // (300, 2) is collinear-ish with the top wall but 200 cm past its end
+    expect(smartSnapToWalls(300, 2, [{ id: 'a', points: square }], null, 12).snappedWall).toBeFalsy();
+    const hit = smartSnapToWalls(104, 40, [{ id: 'a', points: square }], null, 12);
+    expect(hit.snappedWall.roomId).toBe('a');
+    expect([hit.x, hit.y]).toEqual([100, 40]);
+  });
+
+  it('builds normalized rect, circle and ellipse polygons', () => {
+    expect(buildRectPoints(100, 80, 0, 0)).toEqual([[0, 0], [100, 0], [100, 80], [0, 80]]);
+    const c = buildCirclePoints(0, 0, 50, 28);
+    expect(c).toHaveLength(28);
+    c.forEach(([x, y]) => expect(Math.abs(Math.hypot(x, y) - 50)).toBeLessThanOrEqual(1));
+    const e = buildEllipsePoints(0, 0, 100, 40, 32);
+    expect(Math.max(...e.map((p) => p[0]))).toBe(100);
+    expect(Math.max(...e.map((p) => p[1]))).toBe(40);
+  });
+});

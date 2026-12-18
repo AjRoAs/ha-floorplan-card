@@ -1,7 +1,15 @@
 import Konva from 'konva';
 import { store } from '../state/editor-store.js';
 import { snapToGridIfEnabled, smartSnapToWalls, findNearbySharedVertices } from '../utils/snap.js';
-import { stageToContent, polygonAreaM2 } from '../utils/geometry.js';
+import {
+  stageToContent,
+  polygonAreaM2,
+  isPointOnPolygonEdge,
+  buildRectPoints,
+  buildCirclePoints,
+  buildEllipsePoints,
+} from '../utils/geometry.js';
+import { t } from '../../src/i18n/index.js';
 
 /** Constrain point to angle from last vertex (degrees: 15, 45, 90) */
 function snapPointToAngle(last, cursor, angleStepDeg) {
@@ -20,6 +28,28 @@ function snapPointToAngle(last, cursor, angleStepDeg) {
   };
 }
 
+/**
+ * Compute intersection of line (p1→p2) with finite segment (s1→s2) if it exists within [0, 1].
+ * Lets an angle-locked wall (e.g. horizontal/vertical) terminate flush on an existing room wall.
+ */
+function intersectLineWithSegment(p1, p2, s1, s2) {
+  const rX = p2.x - p1[0];
+  const rY = p2.y - p1[1];
+  const sX = s2[0] - s1[0];
+  const sY = s2[1] - s1[1];
+  const denom = rX * sY - rY * sX;
+  if (Math.abs(denom) < 1e-6) return null;
+  const qpx = s1[0] - p1[0];
+  const qpy = s1[1] - p1[1];
+  const u = (qpx * rY - qpy * rX) / denom;
+  const tRay = (qpx * sY - qpy * sX) / denom;
+  if (u >= -0.02 && u <= 1.02 && tRay > 0) {
+    const uc = Math.max(0, Math.min(1, u));
+    return { x: s1[0] + uc * sX, y: s1[1] + uc * sY };
+  }
+  return null;
+}
+
 const COLOR_PALETTE = [
   '#e2e8f0', '#dbeafe', '#fce7f3', '#fef3c7',
   '#d1fae5', '#ede9fe', '#fee2e2', '#cffafe',
@@ -30,87 +60,263 @@ export class RoomTool {
     this.stage = stage;
     this.layer = layer;
     this.vertices = [];
+    this.dragStart = null;
+    this.isDraggingShape = false;
     this.tempShapes = [];
     this.colorIndex = 0;
     this.isActive = false;
     this.otherVerticesShapes = [];
 
-    this.handleClick = this.handleClick.bind(this);
+    this.handleMouseDown = this.handleMouseDown.bind(this);
     this.handleMouseMove = this.handleMouseMove.bind(this);
+    this.handleMouseUp = this.handleMouseUp.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
     this.handleDblClick = this.handleDblClick.bind(this);
+    this._onStoreChange = (e) => {
+      if (e.detail?.type === 'ui' && this.isActive) {
+        // Reset in-progress drawing when switching roomShape
+        const shape = this._shape();
+        if (shape !== this._lastShape) {
+          this._lastShape = shape;
+          this._resetDrawing();
+          this.drawTemp();
+        }
+      }
+    };
+  }
+
+  _shape() {
+    return store.getState().ui.roomShape || 'polygon';
   }
 
   activate() {
     this.isActive = true;
-    this.stage.on('click', this.handleClick);
+    this._lastShape = this._shape();
+    this.stage.on('mousedown', this.handleMouseDown);
     this.stage.on('mousemove', this.handleMouseMove);
+    this.stage.on('mouseup', this.handleMouseUp);
     this.stage.on('dblclick', this.handleDblClick);
     document.addEventListener('keydown', this.handleKeyDown);
+    store.addEventListener('change', this._onStoreChange);
+    this._drawOtherRoomVertices();
   }
 
   deactivate() {
     this.isActive = false;
-    this.stage.off('click', this.handleClick);
+    this.stage.off('mousedown', this.handleMouseDown);
     this.stage.off('mousemove', this.handleMouseMove);
+    this.stage.off('mouseup', this.handleMouseUp);
     this.stage.off('dblclick', this.handleDblClick);
     document.removeEventListener('keydown', this.handleKeyDown);
-    this.clearTemp();
+    store.removeEventListener('change', this._onStoreChange);
+    this._resetDrawing();
     this._clearOtherVertices();
-    this.vertices = [];
   }
 
-  handleClick(e) {
+  _resetDrawing() {
+    this.clearTemp();
+    this.vertices = [];
+    this.dragStart = null;
+    this.isDraggingShape = false;
+  }
+
+  /**
+   * Unified magnetic point resolver:
+   *  1. Existing room vertex snap (strong magnet)
+   *  2. Existing room wall segment snap (connects flush onto any wall of another room!)
+   *  3. Angle snap (for polygon walls) + Grid snap
+   */
+  _resolvePoint(rawPos, prevVertex = null, { allowAngleSnap = true } = {}) {
+    const allRooms = store.getState().config.rooms || [];
+    const invScale = 1 / Math.max(this.stage.scaleX(), 0.15);
+
+    // 1) Direct snap to existing room corners (highest priority — guarantees airtight shared corners!)
+    const nearbyVerts = findNearbySharedVertices(rawPos.x, rawPos.y, allRooms, null, 14 * invScale);
+    if (nearbyVerts.length > 0) {
+      return {
+        x: nearbyVerts[0].point[0],
+        y: nearbyVerts[0].point[1],
+        snapKind: 'vertex',
+        snappedWall: null,
+      };
+    }
+
+    // 2) Apply angle constraint when extending a polygon wall
+    let pt = { x: rawPos.x, y: rawPos.y };
+    const angleSnap = allowAngleSnap && prevVertex ? (store.getState().ui.angleSnap || 0) : 0;
+    if (angleSnap > 0 && prevVertex) {
+      pt = snapPointToAngle(prevVertex, pt, angleSnap);
+    }
+
+    // 3) Snap magnetically to existing room wall segments (finite [0,1] segments!)
+    const wallSnap = smartSnapToWalls(pt.x, pt.y, allRooms, null, 16 * invScale);
+    if (wallSnap.snappedWall) {
+      let wx = wallSnap.x;
+      let wy = wallSnap.y;
+      // If angle-constrained, try intersecting the exact angle ray with the wall segment
+      // so horizontal/vertical walls land squarely ON the other room's wall!
+      if (angleSnap > 0 && prevVertex && wallSnap.snappedWall.segStart && wallSnap.snappedWall.segEnd) {
+        const hit = intersectLineWithSegment(
+          prevVertex,
+          pt,
+          wallSnap.snappedWall.segStart,
+          wallSnap.snappedWall.segEnd
+        );
+        if (hit && Math.hypot(hit.x - wallSnap.x, hit.y - wallSnap.y) < 28 * invScale) {
+          wx = Math.round(hit.x);
+          wy = Math.round(hit.y);
+        }
+      }
+      return {
+        x: wx,
+        y: wy,
+        snapKind: 'wall',
+        snappedWall: wallSnap.snappedWall,
+      };
+    }
+
+    // Also check wall snap on raw cursor if angle constraint pulled it away from a nearby wall
+    if (angleSnap > 0) {
+      const rawWallSnap = smartSnapToWalls(rawPos.x, rawPos.y, allRooms, null, 12 * invScale);
+      if (rawWallSnap.snappedWall) {
+        return {
+          x: rawWallSnap.x,
+          y: rawWallSnap.y,
+          snapKind: 'wall',
+          snappedWall: rawWallSnap.snappedWall,
+        };
+      }
+    }
+
+    // 4) Grid snap fallback
+    const snapped = snapToGridIfEnabled(pt, store);
+    return {
+      x: Math.round(snapped.x),
+      y: Math.round(snapped.y),
+      snapKind: 'grid',
+      snappedWall: null,
+    };
+  }
+
+  _computeShapePoints(shape, start, end, shiftKey = false) {
+    let dx = end.x - start.x;
+    let dy = end.y - start.y;
+
+    if (shape === 'rect') {
+      if (shiftKey) {
+        const side = Math.max(Math.abs(dx), Math.abs(dy));
+        dx = Math.sign(dx || 1) * side;
+        dy = Math.sign(dy || 1) * side;
+      }
+      return buildRectPoints(start.x, start.y, start.x + dx, start.y + dy);
+    }
+
+    if (shape === 'circle') {
+      const r = Math.max(10, Math.round(Math.hypot(dx, dy)));
+      return buildCirclePoints(start.x, start.y, r, 28);
+    }
+
+    if (shape === 'ellipse') {
+      if (shiftKey) {
+        const side = Math.max(Math.abs(dx), Math.abs(dy));
+        dx = Math.sign(dx || 1) * side;
+        dy = Math.sign(dy || 1) * side;
+      }
+      const cx = start.x + dx / 2;
+      const cy = start.y + dy / 2;
+      const rx = Math.max(10, Math.abs(dx) / 2);
+      const ry = Math.max(10, Math.abs(dy) / 2);
+      return buildEllipsePoints(cx, cy, rx, ry, 32);
+    }
+
+    return [];
+  }
+
+  handleMouseDown(e) {
     if (!this.isActive || e.evt.button !== 0) return;
     if (store.getState().ui.layerLocked?.structure) return;
 
     const contentPos = stageToContent(this.stage);
     if (!contentPos) return;
-    let pt = { x: contentPos.x, y: contentPos.y };
 
+    const shape = this._shape();
+    if (shape === 'polygon') {
+      this._handlePolygonClick(e, contentPos);
+      return;
+    }
+
+    // Simple shape tools (rect / circle / ellipse): support BOTH click-drag AND 2-click!
+    const resolved = this._resolvePoint(contentPos, null, { allowAngleSnap: false });
+    if (!this.dragStart) {
+      this.dragStart = { x: resolved.x, y: resolved.y };
+      this.isDraggingShape = true;
+      this.drawTemp(e.evt);
+    } else {
+      // Second click finishes the shape
+      this._finishSimpleShape(resolved, e.evt.shiftKey);
+    }
+  }
+
+  handleMouseUp(e) {
+    if (!this.isActive || e.evt.button !== 0) return;
+    const shape = this._shape();
+    if (shape === 'polygon' || !this.isDraggingShape || !this.dragStart) return;
+
+    const contentPos = stageToContent(this.stage);
+    if (!contentPos) return;
+    const resolved = this._resolvePoint(contentPos, null, { allowAngleSnap: false });
+
+    // If user dragged > 15cm, finish immediately on mouseup; otherwise stay armed for 2nd click!
+    const dist = Math.hypot(resolved.x - this.dragStart.x, resolved.y - this.dragStart.y);
+    if (dist >= 15) {
+      this._finishSimpleShape(resolved, e.evt.shiftKey);
+    } else {
+      this.isDraggingShape = false;
+    }
+  }
+
+  _finishSimpleShape(endPt, shiftKey = false) {
+    const shape = this._shape();
+    const start = this.dragStart;
+    if (!start) return;
+
+    const dx = Math.abs(endPt.x - start.x);
+    const dy = Math.abs(endPt.y - start.y);
+    const dist = Math.hypot(dx, dy);
+    if (dist < 15 || (shape !== 'circle' && (dx < 10 || dy < 10))) {
+      this._resetDrawing();
+      this.drawTemp();
+      return;
+    }
+
+    const points = this._computeShapePoints(shape, start, endPt, shiftKey);
+    this._commitRoom(points);
+  }
+
+  _handlePolygonClick(e, contentPos) {
     // Close polygon with Ctrl/Cmd + Click
     if (this.vertices.length >= 3 && (e.evt.ctrlKey || e.evt.metaKey)) {
       this.closePolygon();
       return;
     }
 
-    if (this.vertices.length >= 1) {
-      const angleSnap = store.getState().ui.angleSnap || 0;
-      pt = snapPointToAngle(this.vertices[this.vertices.length - 1], pt, angleSnap);
-    }
-
-    const allRooms = store.getState().config.rooms;
     const invScale = 1 / Math.max(this.stage.scaleX(), 0.15);
-    const wallSnap = smartSnapToWalls(pt.x, pt.y, allRooms, null, 12 * invScale);
-
-    if (wallSnap.snappedWall) {
-      pt = { x: wallSnap.x, y: wallSnap.y };
-    } else {
-      pt = snapToGridIfEnabled(pt, store);
-    }
-
-    const nearby = findNearbySharedVertices(pt.x, pt.y, allRooms, null, 8 * invScale);
-    if (nearby.length > 0) {
-      pt = { x: nearby[0].point[0], y: nearby[0].point[1] };
-    }
+    const prev = this.vertices.length > 0 ? this.vertices[this.vertices.length - 1] : null;
+    const resolved = this._resolvePoint(contentPos, prev, { allowAngleSnap: true });
 
     // Auto-close when clicking near first vertex
     if (this.vertices.length >= 3) {
       const first = this.vertices[0];
-      const dist = Math.hypot(pt.x - first[0], pt.y - first[1]);
-      if (dist < 22 * invScale) {
+      if (Math.hypot(resolved.x - first[0], resolved.y - first[1]) < 22 * invScale) {
         this.closePolygon();
         return;
       }
     }
 
-    const point = [Math.round(pt.x), Math.round(pt.y)];
+    const point = [Math.round(resolved.x), Math.round(resolved.y)];
 
-    // Avoid duplicate consecutive vertices (e.g. from double-click firing two clicks first)
-    if (this.vertices.length > 0) {
-      const prev = this.vertices[this.vertices.length - 1];
-      if (Math.hypot(point[0] - prev[0], point[1] - prev[1]) < 2) return;
-    }
+    // Avoid duplicate consecutive vertices
+    if (prev && Math.hypot(point[0] - prev[0], point[1] - prev[1]) < 2) return;
 
     const validityCheck = this._validateNewVertex(point);
     if (!validityCheck.valid) {
@@ -123,55 +329,163 @@ export class RoomTool {
     }
 
     this.vertices.push(point);
-    this.drawTemp();
+    this.drawTemp(e.evt);
   }
 
-  handleMouseMove() {
-    if (!this.isActive || this.vertices.length === 0) return;
-    this.drawTemp();
+  handleMouseMove(e) {
+    if (!this.isActive) return;
+    this.drawTemp(e?.evt);
   }
 
   handleDblClick() {
-    if (this.vertices.length >= 3) {
+    if (this._shape() === 'polygon' && this.vertices.length >= 3) {
       this.closePolygon();
     }
   }
 
   handleKeyDown(e) {
+    if (!this.isActive) return;
     if (e.key === 'Escape') {
-      this.clearTemp();
-      this._clearOtherVertices();
-      this.vertices = [];
+      this._resetDrawing();
+      this.drawTemp();
     }
-    if (e.key === 'Enter' && this.vertices.length >= 3) {
+    if (e.key === 'Backspace' && this._shape() === 'polygon' && this.vertices.length > 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.vertices.pop();
+      this.drawTemp();
+    }
+    if (e.key === 'Enter' && this._shape() === 'polygon' && this.vertices.length >= 3) {
       this.closePolygon();
     }
   }
 
-  drawTemp() {
+  drawTemp(evt = null) {
     this.clearTemp();
     this._drawOtherRoomVertices();
 
     const pos = stageToContent(this.stage);
-    if (!pos) return;
-
-    const allRooms = store.getState().config.rooms;
-    const sf = store.getState().config.scale_factor || 1;
-    const invScale = 1 / Math.max(this.stage.scaleX(), 0.15);
-
-    let cursorSnap = { x: pos.x, y: pos.y };
-    const nearby = findNearbySharedVertices(pos.x, pos.y, allRooms, null, 8 * invScale);
-    if (nearby.length > 0) {
-      cursorSnap = { x: nearby[0].point[0], y: nearby[0].point[1] };
+    if (!pos) {
+      this.layer.batchDraw();
+      return;
     }
 
-    // Current vertices
+    const sf = store.getState().config.scale_factor || 1;
+    const invScale = 1 / Math.max(this.stage.scaleX(), 0.15);
+    const shape = this._shape();
+    const prev = shape === 'polygon' && this.vertices.length > 0
+      ? this.vertices[this.vertices.length - 1]
+      : null;
+
+    const resolved = this._resolvePoint(pos, prev, { allowAngleSnap: shape === 'polygon' });
+
+    // ── Magnetic snap visual feedback (works BEFORE 1st click and while drawing!) ──
+    if (resolved.snappedWall?.segStart && resolved.snappedWall?.segEnd) {
+      const { segStart, segEnd } = resolved.snappedWall;
+      const wallHi = new Konva.Line({
+        points: [segStart[0], segStart[1], segEnd[0], segEnd[1]],
+        stroke: '#10b981',
+        strokeWidth: 4 * invScale,
+        opacity: 0.75,
+        listening: false,
+      });
+      this.tempShapes.push(wallHi);
+      this.layer.add(wallHi);
+    }
+
+    if (resolved.snapKind === 'vertex' || resolved.snapKind === 'wall') {
+      const snapRing = new Konva.Circle({
+        x: resolved.x,
+        y: resolved.y,
+        radius: (resolved.snapKind === 'vertex' ? 9 : 7) * invScale,
+        fill: 'rgba(16, 185, 129, 0.22)',
+        stroke: '#10b981',
+        strokeWidth: 2 * invScale,
+        listening: false,
+      });
+      this.tempShapes.push(snapRing);
+      this.layer.add(snapRing);
+    }
+
+    // ── Simple shape preview (Rect / Circle / Ellipse) ──
+    if (shape !== 'polygon') {
+      if (this.dragStart) {
+        const pts = this._computeShapePoints(shape, this.dragStart, resolved, !!evt?.shiftKey);
+        if (pts.length >= 3) {
+          const poly = new Konva.Line({
+            points: pts.flat(),
+            fill: 'rgba(59, 130, 246, 0.22)',
+            stroke: '#3b82f6',
+            strokeWidth: 2 * invScale,
+            closed: true,
+            listening: false,
+          });
+          this.tempShapes.push(poly);
+          this.layer.add(poly);
+
+          // Live dimensions + area badge
+          const xs = pts.map((p) => p[0]);
+          const ys = pts.map((p) => p[1]);
+          const wCm = Math.round((Math.max(...xs) - Math.min(...xs)) * sf);
+          const dCm = Math.round((Math.max(...ys) - Math.min(...ys)) * sf);
+          const areaM2 = polygonAreaM2(pts, sf).toFixed(1);
+          const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+          const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+          const labelTxt = shape === 'circle'
+            ? `Ø ${wCm} cm · ${areaM2} m²`
+            : `${wCm} × ${dCm} cm · ${areaM2} m²`;
+
+          const lbl = new Konva.Label({ x: cx, y: cy, listening: false });
+          lbl.add(new Konva.Tag({
+            fill: 'rgba(15, 23, 42, 0.9)',
+            stroke: '#3b82f6',
+            strokeWidth: 1 * invScale,
+            cornerRadius: 4 * invScale,
+          }));
+          lbl.add(new Konva.Text({
+            text: labelTxt,
+            fontSize: 11 * invScale,
+            fontFamily: 'monospace',
+            fill: '#e0f2fe',
+            padding: 4 * invScale,
+          }));
+          lbl.offsetX(lbl.width() / 2);
+          lbl.offsetY(lbl.height() / 2);
+          this.tempShapes.push(lbl);
+          this.layer.add(lbl);
+        }
+
+        // Start anchor dot
+        const startDot = new Konva.Circle({
+          x: this.dragStart.x,
+          y: this.dragStart.y,
+          radius: 5 * invScale,
+          fill: '#10b981',
+          stroke: '#fff',
+          strokeWidth: 1.5 * invScale,
+          listening: false,
+        });
+        this.tempShapes.push(startDot);
+        this.layer.add(startDot);
+      }
+
+      this.layer.batchDraw();
+      return;
+    }
+
+    // ── Polygon mode preview ──
+    if (this.vertices.length === 0) {
+      this.layer.batchDraw();
+      return;
+    }
+
+    // Placed vertices
     this.vertices.forEach((v, i) => {
       const circle = new Konva.Circle({
         x: v[0],
         y: v[1],
         radius: 5.5 * invScale,
-        fill: i === 0 ? '#10b981' : '#ef4444',
+        fill: i === 0 ? '#10b981' : '#3b82f6',
         stroke: 'white',
         strokeWidth: 1.8 * invScale,
         listening: false,
@@ -180,91 +494,69 @@ export class RoomTool {
       this.layer.add(circle);
     });
 
-    // Nearby snap halos
-    for (const nb of findNearbySharedVertices(pos.x, pos.y, allRooms, null, 15 * invScale)) {
-      const halo = new Konva.Circle({
-        x: nb.point[0],
-        y: nb.point[1],
-        radius: 10 * invScale,
-        fill: 'rgba(34, 197, 94, 0.12)',
-        stroke: '#22c55e',
-        strokeWidth: 1.5 * invScale,
-        dash: [3 * invScale, 3 * invScale],
-        listening: false,
-      });
-      this.tempShapes.push(halo);
-      this.layer.add(halo);
-    }
-
-    // Segments between placed vertices
+    // Placed wall segments
     if (this.vertices.length > 1) {
       const line = new Konva.Line({
         points: this.vertices.flat(),
         stroke: '#3b82f6',
-        strokeWidth: 2 * invScale,
+        strokeWidth: 2.2 * invScale,
         listening: false,
       });
       this.tempShapes.push(line);
       this.layer.add(line);
     }
 
-    // Active rubber-band segment + live dimension/angle badge
-    if (this.vertices.length > 0) {
-      const last = this.vertices[this.vertices.length - 1];
-      let preview = { x: pos.x, y: pos.y };
-      const angleSnap = store.getState().ui.angleSnap || 0;
-      if (angleSnap > 0) preview = snapPointToAngle(last, preview, angleSnap);
-      preview = snapToGridIfEnabled(preview, store);
-      if (nearby.length > 0) preview = { x: cursorSnap.x, y: cursorSnap.y };
+    // Rubber-band active segment
+    const last = this.vertices[this.vertices.length - 1];
+    let preview = { x: resolved.x, y: resolved.y };
+    let dashStyle = [5 * invScale, 5 * invScale];
+    let dashStroke = resolved.snapKind === 'wall' || resolved.snapKind === 'vertex' ? '#10b981' : '#60a5fa';
 
-      let dashStyle = [5 * invScale, 5 * invScale];
-      let dashStroke = '#60a5fa';
-      if (this.vertices.length >= 3) {
-        const first = this.vertices[0];
-        if (Math.hypot(preview.x - first[0], preview.y - first[1]) < 22 * invScale) {
-          preview = { x: first[0], y: first[1] };
-          dashStroke = '#10b981';
-          dashStyle = [3 * invScale, 3 * invScale];
-        }
-      }
-
-      const dashed = new Konva.Line({
-        points: [last[0], last[1], preview.x, preview.y],
-        stroke: dashStroke,
-        strokeWidth: 1.5 * invScale,
-        dash: dashStyle,
-        listening: false,
-      });
-      this.tempShapes.push(dashed);
-      this.layer.add(dashed);
-
-      // Live segment length & angle tag
-      const segLen = Math.round(Math.hypot(preview.x - last[0], preview.y - last[1]) * sf);
-      if (segLen > 1) {
-        let deg = Math.round((Math.atan2(preview.y - last[1], preview.x - last[0]) * 180) / Math.PI);
-        if (deg < 0) deg += 360;
-        const dimLabel = new Konva.Label({
-          x: (last[0] + preview.x) / 2,
-          y: (last[1] + preview.y) / 2 - 14 * invScale,
-          listening: false,
-        });
-        dimLabel.add(new Konva.Tag({
-          fill: 'rgba(15, 23, 42, 0.85)',
-          cornerRadius: 3 * invScale,
-        }));
-        dimLabel.add(new Konva.Text({
-          text: `${segLen} cm · ${deg}°`,
-          fontSize: 11 * invScale,
-          fontFamily: 'monospace',
-          fill: '#e2e8f0',
-          padding: 3 * invScale,
-        }));
-        this.tempShapes.push(dimLabel);
-        this.layer.add(dimLabel);
+    if (this.vertices.length >= 3) {
+      const first = this.vertices[0];
+      if (Math.hypot(preview.x - first[0], preview.y - first[1]) < 22 * invScale) {
+        preview = { x: first[0], y: first[1] };
+        dashStroke = '#10b981';
+        dashStyle = [3 * invScale, 3 * invScale];
       }
     }
 
-    // Polygon preview fill + live area + closing hint (proper Konva.Label + Tag)
+    const dashed = new Konva.Line({
+      points: [last[0], last[1], preview.x, preview.y],
+      stroke: dashStroke,
+      strokeWidth: 1.8 * invScale,
+      dash: dashStyle,
+      listening: false,
+    });
+    this.tempShapes.push(dashed);
+    this.layer.add(dashed);
+
+    // Live segment length & angle tag
+    const segLen = Math.round(Math.hypot(preview.x - last[0], preview.y - last[1]) * sf);
+    if (segLen > 1) {
+      let deg = Math.round((Math.atan2(preview.y - last[1], preview.x - last[0]) * 180) / Math.PI);
+      if (deg < 0) deg += 360;
+      const dimLabel = new Konva.Label({
+        x: (last[0] + preview.x) / 2,
+        y: (last[1] + preview.y) / 2 - 14 * invScale,
+        listening: false,
+      });
+      dimLabel.add(new Konva.Tag({
+        fill: 'rgba(15, 23, 42, 0.88)',
+        cornerRadius: 3 * invScale,
+      }));
+      dimLabel.add(new Konva.Text({
+        text: `${segLen} cm · ${deg}°`,
+        fontSize: 11 * invScale,
+        fontFamily: 'monospace',
+        fill: '#e2e8f0',
+        padding: 3 * invScale,
+      }));
+      this.tempShapes.push(dimLabel);
+      this.layer.add(dimLabel);
+    }
+
+    // Polygon preview fill + live area
     if (this.vertices.length >= 3) {
       const poly = new Konva.Line({
         points: this.vertices.flat(),
@@ -283,13 +575,13 @@ export class RoomTool {
         listening: false,
       });
       hint.add(new Konva.Tag({
-        fill: 'rgba(15, 23, 42, 0.85)',
+        fill: 'rgba(15, 23, 42, 0.88)',
         stroke: '#10b981',
         strokeWidth: 1 * invScale,
         cornerRadius: 4 * invScale,
       }));
       hint.add(new Konva.Text({
-        text: `${areaM2} m² • Enter / Ctrl+Click`,
+        text: `${areaM2} m² · Enter`,
         fontSize: 11 * invScale,
         fontFamily: 'monospace',
         fill: '#34d399',
@@ -304,7 +596,7 @@ export class RoomTool {
 
   _drawOtherRoomVertices() {
     this._clearOtherVertices();
-    const allRooms = store.getState().config.rooms;
+    const allRooms = store.getState().config.rooms || [];
     const invScale = 1 / Math.max(this.stage.scaleX(), 0.15);
 
     for (const room of allRooms) {
@@ -313,18 +605,17 @@ export class RoomTool {
         const circle = new Konva.Circle({
           x: vertex[0],
           y: vertex[1],
-          radius: 3 * invScale,
-          fill: '#94a3b8',
-          stroke: '#334155',
-          strokeWidth: 0.5 * invScale,
-          opacity: 0.6,
+          radius: 3.5 * invScale,
+          fill: '#38bdf8',
+          stroke: '#0f172a',
+          strokeWidth: 0.8 * invScale,
+          opacity: 0.72,
           listening: false,
         });
         this.otherVerticesShapes.push(circle);
         this.layer.add(circle);
       }
     }
-    this.layer.batchDraw();
   }
 
   _clearOtherVertices() {
@@ -338,15 +629,23 @@ export class RoomTool {
   }
 
   closePolygon() {
-    const roomsList = store.getState().config.rooms;
-    const name = prompt('Room name:', `Room ${roomsList.length + 1}`);
-    if (!name) {
-      this.clearTemp();
-      this._clearOtherVertices();
-      this.vertices = [];
-      return;
+    const points = this.vertices.map((v) => [Math.round(v[0]), Math.round(v[1])]);
+    this._commitRoom(points);
+  }
+
+  _commitRoom(points) {
+    const validation = this._validateRoomGeometry(points);
+    if (!validation.valid) {
+      if (validation.isWarning) {
+        if (!confirm(validation.message)) return;
+      } else {
+        alert(validation.message);
+        return;
+      }
     }
 
+    const roomsList = store.getState().config.rooms || [];
+    const name = `${t('editor.props.room')} ${roomsList.length + 1}`;
     const baseId = name
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -359,31 +658,21 @@ export class RoomTool {
     const color = COLOR_PALETTE[this.colorIndex % COLOR_PALETTE.length];
     this.colorIndex++;
 
-    const points = this.vertices.map((v) => [Math.round(v[0]), Math.round(v[1])]);
-    const validation = this._validateRoomGeometry(points);
-    if (!validation.valid) {
-      if (validation.isWarning) {
-        if (!confirm(validation.message)) return;
-      } else {
-        alert(validation.message);
-        return;
-      }
-    }
-
     const room = { id, name, color, points, open_walls: [] };
 
     store.pushHistory();
     store.setConfig({ rooms: [...roomsList, room] });
 
-    this.clearTemp();
+    this._resetDrawing();
     this._clearOtherVertices();
-    this.vertices = [];
     store.setUI({ activeTool: 'select', selection: { type: 'room', id } });
   }
 
   _validateNewVertex(point) {
-    const rooms = store.getState().config.rooms;
+    const rooms = store.getState().config.rooms || [];
     for (const room of rooms) {
+      // Points ON another room's wall or corner are valid shared-wall connections!
+      if (isPointOnPolygonEdge(point, room.points, 3)) continue;
       if (this._pointInPolygon(point, room.points)) {
         return {
           valid: false,

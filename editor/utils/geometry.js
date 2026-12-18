@@ -146,6 +146,78 @@ export function projectPointToLine(point, segStart, segEnd) {
 }
 
 /**
+ * Project a point onto a finite line segment (clamps t to [0, 1]).
+ */
+export function projectPointToSegment(point, segStart, segEnd) {
+  const px = Array.isArray(point) ? point[0] : point.x;
+  const py = Array.isArray(point) ? point[1] : point.y;
+  const dx = segEnd[0] - segStart[0];
+  const dy = segEnd[1] - segStart[1];
+  const len2 = dx * dx + dy * dy;
+
+  if (len2 === 0) {
+    const dist = Math.hypot(px - segStart[0], py - segStart[1]);
+    return { point: { x: segStart[0], y: segStart[1] }, distance: dist, t: 0 };
+  }
+
+  const rawT = ((px - segStart[0]) * dx + (py - segStart[1]) * dy) / len2;
+  const t = Math.max(0, Math.min(1, rawT));
+  const projX = segStart[0] + t * dx;
+  const projY = segStart[1] + t * dy;
+  const distance = Math.hypot(px - projX, py - projY);
+
+  return { point: { x: projX, y: projY }, distance, t };
+}
+
+/**
+ * Check if a point lies on any edge or vertex of a polygon within tolerance (cm).
+ * Used so connecting a new wall to an existing room's wall/corner is never treated as "inside".
+ */
+export function isPointOnPolygonEdge(point, polygon, tolerance = 2.5) {
+  if (!polygon || polygon.length < 2) return false;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    if (projectPointToSegment(point, a, b).distance <= tolerance) return true;
+  }
+  return false;
+}
+
+/**
+ * Build 4 clean integer corner points for a rectangle between (x1,y1) and (x2,y2).
+ */
+export function buildRectPoints(x1, y1, x2, y2) {
+  const minX = Math.round(Math.min(x1, x2));
+  const maxX = Math.round(Math.max(x1, x2));
+  const minY = Math.round(Math.min(y1, y2));
+  const maxY = Math.round(Math.max(y1, y2));
+  return [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]];
+}
+
+/**
+ * Build smooth polygon vertices approximating a circle centered at (cx, cy) with radius r.
+ */
+export function buildCirclePoints(cx, cy, r, segments = 28) {
+  return buildEllipsePoints(cx, cy, r, r, segments);
+}
+
+/**
+ * Build smooth polygon vertices approximating an ellipse centered at (cx, cy) with radii (rx, ry).
+ */
+export function buildEllipsePoints(cx, cy, rx, ry, segments = 32) {
+  const pts = [];
+  const count = Math.max(8, segments);
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    pts.push([
+      Math.round(cx + Math.cos(angle) * rx),
+      Math.round(cy + Math.sin(angle) * ry),
+    ]);
+  }
+  return pts;
+}
+
+/**
  * Check if two line segments are colinear (on the same infinite line)
  */
 export function areSegmentsColinear(seg1Start, seg1End, seg2Start, seg2End, tolerance = 0.1) {
