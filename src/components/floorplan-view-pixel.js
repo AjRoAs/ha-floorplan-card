@@ -14,7 +14,130 @@ import {
 
 const AESTHETIC_COLOR_MAP = new Map(AESTHETIC_TYPES.map((a) => [a.id, a.color]));
 
-// ── Color helpers ───────────────────────────────────────────────────────────
+// ── Hand-crafted Pixel-Art Sprite Matrices ──────────────────────────────────
+// Each character maps to a palette color ('.' = transparent).
+
+const SPRITE_BULB_ON = [
+  '....oooo....',
+  '..ooYYYYoo..',
+  '.oYYWWWWYYo.',
+  '.oYWWYYYYYo.',
+  '.oYYYYYYYYo.',
+  '..oYYYYYYo..',
+  '...oYYYYo...',
+  '...oGGGGoo..',
+  '...oDDDDoo..',
+  '....oooo....',
+];
+
+const SPRITE_BULB_OFF = [
+  '....oooo....',
+  '..ooSSSSoo..',
+  '.oSSLLLLSSo.',
+  '.oSSSSSSSSo.',
+  '.oSSSSSSSSo.',
+  '..oSSSSSSo..',
+  '...oSSSSo...',
+  '...oDDDDoo..',
+  '...oDDDDoo..',
+  '....oooo....',
+];
+
+const SPRITE_CAMERA = [
+  '..oooooooo..',
+  '.oPPPPPPPoo.',
+  '.oPRPPPPPCCo',
+  '.oPPPPPPPCCo',
+  '.oPPPPPPPCCo',
+  '.oDDDDDDDoo.',
+  '..oooooooo..',
+  '....oDDo....',
+];
+
+const SPRITE_CLIMATE = [
+  '.oooooooooo.',
+  'oWWWWWWWWWWo',
+  'oWCCCCCCCCWo',
+  'oWCWWWWWWCWo',
+  'oWCWCCCCWCWo',
+  'oWCWWWWWWCWo',
+  'oWCCCCCCCCWo',
+  'oWWWWWWWWWWo',
+  '.oooooooooo.',
+];
+
+const SPRITE_SENSOR = [
+  '...oooooo...',
+  '.ooBBBBBBoo.',
+  'oBBWWWWWWBBo',
+  'oBWWBBBBWWBo',
+  'oBWBWWWWBWBo',
+  'oBWWBBBBWWBo',
+  'oBBWWWWWWBBo',
+  '.ooBBBBBBoo.',
+  '...oooooo...',
+];
+
+const SPRITE_COVER = [
+  'oooooooooooo',
+  'oCCCCCCCCCCo',
+  'oooooooooooo',
+  'oWWWWWWWWWWo',
+  'oDDDDDDDDDDo',
+  'oWWWWWWWWWWo',
+  'oDDDDDDDDDDo',
+  'oooooooooooo',
+];
+
+const SPRITE_SWITCH = [
+  '..oooooooo..',
+  '.oWWWWWWWWo.',
+  '.oWCCCCCCWo.',
+  '.oWCWWWWCWo.',
+  '.oWCWWWWCWo.',
+  '.oWCCCCCCWo.',
+  '.oWWWWWWWWo.',
+  '..oooooooo..',
+];
+
+const SPRITE_PLANT = [
+  '....oooo....',
+  '..ooGGGGoo..',
+  '.oGGLLLLGGo.',
+  'oGGLLGGLLGGo',
+  'oGGGGGGGGGG.',
+  '.oDDDDDDDD..',
+  '..oTTTTTTo..',
+  '..oTBBBBTo..',
+  '...oTTTTo...',
+  '...oooooo...',
+];
+
+const SPRITE_CAT_RIGHT = [
+  '.......o..o.',
+  '......oOoooO',
+  'o.....oOOOOo',
+  'oO...oOOEOOo',
+  '.oO.ooOOOOOo',
+  '..oOOOOOOOOo',
+  '..oOODDOOOo.',
+  '..oOOOOOOo..',
+  '..oOo..oOo..',
+];
+
+const SPRITE_CAT_BLINK = [
+  '.......o..o.',
+  '......oOoooO',
+  'o.....oOOOOo',
+  'oO...oOOOOOo',
+  '.oO.ooOOOOOo',
+  '..oOOOOOOOOo',
+  '..oOODDOOOo.',
+  '..oOOOOOOo..',
+  '..oOo..oOo..',
+];
+
+// ── Color & Geometry helpers ────────────────────────────────────────────────
 
 function _hexToRgb(hex) {
   if (!hex || typeof hex !== 'string') return [148, 163, 184];
@@ -68,10 +191,12 @@ function _unrotateRel(rx, rz, rotStep) {
 }
 
 /**
- * Fun Isometric Pixel-Art View for HA Floorplan Card.
- * Renders a chunky, retro 16-bit isometric smart-home diorama onto a crisp
- * nearest-neighbor pixelated canvas with animated lights, climate particles,
- * day/night sky, 90° camera rotation, interactive entities, and a cozy pixel cat!
+ * Crisp HD Isometric Pixel-Art View for HA Floorplan Card.
+ *
+ * Renders at native crisp resolution (zero blurry browser upscaling!) using
+ * true stepped pixel-art blocks (PX=2), hand-crafted pixel sprite bitmaps,
+ * cutaway isometric walls, animated lights/climate particles, day/night sky,
+ * crystal-clear monospace labels, 90° camera rotation, and a cozy pixel cat!
  */
 export class FloorplanViewPixel extends LitElement {
   static properties = {
@@ -103,8 +228,6 @@ export class FloorplanViewPixel extends LitElement {
       display: block;
       width: 100%;
       height: 100%;
-      image-rendering: pixelated;
-      image-rendering: crisp-edges;
       cursor: grab;
     }
     canvas.dragging {
@@ -121,21 +244,21 @@ export class FloorplanViewPixel extends LitElement {
       display: flex;
       gap: 4px;
       padding: 4px;
-      background: rgba(16, 20, 38, 0.88);
+      background: rgba(15, 23, 42, 0.92);
       border: 2px solid #475569;
-      box-shadow: 0 3px 0 #090c18, inset 0 1px 0 rgba(255, 255, 255, 0.14);
-      font-family: 'Courier New', ui-monospace, monospace;
+      box-shadow: 0 3px 0 #020617, inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
     }
     .px-btn {
       background: #1e293b;
       border: 2px solid #64748b;
       color: #e2e8f0;
-      padding: 3px 7px;
-      font-size: 11px;
+      padding: 4px 8px;
+      font-size: 12px;
       font-weight: 700;
       font-family: inherit;
       cursor: pointer;
-      line-height: 1.1;
+      line-height: 1;
       box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35);
       transition: transform 0.06s;
     }
@@ -157,36 +280,37 @@ export class FloorplanViewPixel extends LitElement {
       top: 10px;
       left: 12px;
       z-index: 6;
-      padding: 3px 8px;
-      background: rgba(16, 20, 38, 0.82);
+      padding: 4px 10px;
+      background: rgba(15, 23, 42, 0.9);
       border: 2px solid #475569;
       color: #fcd34d;
-      font-family: 'Courier New', ui-monospace, monospace;
-      font-size: 10px;
+      font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+      font-size: 11px;
       font-weight: 700;
       letter-spacing: 0.8px;
       text-transform: uppercase;
       pointer-events: none;
-      box-shadow: 0 2px 0 #090c18;
+      box-shadow: 0 2px 0 #020617;
     }
     .px-tooltip {
       position: absolute;
       z-index: 12;
       pointer-events: none;
-      transform: translate(-50%, calc(-100% - 12px));
+      transform: translate(-50%, calc(-100% - 14px));
       background: #0f172a;
       color: #f8fafc;
       border: 2px solid #60a5fa;
-      box-shadow: 0 3px 0 #020617;
-      padding: 5px 8px;
-      font-family: 'Courier New', ui-monospace, monospace;
-      font-size: 11px;
-      line-height: 1.3;
+      box-shadow: 0 4px 0 #020617;
+      padding: 6px 10px;
+      font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+      font-size: 12px;
+      line-height: 1.35;
       white-space: nowrap;
     }
     .px-tooltip-state {
       color: #fcd34d;
-      font-size: 10px;
+      font-size: 11px;
+      font-weight: 700;
     }
   `;
 
@@ -199,7 +323,7 @@ export class FloorplanViewPixel extends LitElement {
     this._zoom = 1;
     this._panX = 0;
     this._panY = 0;
-    this._pixelScale = 3; // 1 internal pixel = 3x3 CSS pixels for chunky 16-bit look
+    this._px = 2; // 2x2 CSS pixel blocks for razor-sharp retro pixel art
 
     this._isDragging = false;
     this._didDrag = false;
@@ -212,9 +336,13 @@ export class FloorplanViewPixel extends LitElement {
     this._hitTargets = [];
     this._hoverTarget = null;
     this._bounds = null;
-    this._stars = Array.from({ length: 48 }, (_, i) => ({
+    this._cssW = 800;
+    this._cssH = 600;
+    this._dpr = 1;
+
+    this._stars = Array.from({ length: 56 }, (_, i) => ({
       x: ((i * 73 + 19) % 100) / 100,
-      y: ((i * 41 + 7) % 55) / 100,
+      y: ((i * 41 + 7) % 58) / 100,
       phase: i * 0.9,
       big: i % 5 === 0,
     }));
@@ -261,13 +389,17 @@ export class FloorplanViewPixel extends LitElement {
 
   _resizeCanvas() {
     if (!this._canvas) return;
-    const w = Math.max(160, this.clientWidth || 640);
-    const h = Math.max(120, this.clientHeight || 420);
-    const pw = Math.max(120, Math.floor(w / this._pixelScale));
-    const ph = Math.max(90, Math.floor(h / this._pixelScale));
-    if (this._canvas.width !== pw || this._canvas.height !== ph) {
-      this._canvas.width = pw;
-      this._canvas.height = ph;
+    const w = Math.max(240, Math.floor(this.clientWidth || 800));
+    const h = Math.max(180, Math.floor(this.clientHeight || 500));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this._cssW = w;
+    this._cssH = h;
+    this._dpr = dpr;
+    const bw = Math.round(w * dpr);
+    const bh = Math.round(h * dpr);
+    if (this._canvas.width !== bw || this._canvas.height !== bh) {
+      this._canvas.width = bw;
+      this._canvas.height = bh;
     }
     if (this._ctx) {
       this._ctx.imageSmoothingEnabled = false;
@@ -295,20 +427,24 @@ export class FloorplanViewPixel extends LitElement {
 
   _getProjection() {
     if (!this._bounds) this._bounds = this._computeBounds();
-    const pw = this._canvas?.width || 300;
-    const ph = this._canvas?.height || 200;
-    const fitScale = Math.min(pw / (this._bounds.span * 1.18), ph / (this._bounds.span * 0.72));
+    const pw = this._cssW || 800;
+    const ph = this._cssH || 500;
+    const fitScale = Math.min(pw / (this._bounds.span * 1.15), ph / (this._bounds.span * 0.72));
     const scale = fitScale * this._zoom;
-    const originX = Math.round(pw * 0.5 + this._panX / this._pixelScale);
-    const originY = Math.round(ph * 0.54 + this._panY / this._pixelScale);
+    const originX = Math.round(pw * 0.5 + this._panX);
+    const originY = Math.round(ph * 0.55 + this._panY);
     return { scale, originX, originY, pw, ph };
+  }
+
+  _snapPx(v) {
+    return Math.round(v / this._px) * this._px;
   }
 
   _project(wx, wz, wy = 0, proj) {
     const { rx, rz } = _rotateRel(wx - this._bounds.cx, wz - this._bounds.cz, this._rotStep);
     return {
-      x: Math.round(proj.originX + (rx - rz) * 0.5 * proj.scale),
-      y: Math.round(proj.originY + (rx + rz) * 0.25 * proj.scale - wy * 0.55 * proj.scale),
+      x: this._snapPx(proj.originX + (rx - rz) * 0.5 * proj.scale),
+      y: this._snapPx(proj.originY + (rx + rz) * 0.25 * proj.scale - wy * 0.55 * proj.scale),
       depth: rx + rz,
     };
   }
@@ -348,7 +484,7 @@ export class FloorplanViewPixel extends LitElement {
     const dz = pet.tz - pet.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 4) {
-      const speed = 55; // cm/sec cozy stroll
+      const speed = 55;
       const step = Math.min(dist, speed * dt);
       pet.x += (dx / dist) * step;
       pet.z += (dz / dist) * step;
@@ -357,28 +493,26 @@ export class FloorplanViewPixel extends LitElement {
     } else {
       pet.wait -= dt;
       if (pet.wait <= 0) {
-        // Pick a random room center or spot inside a room
         const targetRoom = rooms[Math.floor((Math.sin(this._animTime * 1.7) * 0.5 + 0.5) * rooms.length) % rooms.length];
         const pts = targetRoom?.points || [];
         if (pts.length >= 3) {
           const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
           const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-          const jitterX = (Math.cos(this._animTime * 3.1) * 35);
-          const jitterZ = (Math.sin(this._animTime * 2.3) * 35);
+          const jitterX = Math.cos(this._animTime * 3.1) * 35;
+          const jitterZ = Math.sin(this._animTime * 2.3) * 35;
           pet.tx = _pointInPolygon(cx + jitterX, cz + jitterZ, pts) ? cx + jitterX : cx;
           pet.tz = _pointInPolygon(cx + jitterX, cz + jitterZ, pts) ? cz + jitterZ : cz;
           pet.roomId = targetRoom.id;
         }
-        pet.wait = 2.5 + (Math.abs(Math.sin(this._animTime)) * 3.0);
+        pet.wait = 2.5 + Math.abs(Math.sin(this._animTime)) * 3.0;
       }
     }
   }
 
   _tick(now) {
     this._rafId = requestAnimationFrame(this._boundTick);
-    // Throttle pixel-art animation to crisp retro 15–24 FPS (~50ms) when idle, 60 FPS while dragging
     const elapsed = now - this._lastTick;
-    if (!this._isDragging && elapsed < 55) return;
+    if (!this._isDragging && elapsed < 50) return;
     const dt = Math.min(0.1, elapsed / 1000);
     this._lastTick = now;
     this._animTime += dt;
@@ -387,9 +521,58 @@ export class FloorplanViewPixel extends LitElement {
     this._renderPixelScene(dt);
   }
 
-  // ── Low-level pixel drawing primitives ──────────────────────────────────
+  // ── Razor-sharp Pixel-Art Primitives ────────────────────────────────────
 
-  _fillIsoPoly(ctx, pts, fill, stroke = null) {
+  /**
+   * Stepped Bresenham pixel line (draws crisp PX×PX blocks — zero fuzzy anti-aliasing!).
+   */
+  _pixelLine(ctx, x0, y0, x1, y1, color, step = this._px) {
+    let ax = Math.round(x0 / step);
+    let ay = Math.round(y0 / step);
+    const bx = Math.round(x1 / step);
+    const by = Math.round(y1 / step);
+    const dx = Math.abs(bx - ax);
+    const dy = Math.abs(by - ay);
+    const sx = ax < bx ? 1 : -1;
+    const sy = ay < by ? 1 : -1;
+    let err = dx - dy;
+
+    ctx.fillStyle = color;
+    let guard = 0;
+    while (guard++ < 2000) {
+      ctx.fillRect(ax * step, ay * step, step, step);
+      if (ax === bx && ay === by) break;
+      const e2 = err * 2;
+      if (e2 > -dy) { err -= dy; ax += sx; }
+      if (e2 < dx) { err += dx; ay += sy; }
+    }
+  }
+
+  /**
+   * Render a crisp hand-crafted pixel-art sprite bitmap centered at (cx, cy).
+   */
+  _drawSprite(ctx, matrix, palette, cx, cy, px = this._px, flipX = false) {
+    const h = matrix.length;
+    const w = matrix[0].length;
+    const ox = this._snapPx(cx - (w * px) / 2);
+    const oy = this._snapPx(cy - (h * px) / 2);
+    for (let r = 0; r < h; r++) {
+      const row = matrix[r];
+      for (let c = 0; c < w; c++) {
+        const ch = row[flipX ? w - 1 - c : c];
+        if (ch === '.' || ch === ' ') continue;
+        const col = palette[ch];
+        if (!col) continue;
+        ctx.fillStyle = col;
+        ctx.fillRect(ox + c * px, oy + r * px, px, px);
+      }
+    }
+  }
+
+  /**
+   * Fill an isometric polygon and optionally outline it with crisp stepped pixel edges.
+   */
+  _fillIsoPoly(ctx, pts, fill, outline = null) {
     if (pts.length < 3) return;
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
@@ -397,17 +580,19 @@ export class FloorplanViewPixel extends LitElement {
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
-    if (stroke) {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+    if (outline) {
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        this._pixelLine(ctx, a.x, a.y, b.x, b.y, outline, this._px);
+      }
     }
   }
 
   /**
-   * Draw a crisp shaded isometric voxel/box centered at world (wx, wz) resting on y0 with height h.
+   * Draw a crisp shaded isometric voxel/box resting on y0 with height h.
    */
-  _drawIsoBox(ctx, proj, wx, wz, w, d, y0, h, color, { outline = '#111827', rot = 0 } = {}) {
+  _drawIsoBox(ctx, proj, wx, wz, w, d, y0, h, color, { outline = '#0f172a', rot = 0 } = {}) {
     const rad = (rot * Math.PI) / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
@@ -426,7 +611,6 @@ export class FloorplanViewPixel extends LitElement {
     const bot = corners.map((c) => this._project(c.x, c.z, y0, proj));
     const top = corners.map((c) => this._project(c.x, c.z, y0 + h, proj));
 
-    // Find the two front-facing side faces (largest depth edges)
     const faces = [];
     for (let i = 0; i < 4; i++) {
       const ni = (i + 1) % 4;
@@ -434,10 +618,9 @@ export class FloorplanViewPixel extends LitElement {
       faces.push({ i, ni, depth });
     }
     faces.sort((a, b) => a.depth - b.depth);
-    // Only draw the two closest vertical faces
     const visibleFaces = faces.slice(2);
     visibleFaces.forEach((f, idx) => {
-      const shadeFactor = idx === 0 ? 0.68 : 0.82;
+      const shadeFactor = idx === 0 ? 0.72 : 0.85;
       this._fillIsoPoly(
         ctx,
         [bot[f.i], bot[f.ni], top[f.ni], top[f.i]],
@@ -445,80 +628,108 @@ export class FloorplanViewPixel extends LitElement {
         outline
       );
     });
-    // Top face
-    this._fillIsoPoly(ctx, top, _shade(color, 1.06), outline);
+    this._fillIsoPoly(ctx, top, _shade(color, 1.08), outline);
     return { top, bot };
+  }
+
+  /**
+   * Draw a crisp retro pill tag with native-resolution sharp monospace text.
+   */
+  _drawPixelLabel(ctx, x, y, text, {
+    bg = 'rgba(15, 23, 42, 0.88)',
+    border = '#475569',
+    color = '#f8fafc',
+    fontSize = 11,
+  } = {}) {
+    ctx.font = `700 ${fontSize}px Consolas, "Courier New", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tw = Math.ceil(ctx.measureText(text).width);
+    const padX = 6;
+    const w = tw + padX * 2;
+    const h = fontSize + 6;
+    const rx = Math.round(x - w / 2);
+    const ry = Math.round(y - h / 2);
+
+    // Drop shadow
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.75)';
+    ctx.fillRect(rx + 2, ry + 2, w, h);
+    // Border (pixel 2px frame)
+    ctx.fillStyle = border;
+    ctx.fillRect(rx - 1, ry - 1, w + 2, h + 2);
+    // Background fill
+    ctx.fillStyle = bg;
+    ctx.fillRect(rx, ry, w, h);
+    // Crisp text
+    ctx.fillStyle = color;
+    ctx.fillText(text, Math.round(x), Math.round(y) + 0.5);
   }
 
   _drawSky(ctx, pw, ph, sunEl) {
     const isNight = sunEl < -4;
     const isSunset = sunEl >= -4 && sunEl <= 12;
+    const px = this._px;
+
+    // Banded retro sky (horizontal pixel bands instead of smooth muddy gradients)
+    const bands = isNight
+      ? ['#070b1a', '#0c1229', '#121b38', '#182447', '#1f2d54']
+      : isSunset
+        ? ['#24143d', '#4c1d57', '#7c2d5c', '#a94847', '#352242']
+        : ['#162b4d', '#1e3a5f', '#264b78', '#223f66', '#182b47'];
+
+    const bandH = Math.ceil(ph / bands.length);
+    bands.forEach((col, i) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(0, i * bandH, pw, bandH + 1);
+    });
 
     if (isNight) {
-      const grad = ctx.createLinearGradient(0, 0, 0, ph);
-      grad.addColorStop(0, '#090d1f');
-      grad.addColorStop(0.6, '#141b3a');
-      grad.addColorStop(1, '#1e2647');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, pw, ph);
-
-      // Twinkling pixel stars
       const t = this._animTime;
       for (const s of this._stars) {
         const twinkle = Math.sin(t * 2.2 + s.phase);
-        if (twinkle < -0.5) continue;
-        const sx = Math.floor(s.x * pw);
-        const sy = Math.floor(s.y * ph);
+        if (twinkle < -0.45) continue;
+        const sx = this._snapPx(s.x * pw);
+        const sy = this._snapPx(s.y * ph);
         ctx.fillStyle = twinkle > 0.4 ? '#fef08a' : '#cbd5e1';
-        ctx.fillRect(sx, sy, 1, 1);
-        if (s.big && twinkle > 0.6) {
-          ctx.fillStyle = 'rgba(254,240,138,0.45)';
-          ctx.fillRect(sx - 1, sy, 3, 1);
-          ctx.fillRect(sx, sy - 1, 1, 3);
+        ctx.fillRect(sx, sy, px, px);
+        if (s.big && twinkle > 0.55) {
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.45)';
+          ctx.fillRect(sx - px, sy, px * 3, px);
+          ctx.fillRect(sx, sy - px, px, px * 3);
         }
       }
 
-      // Pixel crescent moon in top-right
-      const mx = pw - 24;
-      const my = 16;
-      ctx.fillStyle = '#fef3c7';
-      ctx.fillRect(mx - 4, my - 5, 8, 10);
-      ctx.fillRect(mx - 5, my - 3, 10, 6);
-      ctx.fillStyle = '#0e142d';
-      ctx.fillRect(mx - 1, my - 5, 6, 8);
-      ctx.fillRect(mx, my - 3, 6, 5);
-    } else if (isSunset) {
-      const grad = ctx.createLinearGradient(0, 0, 0, ph);
-      grad.addColorStop(0, '#2e1a47');
-      grad.addColorStop(0.45, '#7c2d5c');
-      grad.addColorStop(0.8, '#c2593f');
-      grad.addColorStop(1, '#261d34');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, pw, ph);
-    } else {
-      const grad = ctx.createLinearGradient(0, 0, 0, ph);
-      grad.addColorStop(0, '#1e3a5f');
-      grad.addColorStop(0.55, '#2b4c7e');
-      grad.addColorStop(1, '#1b2845');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, pw, ph);
-
-      // Gentle drifting fluffy pixel clouds
+      // Crisp pixel crescent moon
+      const mx = this._snapPx(pw - 56);
+      const my = this._snapPx(36);
+      const moon = [
+        '...oooo...',
+        '..oYYYYo..',
+        '.oYYYYoo..',
+        '.oYYYoo...',
+        '.oYYYoo...',
+        '.oYYYYoo..',
+        '..oYYYYo..',
+        '...oooo...',
+      ];
+      this._drawSprite(ctx, moon, { o: '#090d1f', Y: '#fef08a' }, mx, my, px * 1.5);
+    } else if (!isSunset) {
+      // Drifting chunky pixel clouds
       ctx.fillStyle = 'rgba(226, 232, 240, 0.14)';
       for (let i = 0; i < 4; i++) {
-        const cx = Math.floor(((i * 95 + this._animTime * (3 + i * 0.8)) % (pw + 50)) - 25);
-        const cy = 12 + (i % 3) * 14;
-        ctx.fillRect(cx, cy, 18, 5);
-        ctx.fillRect(cx + 3, cy - 3, 11, 3);
-        ctx.fillRect(cx + 6, cy - 5, 6, 2);
+        const cx = this._snapPx(((i * 220 + this._animTime * (7 + i * 2)) % (pw + 120)) - 60);
+        const cy = this._snapPx(26 + (i % 3) * 34);
+        ctx.fillRect(cx, cy, px * 22, px * 5);
+        ctx.fillRect(cx + px * 4, cy - px * 3, px * 14, px * 3);
+        ctx.fillRect(cx + px * 8, cy - px * 5, px * 7, px * 2);
       }
     }
 
-    // Subtle retro pixel grid dots in background
-    ctx.fillStyle = 'rgba(255,255,255,0.03)';
-    for (let y = 8; y < ph; y += 16) {
-      for (let x = 8; x < pw; x += 16) {
-        ctx.fillRect(x, y, 1, 1);
+    // Subtle pixel blueprint dots
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    for (let y = 16; y < ph; y += 32) {
+      for (let x = 16; x < pw; x += 32) {
+        ctx.fillRect(x, y, px, px);
       }
     }
   }
@@ -532,10 +743,17 @@ export class FloorplanViewPixel extends LitElement {
     const isNight = sunEl < -4;
     const isHeatmap = this.viewSubMode === 'heatmap';
 
+    ctx.save();
+    ctx.setTransform(this._dpr, 0, 0, this._dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+
     this._updatePet(dt, rooms);
     this._drawSky(ctx, pw, ph, sunEl);
 
-    if (!rooms.length) return;
+    if (!rooms.length) {
+      ctx.restore();
+      return;
+    }
 
     this._hitTargets = [];
 
@@ -561,7 +779,7 @@ export class FloorplanViewPixel extends LitElement {
       ? findExteriorSensorValue(this.config.entities || [], this.entities, sensorType)
       : { value: NaN };
 
-    // ── Pass 1: Diorama slab & room floors (sorted back-to-front by room center depth) ──
+    // ── Pass 1: Diorama slab & room floors ─────────────────────────────────
     const sortedRooms = rooms
       .filter((r) => r.points?.length >= 3)
       .map((r) => {
@@ -572,15 +790,15 @@ export class FloorplanViewPixel extends LitElement {
       .sort((a, b) => a.depth - b.depth);
 
     const SLAB_H = 26;
-    const WALL_H = 145;
-    const CUTAWAY_H = 28;
+    const WALL_BACK_H = 118;
+    const WALL_INT_H = 54;
+    const WALL_FRONT_H = 20;
 
     for (const { room, rb } of sortedRooms) {
       const pts = room.points;
       const isSelected = this.selectedRoomId === room.id;
       const isDimmed = Boolean(this.selectedRoomId && !isSelected);
 
-      // Compute floor color (normal or heatmap)
       let floorColor = room.color || '#cbd5e1';
       if (isHeatmap) {
         const roomEnts = (this.config.entities || []).filter((e) => e.room === room.id);
@@ -594,13 +812,11 @@ export class FloorplanViewPixel extends LitElement {
         }
       }
 
-      const ambientDim = isDimmed ? 0.52 : (isNight && !isHeatmap ? 0.62 : 1.0);
-
-      // Project floor vertices & diorama slab bottom
+      const ambientDim = isDimmed ? 0.52 : (isNight && !isHeatmap ? 0.65 : 1.0);
       const topPts = pts.map((p) => this._project(p[0], p[1], 0, proj));
       const botPts = pts.map((p) => this._project(p[0], p[1], -SLAB_H, proj));
 
-      // Draw slab sides for front-facing edges so the house floats as a chunky diorama block
+      // Floating diorama slab sides
       for (let i = 0; i < pts.length; i++) {
         const ni = (i + 1) % pts.length;
         const midX = (pts[i][0] + pts[ni][0]) * 0.5;
@@ -610,16 +826,16 @@ export class FloorplanViewPixel extends LitElement {
           this._fillIsoPoly(
             ctx,
             [topPts[i], topPts[ni], botPts[ni], botPts[i]],
-            _shade('#475569', midRot.rx > midRot.rz ? 0.65 : 0.52),
-            '#1e293b'
+            _shade('#475569', midRot.rx > midRot.rz ? 0.72 : 0.56),
+            '#0f172a'
           );
         }
       }
 
-      // Draw main floor polygon
-      this._fillIsoPoly(ctx, topPts, _shade(floorColor, ambientDim), isSelected ? '#38bdf8' : _shade(floorColor, ambientDim * 0.65));
+      // Main floor fill
+      this._fillIsoPoly(ctx, topPts, _shade(floorColor, ambientDim), null);
 
-      // Pixel floor tile / plank texture clipped inside room polygon
+      // Clean pixel tile checkerboard clipped to room floor
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(topPts[0].x, topPts[0].y);
@@ -627,8 +843,8 @@ export class FloorplanViewPixel extends LitElement {
       ctx.closePath();
       ctx.clip();
 
-      const tileStep = 45;
-      const tileDark = _shade(floorColor, ambientDim * 0.88);
+      const tileStep = 60;
+      const tileDark = _shade(floorColor, ambientDim * 0.91);
       let rMinX = Infinity, rMaxX = -Infinity, rMinZ = Infinity, rMaxZ = -Infinity;
       for (const p of pts) {
         if (p[0] < rMinX) rMinX = p[0];
@@ -657,19 +873,16 @@ export class FloorplanViewPixel extends LitElement {
       }
       ctx.restore();
 
-      // Pulsing pixel highlight border for selected room
-      if (isSelected) {
-        ctx.strokeStyle = Math.sin(this._animTime * 5) > 0 ? '#38bdf8' : '#bae6fd';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(topPts[0].x, topPts[0].y);
-        for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
-        ctx.closePath();
-        ctx.stroke();
+      // Floor perimeter crisp outline
+      const borderCol = isSelected
+        ? (Math.sin(this._animTime * 5) > 0 ? '#38bdf8' : '#e0f2fe')
+        : _shade(floorColor, ambientDim * 0.62);
+      for (let i = 0; i < topPts.length; i++) {
+        this._pixelLine(ctx, topPts[i].x, topPts[i].y, topPts[(i + 1) % topPts.length].x, topPts[(i + 1) % topPts.length].y, borderCol, this._px);
       }
     }
 
-    // ── Pass 2: Warm pixel light pools on floor (for active lights) ────────
+    // ── Pass 2: Warm pixel light pools on floor ────────────────────────────
     if (!isHeatmap && this.deviceFilters?.light !== false) {
       for (const ent of this.config.entities || []) {
         if (ent.type !== 'light') continue;
@@ -682,30 +895,25 @@ export class FloorplanViewPixel extends LitElement {
         if (Array.isArray(st?.attributes?.rgb_color)) {
           lightRgb = st.attributes.rgb_color;
         }
-        const radius = Math.max(10, Math.round(70 * proj.scale));
+        const radius = Math.max(22, Math.round(75 * proj.scale));
         const pulse = 1 + Math.sin(this._animTime * 3 + pos.x) * 0.04;
-        const rx = Math.round(radius * pulse);
-        const ry = Math.round(rx * 0.5);
+        const rx = this._snapPx(radius * pulse);
+        const ry = this._snapPx(rx * 0.5);
         ctx.save();
-        ctx.fillStyle = _shade(lightRgb, 1, isNight ? 0.34 : 0.18);
+        ctx.fillStyle = _shade(lightRgb, 1, isNight ? 0.34 : 0.17);
         ctx.beginPath();
         ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = _shade(lightRgb, 1.15, isNight ? 0.28 : 0.14);
         ctx.beginPath();
-        ctx.ellipse(p.x, p.y, Math.round(rx * 0.55), Math.round(ry * 0.55), 0, 0, Math.PI * 2);
+        ctx.ellipse(p.x, p.y, Math.round(rx * 0.52), Math.round(ry * 0.52), 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
     }
 
-    // ── Pass 3: Build depth-sorted drawables (walls, doors, windows, furniture, entities, pet) ──
-    const drawables = [];
-
-    // 3a. Walls (split into back walls & front cutaway walls)
-    const wallPalette = isNight ? '#58627a' : '#d6d3cb';
-    const seenWallKeys = new Set();
-
+    // ── Pass 3: Deduplicate walls & classify back / interior / front cutaway ──
+    const wallMap = new Map();
     for (const { room, rb } of sortedRooms) {
       const pts = room.points;
       const openWalls = new Set(room.open_walls || []);
@@ -713,51 +921,66 @@ export class FloorplanViewPixel extends LitElement {
         if (openWalls.has(i)) continue;
         const a = pts[i];
         const b = pts[(i + 1) % pts.length];
-        // Deduplicate shared walls between adjacent rooms
-        const k1 = `${Math.round(a[0])},${Math.round(a[1])}-${Math.round(b[0])},${Math.round(b[1])}`;
-        const k2 = `${Math.round(b[0])},${Math.round(b[1])}-${Math.round(a[0])},${Math.round(a[1])}`;
-        if (seenWallKeys.has(k1) || seenWallKeys.has(k2)) continue;
-        seenWallKeys.add(k1);
-
-        const midX = (a[0] + b[0]) * 0.5;
-        const midZ = (a[1] + b[1]) * 0.5;
-        const relMid = _rotateRel(midX - rb.cx, midZ - rb.cz, this._rotStep);
-        const isFrontWall = (relMid.rx + relMid.rz) > 10;
-        const height = isFrontWall ? CUTAWAY_H : WALL_H;
-
-        const pa = this._project(a[0], a[1], 0, proj);
-        const pb = this._project(b[0], b[1], 0, proj);
-        const depth = (pa.depth + pb.depth) * 0.5 - (isFrontWall ? 0 : 8);
-
-        // Determine shade based on wall orientation in rotated space
-        const rdx = _rotateRel(b[0] - a[0], b[1] - a[1], this._rotStep);
-        const shadeFactor = Math.abs(rdx.rx) > Math.abs(rdx.rz) ? 0.92 : 0.78;
-
-        drawables.push({
-          depth,
-          draw: () => {
-            const p0 = this._project(a[0], a[1], 0, proj);
-            const p1 = this._project(b[0], b[1], 0, proj);
-            const t0 = this._project(a[0], a[1], height, proj);
-            const t1 = this._project(b[0], b[1], height, proj);
-            this._fillIsoPoly(ctx, [p0, p1, t1, t0], _shade(wallPalette, shadeFactor), '#1e293b');
-            // Baseboard trim
-            const bb0 = this._project(a[0], a[1], Math.min(14, height * 0.4), proj);
-            const bb1 = this._project(b[0], b[1], Math.min(14, height * 0.4), proj);
-            this._fillIsoPoly(ctx, [p0, p1, bb1, bb0], _shade(wallPalette, shadeFactor * 0.78));
-            // Top cap highlight
-            ctx.strokeStyle = _shade(wallPalette, 1.15);
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(t0.x, t0.y);
-            ctx.lineTo(t1.x, t1.y);
-            ctx.stroke();
-          },
-        });
+        const ax = Math.round(a[0] / 5) * 5;
+        const az = Math.round(a[1] / 5) * 5;
+        const bx = Math.round(b[0] / 5) * 5;
+        const bz = Math.round(b[1] / 5) * 5;
+        const k1 = `${ax},${az}-${bx},${bz}`;
+        const k2 = `${bx},${bz}-${ax},${az}`;
+        const key = wallMap.has(k1) ? k1 : (wallMap.has(k2) ? k2 : k1);
+        if (wallMap.has(key)) {
+          wallMap.get(key).count++;
+        } else {
+          wallMap.set(key, { a, b, rb, count: 1 });
+        }
       }
     }
 
-    // 3b. Windows (pixel glass panels with sky sheen)
+    const drawables = [];
+    const wallPalette = isNight ? '#64748b' : '#e2dfd7';
+
+    for (const { a, b, rb, count } of wallMap.values()) {
+      const midX = (a[0] + b[0]) * 0.5;
+      const midZ = (a[1] + b[1]) * 0.5;
+      const relMidHouse = _rotateRel(midX - this._bounds.cx, midZ - this._bounds.cz, this._rotStep);
+      const relMidRoom = _rotateRel(midX - rb.cx, midZ - rb.cz, this._rotStep);
+
+      let height;
+      if (count > 1) {
+        height = WALL_INT_H;
+      } else if (relMidRoom.rx + relMidRoom.rz > 8 || relMidHouse.rx + relMidHouse.rz > this._bounds.span * 0.28) {
+        height = WALL_FRONT_H;
+      } else {
+        height = WALL_BACK_H;
+      }
+
+      const pa = this._project(a[0], a[1], 0, proj);
+      const pb = this._project(b[0], b[1], 0, proj);
+      const depth = (pa.depth + pb.depth) * 0.5 - (height === WALL_BACK_H ? 10 : 0);
+
+      const rdx = _rotateRel(b[0] - a[0], b[1] - a[1], this._rotStep);
+      const shadeFactor = Math.abs(rdx.rx) > Math.abs(rdx.rz) ? 0.96 : 0.80;
+
+      drawables.push({
+        depth,
+        draw: () => {
+          const p0 = this._project(a[0], a[1], 0, proj);
+          const p1 = this._project(b[0], b[1], 0, proj);
+          const t0 = this._project(a[0], a[1], height, proj);
+          const t1 = this._project(b[0], b[1], height, proj);
+          this._fillIsoPoly(ctx, [p0, p1, t1, t0], _shade(wallPalette, shadeFactor), '#1e293b');
+          // Baseboard stripe
+          const bbH = Math.min(14, height * 0.35);
+          const bb0 = this._project(a[0], a[1], bbH, proj);
+          const bb1 = this._project(b[0], b[1], bbH, proj);
+          this._fillIsoPoly(ctx, [p0, p1, bb1, bb0], _shade(wallPalette, shadeFactor * 0.78));
+          // Crisp highlight cap along top edge
+          this._pixelLine(ctx, t0.x, t0.y, t1.x, t1.y, _shade(wallPalette, 1.15), this._px);
+        },
+      });
+    }
+
+    // 3b. Windows (crisp pixel sky glass)
     for (const win of this.config.windows || []) {
       const w = win.w || DIMENSIONS.WINDOW_WIDTH;
       const rad = ((win.rot || 0) * Math.PI) / 180;
@@ -767,25 +990,27 @@ export class FloorplanViewPixel extends LitElement {
       drawables.push({
         depth: pCenter.depth + 2,
         draw: () => {
-          const yBot = 36;
-          const yTop = 108;
+          const yBot = 24;
+          const yTop = 88;
           const p0 = this._project(win.x - dx, win.z - dz, yBot, proj);
           const p1 = this._project(win.x + dx, win.z + dz, yBot, proj);
           const t0 = this._project(win.x - dx, win.z - dz, yTop, proj);
           const t1 = this._project(win.x + dx, win.z + dz, yTop, proj);
-          this._fillIsoPoly(ctx, [p0, p1, t1, t0], isNight ? '#1e3a5f' : '#7dd3fc', '#334155');
-          // Diagonal pixel glint
-          ctx.strokeStyle = isNight ? '#38bdf8' : '#e0f2fe';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(Math.round((p0.x + t0.x) * 0.5), Math.round((p0.y + t0.y) * 0.5));
-          ctx.lineTo(Math.round((t0.x + t1.x) * 0.5), Math.round((t0.y + t1.y) * 0.5));
-          ctx.stroke();
+          this._fillIsoPoly(ctx, [p0, p1, t1, t0], isNight ? '#1e3a5f' : '#7dd3fc', '#0f172a');
+          this._pixelLine(
+            ctx,
+            (p0.x + t0.x) * 0.5,
+            (p0.y + t0.y) * 0.5,
+            (t0.x + t1.x) * 0.5,
+            (t0.y + t1.y) * 0.5,
+            isNight ? '#38bdf8' : '#f0f9ff',
+            this._px
+          );
         },
       });
     }
 
-    // 3c. Doors (pixel wood door panel + brass knob; swings open if HA sensor reports open)
+    // 3c. Doors (wooden pixel panel + brass knob; swings open live!)
     for (const door of this.config.doors || []) {
       const w = door.w || DIMENSIONS.DOOR_WIDTH;
       const open = isDoorOpen(door, this.entities);
@@ -797,7 +1022,7 @@ export class FloorplanViewPixel extends LitElement {
       drawables.push({
         depth: pCenter.depth + 3,
         draw: () => {
-          const doorH = 115;
+          const doorH = 88;
           const hx = cx - Math.cos(rad) * (w / 2);
           const hz = cz - Math.sin(rad) * (w / 2);
           const swingRad = open ? rad + (door.swing === 'out' ? -Math.PI / 2.3 : Math.PI / 2.3) : rad;
@@ -808,16 +1033,15 @@ export class FloorplanViewPixel extends LitElement {
           const t0 = this._project(hx, hz, doorH, proj);
           const t1 = this._project(ex, ez, doorH, proj);
           this._fillIsoPoly(ctx, [p0, p1, t1, t0], open ? '#a16207' : '#854d0e', '#422006');
-          // Brass doorknob pixel
-          const kx = Math.round(p0.x + (p1.x - p0.x) * 0.8);
-          const ky = Math.round(p0.y + (t0.y - p0.y) * 0.45 + (p1.y - p0.y) * 0.8);
+          const kx = this._snapPx(p0.x + (p1.x - p0.x) * 0.8);
+          const ky = this._snapPx(p0.y + (t0.y - p0.y) * 0.45 + (p1.y - p0.y) * 0.8);
           ctx.fillStyle = '#facc15';
-          ctx.fillRect(kx, ky, 2, 2);
+          ctx.fillRect(kx, ky, this._px * 2, this._px * 2);
         },
       });
     }
 
-    // 3d. Furniture / Aesthetics (chunky isometric pixel sprites!)
+    // 3d. Furniture / Aesthetics
     for (const item of this.config.aesthetics || []) {
       const rb = roomBounds.get(item.room);
       if (!rb) continue;
@@ -836,7 +1060,7 @@ export class FloorplanViewPixel extends LitElement {
       });
     }
 
-    // 3e. Cozy wandering Pixel Cat!
+    // 3e. Cozy wandering Pixel Cat
     if (this._showPet && this._pet.initialized) {
       const petP = this._project(this._pet.x, this._pet.z, 0, proj);
       drawables.push({
@@ -845,7 +1069,8 @@ export class FloorplanViewPixel extends LitElement {
       });
     }
 
-    // 3f. Entities (interactive animated pixel sprites)
+    // 3f. Entities (interactive crisp pixel sprites)
+    const pendingEntityBadges = [];
     if (!isHeatmap) {
       for (const ent of this.config.entities || []) {
         const pos = resolveEntityWorldPosition(ent, roomMap);
@@ -856,170 +1081,171 @@ export class FloorplanViewPixel extends LitElement {
         const st = this.entities?.[resolvedEnt.entity_id];
         const isActive = isEntityActive(st);
         const hRatio = typeof resolvedEnt.height_offset === 'number' ? resolvedEnt.height_offset : 0.55;
-        const wy = Math.round(hRatio * 115);
+        const wy = Math.round(hRatio * 96);
         const p = this._project(ex, ez, wy, proj);
         const floorP = this._project(ex, ez, 0, proj);
 
         drawables.push({
           depth: floorP.depth + 10,
           draw: () => {
-            this._drawPixelEntity(ctx, proj, resolvedEnt, st, isActive, ex, ez, p.x, p.y, floorP.x, floorP.y);
+            this._drawPixelEntity(ctx, proj, resolvedEnt, st, isActive, ex, ez, p.x, p.y, floorP.x, floorP.y, pendingEntityBadges);
             this._hitTargets.push({
               entity: resolvedEnt,
               stateObj: st,
               x: p.x,
               y: p.y,
-              r: 10,
+              r: 18,
             });
           },
         });
       }
     }
 
-    // Sort all drawables back-to-front and render!
     drawables.sort((a, b) => a.depth - b.depth);
     for (const d of drawables) d.draw();
 
-    // ── Pass 4: Crisp pixel room name tags ─────────────────────────────────
-    ctx.font = 'bold 6px monospace';
-    ctx.textAlign = 'center';
+    // ── Pass 4: Crystal-clear native-resolution labels (rooms + sensor chips) ──
     for (const { room, rb } of sortedRooms) {
       if (!room.name) continue;
-      const p = this._project(rb.cx, rb.cz, 4, proj);
-      const label = room.name.slice(0, 14);
-      const tw = ctx.measureText(label).width;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.fillRect(Math.round(p.x - tw / 2 - 2), Math.round(p.y - 5), Math.round(tw + 4), 8);
-      ctx.fillStyle = this.selectedRoomId === room.id ? '#7dd3fc' : '#f1f5f9';
-      ctx.fillText(label, p.x, p.y + 1);
+      const p = this._project(rb.cx, rb.cz, 0, proj);
+      const isSelected = this.selectedRoomId === room.id;
+      this._drawPixelLabel(ctx, p.x, p.y + 8, room.name, {
+        bg: isSelected ? 'rgba(12, 74, 110, 0.92)' : 'rgba(15, 23, 42, 0.82)',
+        border: isSelected ? '#38bdf8' : '#475569',
+        color: isSelected ? '#e0f2fe' : '#f1f5f9',
+        fontSize: 11,
+      });
     }
+
+    for (const badge of pendingEntityBadges) {
+      this._drawPixelLabel(ctx, badge.x, badge.y, badge.text, {
+        bg: 'rgba(15, 23, 42, 0.92)',
+        border: '#60a5fa',
+        color: '#93c5fd',
+        fontSize: 10,
+      });
+    }
+
+    ctx.restore();
   }
 
   _drawPixelFurniture(ctx, proj, type, wx, wz, w, d, rot, color) {
     switch (type) {
       case 'rug':
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 2, color, { outline: _shade(color, 0.6), rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.72, d * 0.72, 2, 1, _shade(color, 1.25), { outline: null, rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 2, color, { outline: _shade(color, 0.55), rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.72, d * 0.72, 2, 1, _shade(color, 1.22), { outline: null, rot });
         break;
       case 'sofa':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 26, color, { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.3, 26, 22, _shade(color, 0.85), { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.3, 26, 22, _shade(color, 0.84), { rot });
         break;
       case 'bed':
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 24, '#78350f', { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.94, d * 0.94, 20, 14, color, { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.76, d * 0.22, 34, 8, '#f8fafc', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 22, '#78350f', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.94, d * 0.94, 18, 14, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.78, d * 0.22, 32, 8, '#f8fafc', { rot });
         break;
       case 'table_rect':
       case 'table_round':
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.35, d * 0.35, 0, 38, _shade(color, 0.65), { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 36, 8, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.35, d * 0.35, 0, 36, _shade(color, 0.65), { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 34, 8, color, { rot });
         break;
       case 'desk': {
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 36, 7, color, { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.45, 8, 43, 24, '#0f172a', { rot });
-        // Glowing pixel screen
-        const p = this._project(wx, wz, 55, proj);
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 34, 7, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.45, 8, 41, 24, '#0f172a', { rot });
+        const p = this._project(wx, wz, 53, proj);
         ctx.fillStyle = Math.sin(this._animTime * 4) > 0 ? '#38bdf8' : '#7dd3fc';
-        ctx.fillRect(p.x - 3, p.y - 2, 6, 3);
+        ctx.fillRect(p.x - 6, p.y - 4, 12, 6);
         break;
       }
       case 'tv': {
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 26, color, { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.78, 8, 26, 36, '#0f172a', { rot });
-        const p = this._project(wx, wz, 46, proj);
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 24, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.78, 8, 24, 34, '#0f172a', { rot });
+        const p = this._project(wx, wz, 42, proj);
         ctx.fillStyle = (Math.floor(this._animTime * 3) % 2 === 0) ? '#38bdf8' : '#818cf8';
-        ctx.fillRect(p.x - 4, p.y - 2, 8, 4);
+        ctx.fillRect(p.x - 8, p.y - 4, 16, 8);
         break;
       }
       case 'plant': {
-        const p = this._project(wx, wz, 0, proj);
-        // Terracotta pixel pot
-        ctx.fillStyle = '#b45309';
-        ctx.fillRect(p.x - 3, p.y - 5, 6, 5);
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(p.x - 3, p.y - 5, 6, 1);
-        // Bushy green pixel canopy
-        ctx.fillStyle = '#15803d';
-        ctx.fillRect(p.x - 5, p.y - 12, 10, 7);
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(p.x - 4, p.y - 14, 8, 5);
-        ctx.fillStyle = '#86efac';
-        ctx.fillRect(p.x - 2, p.y - 13, 3, 2);
+        const p = this._project(wx, wz, 14, proj);
+        this._drawSprite(ctx, SPRITE_PLANT, {
+          o: '#0f172a',
+          G: '#22c55e',
+          L: '#86efac',
+          D: '#15803d',
+          T: '#b45309',
+          B: '#78350f',
+        }, p.x, p.y, this._px);
         break;
       }
       case 'stairs': {
         const steps = 5;
         for (let i = 0; i < steps; i++) {
-          const stepH = (i + 1) * 18;
+          const stepH = (i + 1) * 16;
           this._drawIsoBox(ctx, proj, wx, wz - d / 2 + (d / steps) * (i + 0.5), w, d / steps, 0, stepH, color, { rot });
         }
         break;
       }
       case 'bathtub':
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 32, '#f1f5f9', { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.76, d * 0.82, 26, 4, '#38bdf8', { outline: '#0284c7', rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 30, '#f1f5f9', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.76, d * 0.82, 24, 4, '#38bdf8', { outline: '#0284c7', rot });
         break;
       case 'shower':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 8, '#e2e8f0', { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 8, 95, 'rgba(125,211,252,0.22)', { outline: '#38bdf8', rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 8, 85, 'rgba(125,211,252,0.22)', { outline: '#38bdf8', rot });
         break;
       case 'fridge':
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 105, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 96, color, { rot });
         break;
       case 'wardrobe':
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 110, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 100, color, { rot });
         break;
       case 'stove':
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 48, color, { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.75, d * 0.75, 48, 3, '#1e293b', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 44, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.75, d * 0.75, 44, 3, '#1e293b', { rot });
         break;
       case 'washer': {
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 48, color, { rot });
-        const p = this._project(wx, wz, 24, proj);
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 44, color, { rot });
+        const p = this._project(wx, wz, 22, proj);
         ctx.fillStyle = '#0f172a';
-        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+        ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
         ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
+        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
         break;
       }
       default:
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 36, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 34, color, { rot });
     }
   }
 
   _drawPixelCat(ctx, px, py) {
-    const f = this._pet.facing;
-    const bounce = Math.abs(this._pet.tx - this._pet.x) + Math.abs(this._pet.tz - this._pet.z) > 4
-      ? (Math.floor(this._animTime * 8) % 2)
-      : 0;
-    const y = py - bounce;
+    const moving = Math.abs(this._pet.tx - this._pet.x) + Math.abs(this._pet.tz - this._pet.z) > 4;
+    const bounce = moving ? (Math.floor(this._animTime * 8) % 2) * this._px : 0;
+    const blink = (Math.floor(this._animTime * 2) % 9) === 0;
 
     // Ground shadow
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(px - 3, py, 7, 2);
+    ctx.fillRect(px - 10, py + 2, 20, 4);
 
-    // Cute orange tabby pixel cat!
-    ctx.fillStyle = '#f97316';
-    ctx.fillRect(px - 3, y - 4, 6, 4); // body
-    ctx.fillRect(px + (f > 0 ? 1 : -4), y - 7, 4, 4); // head
-    // Ears
-    ctx.fillRect(px + (f > 0 ? 1 : -4), y - 8, 1, 1);
-    ctx.fillRect(px + (f > 0 ? 4 : -1), y - 8, 1, 1);
-    // Tail (wagging!)
-    const tailWag = Math.floor(this._animTime * 4) % 2;
-    ctx.fillRect(px + (f > 0 ? -4 : 3), y - 5 - tailWag, 1, 3);
-    // Tiny eyes (blink occasionally)
-    const blink = (Math.floor(this._animTime * 2) % 9) === 0;
-    if (!blink) {
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(px + (f > 0 ? 3 : -3), y - 6, 1, 1);
-    }
+    this._drawSprite(
+      ctx,
+      blink ? SPRITE_CAT_BLINK : SPRITE_CAT_RIGHT,
+      {
+        o: '#1c1917',
+        O: '#f97316',
+        D: '#c2410c',
+        E: '#0f172a',
+      },
+      px,
+      py - 6 - bounce,
+      this._px,
+      this._pet.facing < 0
+    );
   }
 
-  _drawPixelEntity(ctx, proj, ent, st, isActive, ex, ez, px, py, fx, fy) {
+  _drawPixelEntity(ctx, proj, ent, st, isActive, ex, ez, px, py, fx, fy, pendingBadges) {
     const type = ent.type;
     const t = this._animTime;
+    const step = this._px;
 
     // Camera FOV cone on floor
     if (type === 'camera') {
@@ -1033,22 +1259,18 @@ export class FloorplanViewPixel extends LitElement {
       this._fillIsoPoly(ctx, [{ x: fx, y: fy }, p1, p2], 'rgba(34, 197, 94, 0.22)');
     }
 
-    // Subtle vertical drop pin from entity to floor
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(fx, fy);
-    ctx.lineTo(px, py);
-    ctx.stroke();
+    // Subtle vertical pin to floor
+    this._pixelLine(ctx, fx, fy, px, py, 'rgba(255,255,255,0.2)', step);
 
     const isHovered = this._hoverTarget?.entity?.entity_id === ent.entity_id;
-    const bob = isActive ? Math.round(Math.sin(t * 4 + ex * 0.05)) : 0;
+    const bob = isActive ? Math.round(Math.sin(t * 4 + ex * 0.05)) * step : 0;
     const y = py + bob;
 
-    // Hover outline ring
+    // Hover highlight pixel box
     if (isHovered) {
       ctx.strokeStyle = '#ffffff';
-      ctx.strokeRect(px - 6, y - 6, 12, 12);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px - 15, y - 15, 30, 30);
     }
 
     if (type === 'light') {
@@ -1057,110 +1279,100 @@ export class FloorplanViewPixel extends LitElement {
         const [r, g, b] = st.attributes.rgb_color;
         col = `rgb(${r},${g},${b})`;
       }
-      // Pixel bulb sprite
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(px - 4, y - 5, 8, 8);
-      ctx.fillStyle = isActive ? col : '#475569';
-      ctx.fillRect(px - 3, y - 4, 6, 5);
-      ctx.fillStyle = isActive ? '#fef9c3' : '#64748b';
-      ctx.fillRect(px - 1, y - 3, 2, 2);
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(px - 2, y + 1, 4, 2);
+      this._drawSprite(
+        ctx,
+        isActive ? SPRITE_BULB_ON : SPRITE_BULB_OFF,
+        {
+          o: '#0f172a',
+          Y: col,
+          W: '#fef9c3',
+          G: '#cbd5e1',
+          D: '#64748b',
+          S: '#475569',
+          L: '#64748b',
+        },
+        px,
+        y,
+        step
+      );
 
-      // Animated pixel sparkles when ON
+      // Animated golden sparkles when ON
       if (isActive) {
-        const sp = Math.floor(t * 5) % 4;
+        const sp = (Math.floor(t * 5) % 4) * step;
         ctx.fillStyle = '#fef08a';
-        ctx.fillRect(px - 6 + sp, y - 7, 1, 1);
-        ctx.fillRect(px + 5 - sp, y - 6, 1, 1);
+        ctx.fillRect(px - 14 + sp, y - 14, step, step);
+        ctx.fillRect(px + 12 - sp, y - 12, step, step);
       }
     } else if (type === 'climate') {
       const mode = st?.state || 'off';
       const col = mode === 'heat' ? '#f97316' : mode === 'cool' ? '#38bdf8' : mode === 'auto' ? '#4ade80' : '#64748b';
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(px - 5, y - 5, 10, 9);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(px - 4, y - 4, 8, 7);
-      ctx.fillStyle = col;
-      ctx.fillRect(px - 2, y - 2, 4, 3);
+      this._drawSprite(ctx, SPRITE_CLIMATE, { o: '#0f172a', W: '#e2e8f0', C: col }, px, y, step);
 
-      // Animated rising heat pixels or falling snowflakes!
       if (mode === 'heat') {
-        const rise = Math.floor(t * 8) % 6;
+        const rise = (Math.floor(t * 8) % 6) * step;
         ctx.fillStyle = '#fb923c';
-        ctx.fillRect(px - 2, y - 6 - rise, 1, 2);
-        ctx.fillRect(px + 2, y - 8 - ((rise + 3) % 6), 1, 2);
+        ctx.fillRect(px - 6, y - 14 - rise, step, step * 2);
+        ctx.fillRect(px + 4, y - 18 - ((rise + 6) % 12), step, step * 2);
       } else if (mode === 'cool') {
-        const fall = Math.floor(t * 8) % 6;
+        const fall = (Math.floor(t * 8) % 6) * step;
         ctx.fillStyle = '#7dd3fc';
-        ctx.fillRect(px - 3, y + 4 + fall, 1, 1);
-        ctx.fillRect(px + 2, y + 5 + ((fall + 3) % 6), 1, 1);
+        ctx.fillRect(px - 6, y + 12 + fall, step, step);
+        ctx.fillRect(px + 4, y + 14 + ((fall + 6) % 12), step, step);
       }
     } else if (type === 'camera') {
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(px - 5, y - 4, 10, 7);
-      ctx.fillStyle = '#a78bfa';
-      ctx.fillRect(px - 4, y - 3, 7, 5);
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(px + 3, y - 2, 2, 3);
-      // Blinking REC LED
-      if (Math.floor(t * 2.5) % 2 === 0) {
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(px - 3, y - 2, 1, 1);
-      }
+      const recOn = Math.floor(t * 2.5) % 2 === 0;
+      this._drawSprite(ctx, SPRITE_CAMERA, {
+        o: '#0f172a',
+        P: '#a78bfa',
+        D: '#6d28d9',
+        C: '#38bdf8',
+        R: recOn ? '#ef4444' : '#7c3aed',
+      }, px, y, step);
     } else if (type === 'sensor') {
-      const col = isActive ? '#38bdf8' : '#60a5fa';
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(px - 4, y - 4, 8, 8);
-      ctx.fillStyle = col;
-      ctx.fillRect(px - 3, y - 3, 6, 6);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px - 1, y - 1, 2, 2);
-      // Compact value chip for temperature / humidity sensors
+      this._drawSprite(ctx, SPRITE_SENSOR, {
+        o: '#0f172a',
+        B: isActive ? '#38bdf8' : '#3b82f6',
+        W: '#e0f2fe',
+      }, px, y, step);
+
       const val = parseFloat(st?.state);
       if (Number.isFinite(val)) {
         const unit = st?.attributes?.unit_of_measurement || '';
-        const chip = `${Math.round(val)}${unit.slice(0, 2)}`;
-        ctx.font = 'bold 6px monospace';
-        ctx.textAlign = 'center';
-        const w = ctx.measureText(chip).width + 4;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-        ctx.fillRect(Math.round(px - w / 2), y - 13, Math.round(w), 7);
-        ctx.fillStyle = '#93c5fd';
-        ctx.fillText(chip, px, y - 7);
+        pendingBadges.push({
+          x: px,
+          y: y - 20,
+          text: `${Math.round(val)}${unit}`,
+        });
       } else if (isActive) {
-        // Motion alert pixel "!"
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(px, y - 10, 1, 3);
-        ctx.fillRect(px, y - 6, 1, 1);
+        pendingBadges.push({
+          x: px,
+          y: y - 20,
+          text: '!',
+        });
       }
     } else if (type === 'cover') {
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(px - 5, y - 5, 10, 9);
-      ctx.fillStyle = isActive ? '#fb923c' : '#64748b';
-      ctx.fillRect(px - 4, y - 4, 8, 2);
-      ctx.fillRect(px - 4, y - 1, 8, 2);
-      ctx.fillRect(px - 4, y + 2, 8, 1);
+      this._drawSprite(ctx, SPRITE_COVER, {
+        o: '#0f172a',
+        C: isActive ? '#fb923c' : '#64748b',
+        W: '#fed7aa',
+        D: '#9a3412',
+      }, px, y, step);
     } else {
-      // Switch / other
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(px - 4, y - 4, 8, 8);
-      ctx.fillStyle = isActive ? '#34d399' : '#64748b';
-      ctx.fillRect(px - 3, y - 3, 6, 6);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(px - 1, y - 2, 2, 4);
+      this._drawSprite(ctx, SPRITE_SWITCH, {
+        o: '#0f172a',
+        W: '#f8fafc',
+        C: isActive ? '#34d399' : '#64748b',
+      }, px, y, step);
     }
   }
 
   // ── Pointer & Wheel interactions ────────────────────────────────────────
 
-  _clientToInternal(clientX, clientY) {
+  _clientToLocal(clientX, clientY) {
     const rect = this._canvas.getBoundingClientRect();
     return {
-      px: ((clientX - rect.left) / rect.width) * this._canvas.width,
-      py: ((clientY - rect.top) / rect.height) * this._canvas.height,
-      localX: clientX - rect.left,
-      localY: clientY - rect.top,
+      px: clientX - rect.left,
+      py: clientY - rect.top,
     };
   }
 
@@ -1193,7 +1405,7 @@ export class FloorplanViewPixel extends LitElement {
       return;
     }
     if (!this._canvas) return;
-    const { px, py, localX, localY } = this._clientToInternal(e.clientX, e.clientY);
+    const { px, py } = this._clientToLocal(e.clientX, e.clientY);
     const hit = this._hitTestEntity(px, py);
     this._hoverTarget = hit;
     this._canvas.classList.toggle('pointer', Boolean(hit));
@@ -1204,7 +1416,7 @@ export class FloorplanViewPixel extends LitElement {
           ? this.hass.formatEntityState(hit.stateObj)
           : `${hit.stateObj.state}${hit.stateObj.attributes?.unit_of_measurement ? ' ' + hit.stateObj.attributes.unit_of_measurement : ''}`)
         : t('common.na');
-      this._tooltip = { x: localX, y: localY, label, state };
+      this._tooltip = { x: px, y: py, label, state };
     } else if (this._tooltip) {
       this._tooltip = null;
     }
@@ -1219,7 +1431,7 @@ export class FloorplanViewPixel extends LitElement {
 
   _onClick(e) {
     if (this._didDrag || !this._canvas) return;
-    const { px, py } = this._clientToInternal(e.clientX, e.clientY);
+    const { px, py } = this._clientToLocal(e.clientX, e.clientY);
     const hit = this._hitTestEntity(px, py);
     if (hit) {
       this.dispatchEvent(new CustomEvent('floorplan-select', {
@@ -1235,7 +1447,6 @@ export class FloorplanViewPixel extends LitElement {
       return;
     }
 
-    // Room click via inverse isometric floor projection
     const proj = this._getProjection();
     const { wx, wz } = this._unprojectFloor(px, py, proj);
     const room = (this.config?.rooms || []).find((r) => r.points?.length >= 3 && _pointInPolygon(wx, wz, r.points)) || null;
@@ -1257,7 +1468,7 @@ export class FloorplanViewPixel extends LitElement {
   _onContextMenu(e) {
     e.preventDefault();
     if (!this._canvas) return;
-    const { px, py } = this._clientToInternal(e.clientX, e.clientY);
+    const { px, py } = this._clientToLocal(e.clientX, e.clientY);
     const hit = this._hitTestEntity(px, py);
     if (hit) {
       this.dispatchEvent(new CustomEvent('entity-interact', {
@@ -1297,7 +1508,7 @@ export class FloorplanViewPixel extends LitElement {
         @dblclick="${this._resetView}"
       ></canvas>
 
-      <div class="px-badge">8-BIT ISO · ${dirs[this._rotStep]}</div>
+      <div class="px-badge">PIXEL ISO · ${dirs[this._rotStep]}</div>
 
       <div class="pixel-hud">
         <button class="px-btn" @click="${() => this._rotate(-1)}" title="${t('card.pixel.rotateLeft')}">↺</button>
