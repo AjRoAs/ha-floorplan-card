@@ -25,6 +25,11 @@ function _getGlowSpriteTexture() {
   return _cachedGlowTexture;
 }
 
+/** Yaw for a model facing local +z so it looks along the 2D screen direction (cos a, -sin a). */
+export function cameraYaw(angleRad) {
+  return Math.atan2(Math.cos(angleRad), -Math.sin(angleRad));
+}
+
 export function buildEntities(view, WALL_HEIGHT, floorConfig = null, yOffset = 0, floorRoomMap = null) {
   const cfg = floorConfig || view.config;
   const entities = cfg.entities || [];
@@ -56,12 +61,14 @@ async function _buildCameraAsync(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) 
   const hRatio = typeof resolvedEnt.height_offset === 'number' ? resolvedEnt.height_offset : 0.9;
   const y = yOffset + hRatio * WALL_HEIGHT;
 
-  const { targetX, targetZ } = getCameraDirection(resolvedEnt, x, z, { invertX: true, invertZ: true });
+  // Same direction as the 2D/editor/Pixel FOV wedge: screen vector (cos a, -sin a)
+  const { angleRad } = getCameraDirection(resolvedEnt, x, z, { invertZ: true });
 
   const camGroup = new THREE.Group();
   camGroup.position.set(x, y, z);
   camGroup.userData = { type: 'camera', entityId: resolvedEnt.entity_id };
-  camGroup.rotation.y = Math.atan2(targetX - x, -(targetZ - z));
+  // Model looks down local +z (lens, FOV cone); rotation.y = θ maps +z to (sin θ, cos θ)
+  camGroup.rotation.y = cameraYaw(angleRad);
 
   _addFovCone(camGroup, resolvedEnt);
 
@@ -90,7 +97,7 @@ async function _buildSensorAsync(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) 
   const sGroup = new THREE.Group();
   sGroup.position.set(x, y, z);
   sGroup.userData = { type: 'sensor', entityId: resolvedEnt.entity_id };
-  if (typeof resolvedEnt.rot === 'number') sGroup.rotation.y = (resolvedEnt.rot * Math.PI) / 180;
+  if (typeof resolvedEnt.rot === 'number') sGroup.rotation.y = -(resolvedEnt.rot * Math.PI) / 180;
 
   const modelName = resolvedEnt.entity_id.includes('temp')
     ? 'entity-sensor-temp'
@@ -122,7 +129,7 @@ async function _buildClimateAsync(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset)
   const grp = new THREE.Group();
   grp.position.set(x, y, z);
   grp.userData = { type: 'climate', entityId: resolvedEnt.entity_id };
-  if (typeof resolvedEnt.rot === 'number') grp.rotation.y = (resolvedEnt.rot * Math.PI) / 180;
+  if (typeof resolvedEnt.rot === 'number') grp.rotation.y = -(resolvedEnt.rot * Math.PI) / 180;
 
   // Clone materials so each thermostat dial updates color independently
   const model = await loadModel('entity-climate', { cloneMaterials: true });
@@ -157,7 +164,7 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
   const grp = new THREE.Group();
   grp.position.set(x, y, z);
   grp.userData = { type, entityId: resolvedEnt.entity_id };
-  if (typeof resolvedEnt.rot === 'number') grp.rotation.y = (resolvedEnt.rot * Math.PI) / 180;
+  if (typeof resolvedEnt.rot === 'number') grp.rotation.y = -(resolvedEnt.rot * Math.PI) / 180;
 
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.3 });
   const glowMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x000000, emissiveIntensity: 0, roughness: 0.3 });
@@ -350,7 +357,7 @@ function _addFovCone(camGroup, resolvedEnt) {
     })
   );
   fovCone.userData = { type: 'camera-fov' };
-  fovCone.rotation.x = Math.PI / 2;
+  fovCone.rotation.x = -Math.PI / 2; // apex at the lens, opening towards local +z
   camGroup.add(fovCone);
 }
 
@@ -482,7 +489,7 @@ function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
     const mat = new THREE.MeshStandardMaterial({ color: COLORS.WALL, emissive: COLORS.BLACK });
     const stripMesh = new THREE.Mesh(geom, mat);
     stripMesh.position.set(x, y, z);
-    stripMesh.rotation.y = ((resolvedEnt.rot || 0) * Math.PI) / 180;
+    stripMesh.rotation.y = -((resolvedEnt.rot || 0) * Math.PI) / 180;
     stripMesh.castShadow = true;
     stripMesh.receiveShadow = true;
     view.modelGroup.add(stripMesh);

@@ -3,6 +3,17 @@ import { DIMENSIONS, COLORS } from '../../constants.js';
 import { getItemEntities } from '../../utils/configResolver.js';
 import { isDoorOpen } from '../../utils/floorplanLogic.js';
 
+/**
+ * Leaf rotation around a hinge pivot (radians, Three.js Y axis).
+ * Matches the 2D symbol convention: swing 'in' opens towards local -z (2D -y), 'out' towards +z;
+ * fully open = 90°, closed keeps a 10° hint of the swing side.
+ * rotation.y = θ maps the leaf axis (±1, 0, 0) to (±cos θ, 0, ∓sin θ).
+ */
+export function doorLeafAngle(isRightHinge, swingOut, isOpen) {
+  const sign = (swingOut ? -1 : 1) * (isRightHinge ? -1 : 1);
+  return sign * (isOpen ? Math.PI / 2 : Math.PI / 18);
+}
+
 export function buildDoors(view, WALL_HEIGHT, WALL_THICKNESS, floorConfig = null, yOffset = 0, opacity = 1.0, floorIndex = 0) {
   const doors = (floorConfig || view.config).doors;
   if (!doors?.length) return;
@@ -98,9 +109,7 @@ function _buildDoorSingle(grp, width, height, depth, swingOut, isOpen, leafMat, 
   doorM.receiveShadow = true;
   pivot.add(doorM);
 
-  const openAngle = swingOut ? Math.PI / 2 : -Math.PI / 2;
-  const closedAngle = swingOut ? Math.PI / 18 : -Math.PI / 18;
-  pivot.rotation.y = isOpen ? openAngle : closedAngle;
+  pivot.rotation.y = doorLeafAngle(false, swingOut, isOpen);
 
   grp.add(pivot);
 }
@@ -116,7 +125,7 @@ function _buildDoorDouble(grp, width, height, depth, swingOut, isOpen, leafMat, 
   doorL.castShadow = castShadow;
   doorL.receiveShadow = true;
   pivotL.add(doorL);
-  pivotL.rotation.y = isOpen ? (swingOut ? Math.PI / 2 : -Math.PI / 2) : (swingOut ? Math.PI / 18 : -Math.PI / 18);
+  pivotL.rotation.y = doorLeafAngle(false, swingOut, isOpen);
   grp.add(pivotL);
 
   const pivotR = new THREE.Group();
@@ -127,7 +136,7 @@ function _buildDoorDouble(grp, width, height, depth, swingOut, isOpen, leafMat, 
   doorR.castShadow = castShadow;
   doorR.receiveShadow = true;
   pivotR.add(doorR);
-  pivotR.rotation.y = isOpen ? (swingOut ? -Math.PI / 2 : Math.PI / 2) : (swingOut ? -Math.PI / 18 : Math.PI / 18);
+  pivotR.rotation.y = doorLeafAngle(true, swingOut, isOpen);
   grp.add(pivotR);
 }
 

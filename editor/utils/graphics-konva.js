@@ -1,5 +1,5 @@
 import Konva from 'konva';
-import { getDoorSymbol, getWindowSymbol } from '../../src/utils/graphics.js';
+import { getDoorSymbol, getWindowSymbol, arcPath } from '../../src/utils/graphics.js';
 
 // Default color maps for editor rendering
 const DOOR_COLORS = {
@@ -102,18 +102,14 @@ function _addShape(group, shape, colorMap, selStroke, selStrokeWidth, overrideSt
       }));
       break;
 
-    case 'arc': {
-      const angle = shape.endAngle - shape.startAngle;
-      group.add(new Konva.Arc({
-        x: shape.cx, y: shape.cy,
-        innerRadius: 0, outerRadius: shape.r,
-        angle,
-        rotation: shape.startAngle,
+    case 'arc':
+      // Same open path as the SVG card (Konva.Arc would draw a pie wedge with radii)
+      group.add(new Konva.Path({
+        data: arcPath(shape.cx, shape.cy, shape.r, shape.startAngle, shape.endAngle),
         fill, stroke, strokeWidth: sw,
         dash: shape.dash, opacity,
       }));
       break;
-    }
 
     case 'line':
       group.add(new Konva.Line({

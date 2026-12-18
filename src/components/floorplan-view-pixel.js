@@ -718,17 +718,21 @@ export class FloorplanViewPixel extends LitElement {
   /**
    * Draw a crisp shaded isometric voxel/box resting on y0 with height h.
    */
-  _drawIsoBox(ctx, proj, wx, wz, w, d, y0, h, color, { outline = '#0f172a', rot = 0 } = {}) {
+  /**
+   * Iso box rotated by `rot` (deg, clockwise like the 2D SVG). `oz`/`ox` offset the box centre in the
+   * item's local frame (rotated with it); local -z is the back side, as in the 2D/editor/3D models.
+   */
+  _drawIsoBox(ctx, proj, wx, wz, w, d, y0, h, color, { outline = '#0f172a', rot = 0, ox = 0, oz = 0 } = {}) {
     const rad = (rot * Math.PI) / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
     const hw = w / 2;
     const hd = d / 2;
     const corners = [
-      [-hw, -hd],
-      [hw, -hd],
-      [hw, hd],
-      [-hw, hd],
+      [ox - hw, oz - hd],
+      [ox + hw, oz - hd],
+      [ox + hw, oz + hd],
+      [ox - hw, oz + hd],
     ].map(([lx, lz]) => ({
       x: wx + lx * cos - lz * sin,
       z: wz + lx * sin + lz * cos,
@@ -1064,6 +1068,7 @@ export class FloorplanViewPixel extends LitElement {
 
     const drawables = [];
     const wallPalette = isNight ? '#64748b' : '#e2dfd7';
+    const wallDepths = []; // { a, b, depth } — openings inherit their host wall's paint order
 
     for (const { a, b, rb, count } of wallMap.values()) {
       const midX = (a[0] + b[0]) * 0.5;
@@ -1083,6 +1088,7 @@ export class FloorplanViewPixel extends LitElement {
       const pa = this._project(a[0], a[1], 0, proj);
       const pb = this._project(b[0], b[1], 0, proj);
       const depth = (pa.depth + pb.depth) * 0.5 - (height === WALL_BACK_H ? 10 : 0);
+      wallDepths.push({ a, b, depth });
 
       const rdx = _rotateRel(b[0] - a[0], b[1] - a[1], this._rotStep);
       const shadeFactor = Math.abs(rdx.rx) > Math.abs(rdx.rz) ? 0.96 : 0.80;
@@ -1106,6 +1112,25 @@ export class FloorplanViewPixel extends LitElement {
       });
     }
 
+    // A wall is painted at its midpoint depth, so an opening near the far end of a back wall would
+    // sort before it and be hidden. Paint openings right after the wall segment they sit on.
+    const openingDepth = (x, z, ownDepth) => {
+      let best = null;
+      let bestDist = Infinity;
+      for (const w of wallDepths) {
+        const dx = w.b[0] - w.a[0];
+        const dz = w.b[1] - w.a[1];
+        const len2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - w.a[0]) * dx + (z - w.a[1]) * dz) / len2));
+        const d = Math.hypot(x - (w.a[0] + t * dx), z - (w.a[1] + t * dz));
+        if (d < bestDist) {
+          bestDist = d;
+          best = w;
+        }
+      }
+      return best && bestDist < 30 ? Math.max(ownDepth, best.depth) : ownDepth;
+    };
+
     // 3b. Windows (crisp pixel sky glass)
     for (const win of this.config.windows || []) {
       const w = win.w || DIMENSIONS.WINDOW_WIDTH;
@@ -1114,7 +1139,7 @@ export class FloorplanViewPixel extends LitElement {
       const dz = Math.sin(rad) * (w / 2);
       const pCenter = this._project(win.x, win.z, 0, proj);
       drawables.push({
-        depth: pCenter.depth + 2,
+        depth: openingDepth(win.x, win.z, pCenter.depth) + 2,
         draw: () => {
           const yBot = 24;
           const yTop = 88;
@@ -1146,23 +1171,33 @@ export class FloorplanViewPixel extends LitElement {
       const cz = door.z + Math.sin(rad) * offset;
       const pCenter = this._project(cx, cz, 0, proj);
       drawables.push({
-        depth: pCenter.depth + 3,
+        depth: openingDepth(cx, cz, pCenter.depth) + 3,
         draw: () => {
           const doorH = 88;
-          const hx = cx - Math.cos(rad) * (w / 2);
-          const hz = cz - Math.sin(rad) * (w / 2);
-          const swingRad = open ? rad + (door.swing === 'out' ? -Math.PI / 2.3 : Math.PI / 2.3) : rad;
-          const ex = hx + Math.cos(swingRad) * w;
-          const ez = hz + Math.sin(swingRad) * w;
-          const p0 = this._project(hx, hz, 0, proj);
-          const p1 = this._project(ex, ez, 0, proj);
-          const t0 = this._project(hx, hz, doorH, proj);
-          const t1 = this._project(ex, ez, doorH, proj);
-          this._fillIsoPoly(ctx, [p0, p1, t1, t0], open ? '#a16207' : '#854d0e', '#422006');
-          const kx = this._snapPx(p0.x + (p1.x - p0.x) * 0.8);
-          const ky = this._snapPx(p0.y + (t0.y - p0.y) * 0.45 + (p1.y - p0.y) * 0.8);
-          ctx.fillStyle = '#facc15';
-          ctx.fillRect(kx, ky, this._px * 2, this._px * 2);
+          // Same convention as the 2D symbol / 3D: 'in' opens towards local -y, 90° when open.
+          // Leaves: [hinge offset along the wall, closed direction (+1 → +x), length]
+          const leaves = door.door_type === 'double'
+            ? [[-w / 2, 1, w / 2], [w / 2, -1, w / 2]]
+            : [[-w / 2, 1, w]];
+          const side = door.swing === 'out' ? 1 : -1;
+          for (const [off, dir, len] of leaves) {
+            const hx = cx + Math.cos(rad) * off;
+            const hz = cz + Math.sin(rad) * off;
+            // Closed: along the wall; open: perpendicular, on the swing side
+            const lx = open ? -Math.sin(rad) * side : Math.cos(rad) * dir;
+            const lz = open ? Math.cos(rad) * side : Math.sin(rad) * dir;
+            const ex = hx + lx * len;
+            const ez = hz + lz * len;
+            const p0 = this._project(hx, hz, 0, proj);
+            const p1 = this._project(ex, ez, 0, proj);
+            const t0 = this._project(hx, hz, doorH, proj);
+            const t1 = this._project(ex, ez, doorH, proj);
+            this._fillIsoPoly(ctx, [p0, p1, t1, t0], open ? '#a16207' : '#854d0e', '#422006');
+            const kx = this._snapPx(p0.x + (p1.x - p0.x) * 0.8);
+            const ky = this._snapPx(p0.y + (t0.y - p0.y) * 0.45 + (p1.y - p0.y) * 0.8);
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(kx, ky, this._px * 2, this._px * 2);
+          }
         },
       });
     }
@@ -1291,12 +1326,12 @@ export class FloorplanViewPixel extends LitElement {
         break;
       case 'sofa':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 26, color, { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.3, 26, 22, _shade(color, 0.84), { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.3, 26, 22, _shade(color, 0.84), { rot, oz: -d * 0.35 });
         break;
       case 'bed':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 22, '#78350f', { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w * 0.94, d * 0.94, 18, 14, color, { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.78, d * 0.22, 32, 8, '#f8fafc', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.78, d * 0.22, 32, 8, '#f8fafc', { rot, oz: -d * 0.33 });
         break;
       case 'table_rect':
       case 'table_round':
@@ -1305,7 +1340,7 @@ export class FloorplanViewPixel extends LitElement {
         break;
       case 'desk': {
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 34, 7, color, { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.45, 8, 41, 24, '#0f172a', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.45, 8, 41, 24, '#0f172a', { rot, oz: -d / 2 + 8 });
         const p = this._project(wx, wz, 53, proj);
         ctx.fillStyle = Math.sin(this._animTime * 4) > 0 ? '#38bdf8' : '#7dd3fc';
         ctx.fillRect(p.x - 6, p.y - 4, 12, 6);
@@ -1313,7 +1348,7 @@ export class FloorplanViewPixel extends LitElement {
       }
       case 'tv': {
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 24, color, { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.78, 8, 24, 34, '#0f172a', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.78, 8, 24, 34, '#0f172a', { rot, oz: -d / 2 + 8 });
         const p = this._project(wx, wz, 42, proj);
         ctx.fillStyle = (Math.floor(this._animTime * 3) % 2 === 0) ? '#38bdf8' : '#818cf8';
         ctx.fillRect(p.x - 8, p.y - 4, 16, 8);
@@ -1336,7 +1371,7 @@ export class FloorplanViewPixel extends LitElement {
         const steps = 5;
         for (let i = 0; i < steps; i++) {
           const stepH = (i + 1) * 16;
-          this._drawIsoBox(ctx, proj, wx, wz - d / 2 + (d / steps) * (i + 0.5), w, d / steps, 0, stepH, color, { rot });
+          this._drawIsoBox(ctx, proj, wx, wz, w, d / steps, 0, stepH, color, { rot, oz: d / 2 - (d / steps) * (i + 0.5) });
         }
         break;
       }
@@ -1369,7 +1404,7 @@ export class FloorplanViewPixel extends LitElement {
       }
       case 'armchair':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 24, color, { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.28, 24, 20, _shade(color, 0.82), { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.28, 24, 20, _shade(color, 0.82), { rot, oz: -d * 0.36 });
         break;
       case 'coffee_table':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 14, 7, color, { rot });
@@ -1392,7 +1427,7 @@ export class FloorplanViewPixel extends LitElement {
       }
       case 'piano':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 56, '#1e293b', { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.92, d * 0.35, 36, 4, '#f8fafc', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.92, d * 0.35, 36, 4, '#f8fafc', { rot, oz: d * 0.325 });
         break;
       case 'pool': {
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 4, '#e2e8f0', { rot });
@@ -1438,7 +1473,7 @@ export class FloorplanViewPixel extends LitElement {
       }
       case 'recliner':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 24, color, { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.28, 24, 24, _shade(color, 0.8), { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.28, 24, 24, _shade(color, 0.8), { rot, oz: -d * 0.36 });
         break;
       case 'bench':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 18, 6, color, { rot });

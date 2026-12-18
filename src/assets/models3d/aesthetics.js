@@ -313,7 +313,8 @@ export function buildAesthetics(view, floorConfig = null, yOffset = 0, opacity =
       const stepGeom = new THREE.BoxGeometry(w, stepH, stepD);
       for (let i = 0; i < numSteps; i++) {
         const stepMesh = new THREE.Mesh(stepGeom, mat);
-        stepMesh.position.set(0, stepH * (i + 0.5), -d / 2 + stepD * (i + 0.5));
+        // Rise towards local -z: matches the 2D/editor UP arrow
+        stepMesh.position.set(0, stepH * (i + 0.5), d / 2 - stepD * (i + 0.5));
         stepMesh.castShadow = opacity >= 1;
         stepMesh.receiveShadow = true;
         grp.add(stepMesh);

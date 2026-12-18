@@ -50,166 +50,69 @@ export function getDoorSymbol(subtype, w, h) {
   }
 }
 
-/** Single leaf door */
+/**
+ * Door-leaf convention shared by 2D, editor, Pixel and 3D:
+ *   - hinge sits on a jamb at y = 0 (left jamb x = -w/2, right jamb x = +w/2)
+ *   - swing 'in' opens towards -y, 'out' towards +y, fully open = 90°
+ *   - the swing arc is centred on the hinge, from the closed tip to the open tip
+ * Arc angles are degrees, clockwise from +x in screen space (y down).
+ */
+const LEAF_T = 5;
+
+function _arcAngles(hingeLeft, side) {
+  if (hingeLeft) return side < 0 ? [270, 360] : [0, 90];
+  return side < 0 ? [180, 270] : [90, 180];
+}
+
+/**
+ * Shapes for one leaf. `side`: -1 = in, +1 = out. `cond`: swing condition ('swingOut' / '!swingOut').
+ * `ghostSide` adds a faint arc on the opposite side (swing-both doors).
+ */
+function _leaf(hingeX, hingeLeft, len, side, cond, sw, ghostSide = false) {
+  const [a0, a1] = _arcAngles(hingeLeft, side);
+  const arc = (style, c) => ({ type: 'arc', cx: hingeX, cy: 0, r: len, startAngle: a0, endAngle: a1, stroke: 'leaf', ...style, condition: c });
+  const shapes = [
+    // Open: leaf perpendicular to the wall on the swing side
+    { type: 'rect', x: hingeLeft ? hingeX : hingeX - LEAF_T, y: side < 0 ? -len : 0, w: LEAF_T, h: len,
+      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw, condition: `isOpen && ${cond}` },
+    arc({ strokeWidth: sw, dash: [10, 10], opacity: 0.7 }, `isOpen && ${cond}`),
+    // Closed: leaf across the opening + faint swing indicator
+    { type: 'rect', x: hingeLeft ? hingeX : hingeX - len, y: -2.5, w: len, h: 5,
+      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw, opacity: 0.9, condition: `!isOpen && ${cond}` },
+    arc({ strokeWidth: 1.5, dash: [6, 8], opacity: 0.25 }, `!isOpen && ${cond}`),
+  ];
+  if (ghostSide) {
+    const [g0, g1] = _arcAngles(hingeLeft, -side);
+    shapes.push({ type: 'arc', cx: hingeX, cy: 0, r: len, startAngle: g0, endAngle: g1,
+      stroke: 'leaf', strokeWidth: sw, dash: [6, 4], opacity: 0.4, condition: `isOpen && ${cond}` });
+  }
+  return shapes;
+}
+
+/** Single leaf door, hinged on the left jamb */
 function _doorSingle(w, h) {
-  const sw = 2;
   return [
-    // ── Open / swingIn (90° open + swing arc) ──
-    { type: 'rect', x: -w / 2, y: -w, w: 5, h: w,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw,
-      condition: 'isOpen && !swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: -w, r: w,
-      startAngle: 0, endAngle: 90,
-      stroke: 'leaf', strokeWidth: sw, dash: [10, 10], opacity: 0.7,
-      condition: 'isOpen && !swingOut' },
-
-    // ── Open / swingOut (90° open + swing arc) ──
-    { type: 'rect', x: -w / 2, y: 0, w: 5, h: w,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw,
-      condition: 'isOpen && swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: 0, r: w,
-      startAngle: 270, endAngle: 360,
-      stroke: 'leaf', strokeWidth: sw, dash: [10, 10], opacity: 0.7,
-      condition: 'isOpen && swingOut' },
-
-    // ── Closed / swingIn (leaf across opening + subtle swing indicator) ──
-    { type: 'rect', x: -w / 2, y: -2.5, w: w, h: 5,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw, opacity: 0.9,
-      condition: '!isOpen && !swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: -w, r: w,
-      startAngle: 0, endAngle: 90,
-      stroke: 'leaf', strokeWidth: 1.5, dash: [6, 8], opacity: 0.25,
-      condition: '!isOpen && !swingOut' },
-
-    // ── Closed / swingOut (leaf across opening + subtle swing indicator) ──
-    { type: 'rect', x: -w / 2, y: -2.5, w: w, h: 5,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw, opacity: 0.9,
-      condition: '!isOpen && swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: 0, r: w,
-      startAngle: 270, endAngle: 360,
-      stroke: 'leaf', strokeWidth: 1.5, dash: [6, 8], opacity: 0.25,
-      condition: '!isOpen && swingOut' },
+    ..._leaf(-w / 2, true, w, -1, '!swingOut', 2),
+    ..._leaf(-w / 2, true, w, +1, 'swingOut', 2),
   ];
 }
 
-/** Double door — two mirrored half-leaves with arcs */
+/** Double door — two mirrored half-leaves hinged on both jambs */
 function _doorDouble(w, h) {
-  const sw = 2;
-  const halfW = w / 2;
+  const half = w / 2;
   return [
-    // ── Open / swingIn ──
-    { type: 'rect', x: -w / 2, y: -halfW, w: 5, h: halfW,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw,
-      condition: 'isOpen && !swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: -halfW, r: halfW,
-      startAngle: 0, endAngle: 90,
-      stroke: 'leaf', strokeWidth: sw, dash: [10, 10], opacity: 0.7,
-      condition: 'isOpen && !swingOut' },
-    { type: 'rect', x: w / 2 - 5, y: -halfW, w: 5, h: halfW,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw,
-      condition: 'isOpen && !swingOut' },
-    { type: 'arc', cx: w / 2 - 5, cy: -halfW, r: halfW,
-      startAngle: 90, endAngle: 180,
-      stroke: 'leaf', strokeWidth: sw, dash: [10, 10], opacity: 0.7,
-      condition: 'isOpen && !swingOut' },
-
-    // ── Open / swingOut ──
-    { type: 'rect', x: -w / 2, y: 0, w: 5, h: halfW,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw,
-      condition: 'isOpen && swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: 0, r: halfW,
-      startAngle: 270, endAngle: 360,
-      stroke: 'leaf', strokeWidth: sw, dash: [10, 10], opacity: 0.7,
-      condition: 'isOpen && swingOut' },
-    { type: 'rect', x: w / 2 - 5, y: 0, w: 5, h: halfW,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw,
-      condition: 'isOpen && swingOut' },
-    { type: 'arc', cx: w / 2 - 5, cy: 0, r: halfW,
-      startAngle: 180, endAngle: 270,
-      stroke: 'leaf', strokeWidth: sw, dash: [10, 10], opacity: 0.7,
-      condition: 'isOpen && swingOut' },
-
-    // ── Closed / swingIn ──
-    { type: 'rect', x: -w / 2, y: -2.5, w: halfW, h: 5,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw, opacity: 0.9,
-      condition: '!isOpen && !swingOut' },
-    { type: 'rect', x: 0, y: -2.5, w: halfW, h: 5,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw, opacity: 0.9,
-      condition: '!isOpen && !swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: -halfW, r: halfW,
-      startAngle: 0, endAngle: 90,
-      stroke: 'leaf', strokeWidth: 1.5, dash: [6, 8], opacity: 0.25,
-      condition: '!isOpen && !swingOut' },
-    { type: 'arc', cx: w / 2 - 5, cy: -halfW, r: halfW,
-      startAngle: 90, endAngle: 180,
-      stroke: 'leaf', strokeWidth: 1.5, dash: [6, 8], opacity: 0.25,
-      condition: '!isOpen && !swingOut' },
-
-    // ── Closed / swingOut ──
-    { type: 'rect', x: -w / 2, y: -2.5, w: halfW, h: 5,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw, opacity: 0.9,
-      condition: '!isOpen && swingOut' },
-    { type: 'rect', x: 0, y: -2.5, w: halfW, h: 5,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw, opacity: 0.9,
-      condition: '!isOpen && swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: 0, r: halfW,
-      startAngle: 270, endAngle: 360,
-      stroke: 'leaf', strokeWidth: 1.5, dash: [6, 8], opacity: 0.25,
-      condition: '!isOpen && swingOut' },
-    { type: 'arc', cx: w / 2 - 5, cy: 0, r: halfW,
-      startAngle: 180, endAngle: 270,
-      stroke: 'leaf', strokeWidth: 1.5, dash: [6, 8], opacity: 0.25,
-      condition: '!isOpen && swingOut' },
+    ..._leaf(-w / 2, true, half, -1, '!swingOut', 2),
+    ..._leaf(w / 2, false, half, -1, '!swingOut', 2),
+    ..._leaf(-w / 2, true, half, +1, 'swingOut', 2),
+    ..._leaf(w / 2, false, half, +1, 'swingOut', 2),
   ];
 }
 
-/** Swing-both — single leaf with primary + secondary arcs */
+/** Swing-both — single leaf with primary arc + faint arc on the opposite side */
 function _doorSwingBoth(w, h) {
-  const sw = 2;
   return [
-    // ── Open / swingIn ──
-    { type: 'rect', x: -w / 2, y: -w, w: 5, h: w,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw,
-      condition: 'isOpen && !swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: -w, r: w,
-      startAngle: 0, endAngle: 90,
-      stroke: 'leaf', strokeWidth: sw, dash: [10, 10], opacity: 0.7,
-      condition: 'isOpen && !swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: w, r: w,
-      startAngle: 270, endAngle: 360,
-      stroke: 'leaf', strokeWidth: sw, dash: [6, 4], opacity: 0.4,
-      condition: 'isOpen && !swingOut' },
-
-    // ── Open / swingOut ──
-    { type: 'rect', x: -w / 2, y: 0, w: 5, h: w,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw,
-      condition: 'isOpen && swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: 0, r: w,
-      startAngle: 270, endAngle: 360,
-      stroke: 'leaf', strokeWidth: sw, dash: [10, 10], opacity: 0.7,
-      condition: 'isOpen && swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: -w, r: w,
-      startAngle: 0, endAngle: 90,
-      stroke: 'leaf', strokeWidth: sw, dash: [6, 4], opacity: 0.4,
-      condition: 'isOpen && swingOut' },
-
-    // ── Closed / swingIn ──
-    { type: 'rect', x: -w / 2, y: -2.5, w: w, h: 5,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw, opacity: 0.9,
-      condition: '!isOpen && !swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: -w, r: w,
-      startAngle: 0, endAngle: 90,
-      stroke: 'leaf', strokeWidth: 1.5, dash: [6, 8], opacity: 0.25,
-      condition: '!isOpen && !swingOut' },
-
-    // ── Closed / swingOut ──
-    { type: 'rect', x: -w / 2, y: -2.5, w: w, h: 5,
-      fill: 'leaf', stroke: 'leafStroke', strokeWidth: sw, opacity: 0.9,
-      condition: '!isOpen && swingOut' },
-    { type: 'arc', cx: -w / 2 + 5, cy: 0, r: w,
-      startAngle: 270, endAngle: 360,
-      stroke: 'leaf', strokeWidth: 1.5, dash: [6, 8], opacity: 0.25,
-      condition: '!isOpen && swingOut' },
+    ..._leaf(-w / 2, true, w, -1, '!swingOut', 2, true),
+    ..._leaf(-w / 2, true, w, +1, 'swingOut', 2, true),
   ];
 }
 
