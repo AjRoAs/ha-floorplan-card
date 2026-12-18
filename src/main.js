@@ -1,22 +1,69 @@
-import { LitElement, css, html } from "lit";
+import { LitElement, css, html, svg } from "lit";
 import "./components/floorplan-view-2d";
 import "./components/floorplan-view-pixel";
 import { getIcon, icons } from "./utils/icons";
 import { resolveConfig, getFloorConfig, getItemEntities } from "./utils/configResolver";
 import { FILTER_TYPES } from "./utils/filterUtils";
-import { isEntityActive } from "./utils/floorplanLogic";
+import { isEntityActive, isDoorOpen } from "./utils/floorplanLogic";
 import { HEATMAP_LEGENDS } from "./utils/luts";
 import { t, detectLanguage } from "./i18n/index.js";
 
 // Initialize language from browser before customCards registration
 detectLanguage();
 
+const FILTER_META = {
+  light:   { color: '#fbbf24', icon: 'light' },
+  climate: { color: '#38bdf8', icon: 'climate' },
+  cover:   { color: '#fb923c', icon: 'cover' },
+  sensor:  { color: '#60a5fa', icon: 'sensor' },
+  camera:  { color: '#a78bfa', icon: 'camera' },
+  switch:  { color: '#34d399', icon: 'switch' },
+  other:   { color: '#94a3b8', icon: 'other' },
+};
+
+function _uiSvg(kind, size = 14) {
+  switch (kind) {
+    case 'home':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9 21v-6h6v6"/></svg>`;
+    case '2d':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h9v10"/><path d="M12 14h9"/></svg>`;
+    case '3d':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5z"/><polyline points="3 7 12 12 21 7"/><line x1="12" y1="12" x2="12" y2="22"/></svg>`;
+    case 'pixel':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="6" height="6"/><rect x="11" y="3" width="6" height="6" opacity="0.65"/><rect x="3" y="11" width="6" height="6" opacity="0.65"/><rect x="11" y="11" width="6" height="6"/><rect x="17" y="17" width="4" height="4" opacity="0.8"/></svg>`;
+    case 'devices':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/></svg>`;
+    case 'heatmap':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0z"/></svg>`;
+    case 'filter':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>`;
+    case 'floors':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 2 8.5 12 14 22 8.5 12 3"/><polyline points="2 13.5 12 19 22 13.5"/><polyline points="2 17.5 12 22 22 17.5"/></svg>`;
+    case 'door':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="13.5" cy="12" r="1" fill="currentColor"/></svg>`;
+    case 'light':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2zm-2 18h4v1a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-1z"/></svg>`;
+    case 'climate':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0z"/></svg>`;
+    case 'cover':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M3 4h18v3H3V4zm1 5h16v2H4V9zm0 4h16v2H4v-2zm0 4h16v2H4v-2z"/></svg>`;
+    case 'sensor':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="3.5"/><path d="M4.93 7.07A10 10 0 0 0 2 14h2a8 8 0 0 1 2.34-5.66L4.93 7.07zm14.14 0l-1.41 1.41A8 8 0 0 1 20 14h2a10 10 0 0 0-2.93-6.93z"/></svg>`;
+    case 'camera':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>`;
+    case 'switch':
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2h2v10h-2V2zm4.83 2.17l-1.42 1.42A6 6 0 1 1 9.59 5.6L8.17 4.17a8 8 0 1 0 7.66 0z"/></svg>`;
+    default:
+      return svg`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>`;
+  }
+}
+
 function _heatmapSensorTypes() {
   return [
-    { value: "temperature", label: t('common.sensor.temperature') },
-    { value: "humidity", label: t('common.sensor.humidity') },
-    { value: "air_quality", label: t('common.sensor.airQuality') },
-    { value: "co2", label: t('common.sensor.co2') },
+    { value: "temperature", label: t('common.sensor.temperature'), short: "°C" },
+    { value: "humidity",    label: t('common.sensor.humidity'),    short: "%" },
+    { value: "air_quality", label: t('common.sensor.airQuality'),  short: "AQI" },
+    { value: "co2",         label: t('common.sensor.co2'),         short: "CO₂" },
   ];
 }
 
@@ -28,6 +75,7 @@ export class FloorplanCard extends LitElement {
     _viewMode: { state: true },
     _viewSubMode: { state: true },
     _deviceFilters: { state: true },
+    _showFiltersBar: { state: true },
     _heatmapSensorType: { state: true },
     _selectedRoom: { state: true },
     _currentFloorIndex: { state: true },
@@ -40,239 +88,697 @@ export class FloorplanCard extends LitElement {
     :host {
       display: block;
       height: 100%;
+      --fp-accent: var(--primary-color, #0ea5e9);
+      --fp-surface: var(--ha-card-background, var(--card-background-color, #181b20));
+      --fp-text: var(--primary-text-color, #f1f5f9);
+      --fp-muted: var(--secondary-text-color, #94a3b8);
+      --fp-divider: var(--divider-color, rgba(255, 255, 255, 0.09));
+      --fp-glass: rgba(15, 23, 42, 0.72);
+      --fp-glass-border: rgba(255, 255, 255, 0.12);
     }
+
     .card {
-      font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, sans-serif));
+      font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif));
       height: 100%;
-      min-height: 320px;
+      min-height: 360px;
       display: flex;
       flex-direction: column;
-      background: var(--ha-card-background, var(--card-background-color, #1c1c1c));
-      color: var(--primary-text-color, #fff);
-      border-radius: var(--ha-card-border-radius, 12px);
-      border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, rgba(255, 255, 255, 0.08)));
+      background: var(--fp-surface);
+      color: var(--fp-text);
+      border-radius: var(--ha-card-border-radius, 14px);
+      border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--fp-divider));
       overflow: hidden;
-      box-shadow: var(--ha-card-box-shadow, none);
+      box-shadow: var(--ha-card-box-shadow, 0 8px 28px rgba(0, 0, 0, 0.25));
       position: relative;
       box-sizing: border-box;
     }
+
+    /* ── Header Bar ── */
     .header {
       padding: 10px 14px;
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      background: rgba(0, 0, 0, 0.16);
-      border-bottom: 1px solid var(--divider-color, rgba(255, 255, 255, 0.12));
+      gap: 10px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0.08) 100%);
+      border-bottom: 1px solid var(--fp-divider);
+      z-index: 4;
     }
-    .header-controls {
+
+    .header-left {
       display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
       flex-wrap: wrap;
-      gap: 8px;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: rgba(14, 165, 233, 0.16);
+      border: 1px solid rgba(14, 165, 233, 0.3);
+      color: var(--fp-accent);
+      display: inline-flex;
       align-items: center;
-      flex: 1;
+      justify-content: center;
+      flex-shrink: 0;
     }
-    .card-title {
-      font-size: 0.95rem;
-      font-weight: 600;
-      margin: 0 8px 0 0;
-      color: var(--primary-text-color, #fff);
-      white-space: nowrap;
-    }
-    .btn-group {
+
+    .title-block {
       display: flex;
-      background: rgba(128, 128, 128, 0.16);
-      border-radius: 6px;
-      padding: 2px;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .card-title {
+      font-size: 0.94rem;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      color: var(--fp-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.2;
+    }
+
+    /* Live telemetry summary pills */
+    .summary-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .stat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.12);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--fp-text);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .stat-pill.amber {
+      background: rgba(251, 191, 36, 0.14);
+      border-color: rgba(251, 191, 36, 0.3);
+      color: #fbbf24;
+    }
+
+    .stat-pill.sky {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.28);
+      color: #38bdf8;
+    }
+
+    .stat-pill.orange {
+      background: rgba(251, 146, 60, 0.16);
+      border-color: rgba(251, 146, 60, 0.32);
+      color: #fb923c;
+    }
+
+    /* Right segmented controls */
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(128, 128, 128, 0.14);
+      border: 1px solid var(--fp-divider);
+      border-radius: 10px;
+      padding: 3px;
       gap: 2px;
     }
-    button {
-      background: none;
+
+    .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: transparent;
       border: none;
-      color: var(--secondary-text-color, #aaa);
+      color: var(--fp-muted);
       padding: 5px 10px;
-      font-size: 0.82rem;
-      cursor: pointer;
-      border-radius: 4px;
-      transition: background 0.15s, color 0.15s;
-    }
-    button.active {
-      background: var(--primary-color, #03a9f4);
-      color: var(--text-primary-color, #fff);
+      font-size: 0.78rem;
       font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 7px;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+      line-height: 1;
     }
-    button:hover:not(.active) {
-      background: rgba(128, 128, 128, 0.15);
-      color: var(--primary-text-color, #fff);
+
+    .seg-btn:hover:not(.active) {
+      color: var(--fp-text);
+      background: rgba(255, 255, 255, 0.06);
     }
+
+    .seg-btn.active {
+      background: var(--fp-accent);
+      color: #fff;
+      font-weight: 600;
+      box-shadow: 0 2px 8px rgba(14, 165, 233, 0.35);
+    }
+
+    .icon-toggle-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 30px;
+      border-radius: 9px;
+      background: rgba(128, 128, 128, 0.14);
+      border: 1px solid var(--fp-divider);
+      color: var(--fp-muted);
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .icon-toggle-btn:hover {
+      color: var(--fp-text);
+      border-color: rgba(148, 163, 184, 0.35);
+    }
+
+    .icon-toggle-btn.active {
+      background: rgba(14, 165, 233, 0.18);
+      border-color: rgba(14, 165, 233, 0.45);
+      color: var(--fp-accent);
+    }
+
+    .filter-dot {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #f59e0b;
+    }
+
+    /* ── Main Viewport + Floating Glass Overlays ── */
     .content {
       flex: 1;
       position: relative;
       overflow: hidden;
-      min-height: 240px;
+      min-height: 260px;
     }
+
+    .floating-top-bar {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      z-index: 6;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      flex-wrap: wrap;
+    }
+
+    .glass-dock {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--fp-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--fp-glass-border);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+    }
+
+    .floor-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: transparent;
+      border: none;
+      color: #cbd5e1;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.14s;
+    }
+
+    .floor-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+    .floor-btn.active { background: var(--fp-accent); color: #fff; font-weight: 600; }
+
+    .dock-sep {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.14);
+      margin: 0 2px;
+    }
+
+    /* Modern interactive filter chips */
+    .filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid transparent;
+      color: #94a3b8;
+      font-size: 0.73rem;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .filter-chip:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+    }
+
+    .filter-chip.active {
+      background: color-mix(in srgb, var(--chip-color, #38bdf8) 18%, rgba(15, 23, 42, 0.55));
+      border-color: color-mix(in srgb, var(--chip-color, #38bdf8) 45%, transparent);
+      color: #f8fafc;
+    }
+
+    .filter-chip-icon {
+      display: inline-flex;
+      color: var(--chip-color, #94a3b8);
+      opacity: 0.45;
+      transition: opacity 0.15s;
+    }
+
+    .filter-chip.active .filter-chip-icon {
+      opacity: 1;
+    }
+
+    .filter-chip-count {
+      font-size: 0.67rem;
+      opacity: 0.7;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Heatmap legend */
     .heatmap-legend {
       position: absolute;
       bottom: 12px;
       right: 12px;
       z-index: 8;
       display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
-      border-radius: 8px;
-      background: rgba(18, 18, 22, 0.78);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      flex-direction: column;
+      gap: 5px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--fp-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--fp-glass-border);
       color: #f1f5f9;
       font-size: 0.72rem;
       pointer-events: none;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
     }
+
+    .heatmap-legend-title {
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+
+    .heatmap-legend-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
     .heatmap-legend-bar {
-      width: 96px;
+      width: 110px;
       height: 8px;
-      border-radius: 4px;
+      border-radius: 999px;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
     }
+
+    .loading-3d {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      height: 100%;
+      color: var(--fp-muted);
+      font-size: 0.85rem;
+    }
+
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 2.5px solid rgba(148, 163, 184, 0.25);
+      border-top-color: var(--fp-accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ── Modern Frosted-Glass Room Details Drawer ── */
     .details {
       position: absolute;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      width: min(300px, 85%);
-      background: var(--ha-card-background, rgba(20, 20, 20, 0.95));
-      backdrop-filter: blur(12px);
-      border-left: 1px solid var(--divider-color, #333);
-      padding: 16px;
-      z-index: 10;
+      top: 10px;
+      right: 10px;
+      bottom: 10px;
+      width: min(320px, calc(100% - 20px));
+      background: color-mix(in srgb, var(--fp-surface) 92%, #0f172a);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--fp-glass-border);
+      border-radius: 14px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.48);
+      padding: 14px;
+      z-index: 12;
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      transform: translateX(100%);
-      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      transform: translateX(calc(100% + 20px));
+      opacity: 0;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
       box-sizing: border-box;
     }
+
     .details.open {
       transform: translateX(0);
+      opacity: 1;
     }
+
     .details-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
+      align-items: flex-start;
+      gap: 10px;
+      padding-bottom: 12px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--fp-divider);
       flex-shrink: 0;
     }
+
+    .room-heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .room-color-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.14);
+    }
+
     .details-header h3 {
       margin: 0;
       font-size: 1rem;
-    }
-    .details-body {
-      flex: 1;
-      overflow-y: auto;
-      padding-right: 2px;
-    }
-    .close-btn {
-      background: transparent;
-      border: none;
-      color: var(--primary-text-color, #fff);
-      font-size: 1.2rem;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      padding: 4px;
-    }
-    .entity-row {
-      padding: 8px 10px;
-      background: rgba(128, 128, 128, 0.1);
-      border-radius: 6px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
-      transition: background 0.15s;
-    }
-    .entity-row:hover {
-      background: rgba(128, 128, 128, 0.18);
-    }
-    .entity-name {
-      display: flex;
-      align-items: center;
-      min-width: 0;
+      font-weight: 650;
+      line-height: 1.25;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 0.85rem;
     }
-    .icon {
-      width: 20px;
-      height: 20px;
+
+    .room-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      flex-wrap: wrap;
+    }
+
+    .room-chip {
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--fp-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .close-btn {
+      background: rgba(148, 163, 184, 0.12);
+      border: 1px solid transparent;
+      color: var(--fp-muted);
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      margin-right: 8px;
+      transition: all 0.15s;
     }
-    .filters-panel {
+
+    .close-btn:hover {
+      background: rgba(148, 163, 184, 0.24);
+      color: var(--fp-text);
+    }
+
+    .room-quick-bar {
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      padding: 2px 0;
+      gap: 6px;
+      margin-bottom: 10px;
+      flex-shrink: 0;
     }
-    .filter-label {
-      font-size: 0.75rem;
-      color: var(--secondary-text-color, #888);
-      margin-right: 4px;
-    }
-    .filter-checkbox {
+
+    .quick-action-btn {
+      flex: 1;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      font-size: 0.78rem;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      color: #fbbf24;
+      font-size: 0.76rem;
+      font-weight: 600;
+      font-family: inherit;
       cursor: pointer;
-      color: var(--secondary-text-color, #aaa);
-      user-select: none;
+      transition: all 0.15s;
     }
-    .filter-checkbox input {
-      margin: 0;
-      accent-color: var(--primary-color, #03a9f4);
+
+    .quick-action-btn:hover {
+      background: rgba(251, 191, 36, 0.24);
     }
-    .filter-checkbox:has(input:checked) {
-      color: var(--primary-text-color, #fff);
+
+    .quick-action-btn.off {
+      background: rgba(148, 163, 184, 0.12);
+      border-color: rgba(148, 163, 184, 0.24);
+      color: var(--fp-text);
     }
-    .heatmap-select {
-      background: rgba(128, 128, 128, 0.16);
-      border: 1px solid var(--divider-color, #444);
-      border-radius: 4px;
-      color: var(--primary-text-color, #fff);
-      padding: 4px 8px;
-      font-size: 0.8rem;
+
+    .quick-action-btn.off:hover {
+      background: rgba(148, 163, 184, 0.22);
+    }
+
+    .details-body {
+      flex: 1;
+      overflow-y: auto;
+      padding-right: 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+    }
+
+    /* HA Tile Entity Card */
+    .entity-card {
+      padding: 10px 11px;
+      background: rgba(148, 163, 184, 0.08);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
       cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
     }
-    .heatmap-select option {
-      background: var(--ha-card-background, #1c1c1c);
-      color: var(--primary-text-color, #fff);
+
+    .entity-card:hover {
+      background: rgba(148, 163, 184, 0.14);
+      border-color: rgba(148, 163, 184, 0.24);
     }
-    .toggle-btn {
-      background: rgba(128, 128, 128, 0.18);
-      border: 1px solid rgba(128, 128, 128, 0.3);
-      color: var(--primary-text-color, #fff);
-      padding: 3px 8px;
+
+    .entity-card.active {
+      background: color-mix(in srgb, var(--ent-accent, #fbbf24) 10%, rgba(148, 163, 184, 0.07));
+      border-color: color-mix(in srgb, var(--ent-accent, #fbbf24) 30%, transparent);
+    }
+
+    .entity-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .entity-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .entity-icon-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--fp-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.18s;
+    }
+
+    .entity-card.active .entity-icon-badge {
+      background: color-mix(in srgb, var(--ent-accent, #fbbf24) 22%, transparent);
+      color: var(--ent-accent, #fbbf24);
+      box-shadow: 0 0 12px color-mix(in srgb, var(--ent-accent, #fbbf24) 26%, transparent);
+    }
+
+    .entity-icon-badge svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .entity-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .entity-title {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--fp-text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      line-height: 1.25;
+    }
+
+    .entity-state {
       font-size: 0.72rem;
-      border-radius: 4px;
+      color: var(--fp-muted);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25;
+    }
+
+    .entity-card.active .entity-state {
+      color: var(--ent-accent, #fbbf24);
+      font-weight: 600;
+    }
+
+    /* Animated HA-style pill toggle switch */
+    .ha-switch {
+      position: relative;
+      width: 40px;
+      height: 22px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.28);
+      border: none;
+      padding: 0;
       cursor: pointer;
-      transition: background 0.15s;
+      flex-shrink: 0;
+      transition: background 0.2s ease;
     }
-    .toggle-btn.on {
-      background: var(--primary-color, #03a9f4);
-      border-color: transparent;
-      color: #fff;
+
+    .ha-switch::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f8fafc;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
-    .toggle-btn:hover {
-      background: var(--primary-color, #03a9f4);
-      color: #fff;
+
+    .ha-switch.on {
+      background: var(--ent-accent, var(--fp-accent));
+    }
+
+    .ha-switch.on::after {
+      transform: translateX(18px);
+    }
+
+    /* Inline light brightness slider */
+    .brightness-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .brightness-slider {
+      flex: 1;
+      height: 5px;
+      accent-color: var(--ent-accent, #fbbf24);
+      cursor: pointer;
+      margin: 0;
+    }
+
+    .brightness-pct {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--fp-muted);
+      min-width: 30px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .empty-room {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 28px 12px;
+      color: var(--fp-muted);
+      font-size: 0.82rem;
+      text-align: center;
+      opacity: 0.75;
     }
   `;
 
@@ -281,6 +787,7 @@ export class FloorplanCard extends LitElement {
     this._viewMode = "3D";
     this._viewSubMode = "devices";
     this._deviceFilters = Object.fromEntries(FILTER_TYPES.map((f) => [f, true]));
+    this._showFiltersBar = true;
     this._heatmapSensorType = "temperature";
     this._selectedRoom = null;
     this._currentFloorIndex = 0;
@@ -416,7 +923,6 @@ export class FloorplanCard extends LitElement {
           this._lastHassSnapshot.set(id, this.hass.states[id]);
         }
       }
-      // Clamp floor index and clear stale selection when config changes
       const maxFloor = Math.max(0, (this._resolvedConfig?.levels || 1) - 1);
       if (this._currentFloorIndex > maxFloor) {
         this._currentFloorIndex = 0;
@@ -481,6 +987,70 @@ export class FloorplanCard extends LitElement {
     return unit ? `${stateObj.state} ${unit}` : String(stateObj.state);
   }
 
+  /** Compute compact live telemetry summary for the active floor */
+  _computeFloorSummary(floorConfig, statesObj) {
+    const ents = floorConfig?.entities || [];
+    let lightsOn = 0;
+    let lightsTotal = 0;
+    const temps = [];
+    const countsByType = {};
+
+    for (const e of ents) {
+      const type = e.type || 'other';
+      countsByType[type] = (countsByType[type] || 0) + 1;
+      const st = statesObj[e.entity_id];
+      if (type === 'light') {
+        lightsTotal++;
+        if (isEntityActive(st)) lightsOn++;
+      } else if (type === 'sensor' && st) {
+        const isTemp = st.attributes?.device_class === 'temperature'
+          || e.entity_id?.includes('temp')
+          || st.attributes?.unit_of_measurement === '°C';
+        const val = parseFloat(st.state);
+        if (isTemp && Number.isFinite(val)) temps.push(val);
+      }
+    }
+
+    let openDoors = 0;
+    for (const d of floorConfig?.doors || []) {
+      if (isDoorOpen(d, statesObj)) openDoors++;
+    }
+
+    const avgTemp = temps.length
+      ? (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1)
+      : null;
+
+    return { lightsOn, lightsTotal, avgTemp, openDoors, countsByType };
+  }
+
+  _getEntityAccent(entity, stateObj) {
+    if (entity.type === 'light' && Array.isArray(stateObj?.attributes?.rgb_color)) {
+      const [r, g, b] = stateObj.attributes.rgb_color;
+      return `rgb(${r},${g},${b})`;
+    }
+    if (entity.type === 'climate' && stateObj?.state) {
+      const map = { heat: '#f97316', cool: '#38bdf8', auto: '#4ade80', dry: '#fbbf24' };
+      if (map[stateObj.state]) return map[stateObj.state];
+    }
+    return FILTER_META[entity.type]?.color || '#38bdf8';
+  }
+
+  _setLightBrightness(entity, pct) {
+    if (!this.hass?.callService) return;
+    const brightness = Math.max(1, Math.min(255, Math.round((pct / 100) * 255)));
+    this.hass.callService('light', 'turn_on', {
+      entity_id: entity.entity_id,
+      brightness,
+    });
+  }
+
+  _toggleRoomLights(roomLights, turnOn) {
+    if (!this.hass?.callService || !roomLights.length) return;
+    this.hass.callService('light', turnOn ? 'turn_on' : 'turn_off', {
+      entity_id: roomLights.map((e) => e.entity_id),
+    });
+  }
+
   render() {
     const statesObj = this.hass?.states || {};
 
@@ -490,115 +1060,176 @@ export class FloorplanCard extends LitElement {
     const cfg = this._resolvedConfig;
     const floorConfig = this._floorConfig;
     const legend = HEATMAP_LEGENDS[this._heatmapSensorType] || HEATMAP_LEGENDS.temperature;
+    const summary = this._computeFloorSummary(floorConfig, statesObj);
+    const hasHiddenFilter = Object.values(this._deviceFilters).some((v) => v === false);
+
+    // Selected room entities & metrics
+    const roomEntities = this._selectedRoom
+      ? (floorConfig?.entities || []).filter((e) => e.room === this._selectedRoom.id)
+      : [];
+    const roomLights = roomEntities.filter((e) => e.type === 'light');
+    const roomLightsOn = roomLights.filter((e) => isEntityActive(statesObj[e.entity_id])).length;
+    const roomActiveCount = roomEntities.filter((e) => isEntityActive(statesObj[e.entity_id])).length;
+    const roomTempEnt = roomEntities.find((e) => {
+      const st = statesObj[e.entity_id];
+      return st && (st.attributes?.device_class === 'temperature' || e.entity_id?.includes('temp'));
+    });
+
+    const showFloatingTopBar =
+      cfg.levels > 1 ||
+      (this._viewSubMode === 'devices' && this._showFiltersBar) ||
+      this._viewSubMode === 'heatmap';
 
     return html`
       <div class="card">
+        <!-- Modern Compact Header -->
         <div class="header">
-          <div class="header-controls">
-            ${cfg.title ? html`<span class="card-title">${cfg.title}</span>` : ''}
-            ${cfg.levels > 1
-              ? html`
-                  <div class="btn-group">
-                    ${cfg.floors.map(
-                      (f, i) => html`
-                        <button
-                          class="${this._currentFloorIndex === i ? "active" : ""}"
-                          @click="${() => this._selectFloor(i)}"
-                          title="${f.name}"
-                        >
-                          ${f.name}
-                        </button>
-                      `
-                    )}
-                  </div>
-                  ${this._viewMode === '3D' ? html`
-                    <button
-                      class="${this._showAllFloors ? 'active' : ''}"
-                      @click="${() => (this._showAllFloors = !this._showAllFloors)}"
-                      title="${this._showAllFloors ? t('card.showActiveFloor') : t('card.showAllFloors')}"
-                      style="font-size:0.75rem"
-                    >
-                      ${this._showAllFloors ? '⊞' : '⊟'} ${t('card.allFloors')}
-                    </button>
-                  ` : ''}
-                `
-              : ""}
-            <div class="btn-group">
+          <div class="header-left">
+            <span class="brand-icon">${_uiSvg('home', 17)}</span>
+            <div class="title-block">
+              <span class="card-title">${cfg.title || t('card.name')}</span>
+            </div>
+            <div class="summary-pills">
+              ${summary.lightsTotal > 0 ? html`
+                <span class="stat-pill ${summary.lightsOn > 0 ? 'amber' : ''}">
+                  ${_uiSvg('light', 12)} ${summary.lightsOn}/${summary.lightsTotal}
+                </span>
+              ` : ''}
+              ${summary.avgTemp !== null ? html`
+                <span class="stat-pill sky">
+                  ${_uiSvg('heatmap', 12)} ${summary.avgTemp}°C
+                </span>
+              ` : ''}
+              ${summary.openDoors > 0 ? html`
+                <span class="stat-pill orange">
+                  ${_uiSvg('door', 12)} ${t('card.openDoors', { count: summary.openDoors })}
+                </span>
+              ` : ''}
+            </div>
+          </div>
+
+          <div class="header-right">
+            <!-- View Mode Segmented Control -->
+            <div class="segmented" role="tablist">
               <button
-                class="${this._viewMode === "2D" ? "active" : ""}"
+                class="seg-btn ${this._viewMode === "2D" ? "active" : ""}"
                 @click="${() => (this._viewMode = "2D")}"
               >
-                2D
+                ${_uiSvg('2d', 13)} 2D
               </button>
               ${!this._view3DError ? html`
                 <button
-                  class="${this._viewMode === "3D" ? "active" : ""}"
+                  class="seg-btn ${this._viewMode === "3D" ? "active" : ""}"
                   @click="${() => (this._viewMode = "3D")}"
                 >
-                  3D
+                  ${_uiSvg('3d', 13)} 3D
                 </button>
               ` : ''}
               <button
-                class="${this._viewMode === "PIXEL" ? "active" : ""}"
+                class="seg-btn ${this._viewMode === "PIXEL" ? "active" : ""}"
                 @click="${() => (this._viewMode = "PIXEL")}"
                 title="${t('card.view.pixelTip')}"
               >
-                ${t('card.view.pixel')}
+                ${_uiSvg('pixel', 13)} ${t('card.view.pixel')}
               </button>
             </div>
-            <div class="filters-panel">
-              <div class="btn-group">
-                <button
-                  class="${this._viewSubMode === "devices" ? "active" : ""}"
-                  @click="${() => (this._viewSubMode = "devices")}"
-                >
-                  ${t('card.tab.devices')}
-                </button>
-                <button
-                  class="${this._viewSubMode === "heatmap" ? "active" : ""}"
-                  @click="${() => (this._viewSubMode = "heatmap")}"
-                >
-                  ${t('card.tab.heatmap')}
-                </button>
-              </div>
-              ${this._viewSubMode === "devices"
-                ? html`
-                    ${FILTER_TYPES.map(
-                      (f) => html`
-                        <label class="filter-checkbox">
-                          <input
-                            type="checkbox"
-                            ?checked="${this._deviceFilters[f]}"
-                            @change="${(e) =>
-                              (this._deviceFilters = {
-                                ...this._deviceFilters,
-                                [f]: e.target.checked,
-                              })}"
-                          />
-                          ${t(`common.entityType.${f}`)}
-                        </label>
-                      `
-                    )}
-                  `
-                : html`
-                    <label class="filter-label">${t('card.label.sensor')}</label>
-                    <select
-                      class="heatmap-select"
-                      .value="${this._heatmapSensorType}"
-                      @change="${(e) => (this._heatmapSensorType = e.target.value)}"
-                    >
-                      ${_heatmapSensorTypes().map(
-                        (opt) => html`
-                          <option value="${opt.value}">${opt.label}</option>
-                        `
-                      )}
-                    </select>
-                  `}
+
+            <!-- Sub-Mode Segmented Control -->
+            <div class="segmented" role="tablist">
+              <button
+                class="seg-btn ${this._viewSubMode === "devices" ? "active" : ""}"
+                @click="${() => (this._viewSubMode = "devices")}"
+              >
+                ${_uiSvg('devices', 13)} ${t('card.tab.devices')}
+              </button>
+              <button
+                class="seg-btn ${this._viewSubMode === "heatmap" ? "active" : ""}"
+                @click="${() => (this._viewSubMode = "heatmap")}"
+              >
+                ${_uiSvg('heatmap', 13)} ${t('card.tab.heatmap')}
+              </button>
             </div>
+
+            <!-- Collapsible Filters Bar Toggle -->
+            ${this._viewSubMode === 'devices' ? html`
+              <button
+                class="icon-toggle-btn ${this._showFiltersBar ? 'active' : ''}"
+                @click="${() => (this._showFiltersBar = !this._showFiltersBar)}"
+                title="${t('card.filters')}"
+                aria-label="${t('card.filters')}"
+              >
+                ${_uiSvg('filter', 14)}
+                ${hasHiddenFilter ? html`<span class="filter-dot"></span>` : ''}
+              </button>
+            ` : ''}
           </div>
         </div>
 
+        <!-- Viewport with Floating Glass HUD -->
         <div class="content">
+          ${showFloatingTopBar ? html`
+            <div class="floating-top-bar">
+              ${cfg.levels > 1 ? html`
+                <div class="glass-dock">
+                  ${cfg.floors.map((f, i) => html`
+                    <button
+                      class="floor-btn ${this._currentFloorIndex === i && !this._showAllFloors ? 'active' : ''}"
+                      @click="${() => { this._showAllFloors = false; this._selectFloor(i); }}"
+                      title="${f.name}"
+                    >
+                      ${f.name}
+                    </button>
+                  `)}
+                  ${this._viewMode === '3D' ? html`
+                    <span class="dock-sep"></span>
+                    <button
+                      class="floor-btn ${this._showAllFloors ? 'active' : ''}"
+                      @click="${() => (this._showAllFloors = !this._showAllFloors)}"
+                      title="${this._showAllFloors ? t('card.showActiveFloor') : t('card.showAllFloors')}"
+                    >
+                      ${_uiSvg('floors', 13)} ${t('card.allFloors')}
+                    </button>
+                  ` : ''}
+                </div>
+              ` : html`<span></span>`}
+
+              ${this._viewSubMode === 'devices' && this._showFiltersBar ? html`
+                <div class="glass-dock">
+                  ${FILTER_TYPES.map((f) => {
+                    const meta = FILTER_META[f] || FILTER_META.other;
+                    const count = summary.countsByType[f] || 0;
+                    const active = this._deviceFilters[f] !== false;
+                    return html`
+                      <button
+                        class="filter-chip ${active ? 'active' : ''}"
+                        style="--chip-color: ${meta.color}"
+                        @click="${() => {
+                          this._deviceFilters = { ...this._deviceFilters, [f]: !active };
+                        }}"
+                        title="${t(`common.entityType.${f}`)}"
+                      >
+                        <span class="filter-chip-icon">${_uiSvg(meta.icon, 12)}</span>
+                        <span>${t(`common.entityType.${f}`)}</span>
+                        ${count > 0 ? html`<span class="filter-chip-count">${count}</span>` : ''}
+                      </button>
+                    `;
+                  })}
+                </div>
+              ` : this._viewSubMode === 'heatmap' ? html`
+                <div class="glass-dock">
+                  ${_heatmapSensorTypes().map((opt) => html`
+                    <button
+                      class="floor-btn ${this._heatmapSensorType === opt.value ? 'active' : ''}"
+                      @click="${() => (this._heatmapSensorType = opt.value)}"
+                    >
+                      ${opt.label}
+                    </button>
+                  `)}
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+
           ${this._viewMode === "3D"
             ? (this._view3DReady
               ? html`<floorplan-view-3d
@@ -615,7 +1246,7 @@ export class FloorplanCard extends LitElement {
                     @room-select="${this._handleRoomSelect}"
                     @webgl-error="${this._handleWebGLError}"
                   ></floorplan-view-3d>`
-              : html`<div style="display:flex;align-items:center;justify-content:center;height:100%;opacity:0.5">${t('card.loading3d')}</div>`)
+              : html`<div class="loading-3d"><div class="spinner"></div><span>${t('card.loading3d')}</span></div>`)
             : this._viewMode === "PIXEL"
               ? html`<floorplan-view-pixel
                     .config="${floorConfig}"
@@ -646,70 +1277,115 @@ export class FloorplanCard extends LitElement {
 
           ${this._viewSubMode === 'heatmap' ? html`
             <div class="heatmap-legend" aria-hidden="true">
-              <span>${legend.min}${legend.unit}</span>
-              <div class="heatmap-legend-bar" style="background: ${legend.gradient}"></div>
-              <span>${legend.max}${legend.unit}</span>
+              <span class="heatmap-legend-title">${_heatmapSensorTypes().find((s) => s.value === this._heatmapSensorType)?.label}</span>
+              <div class="heatmap-legend-row">
+                <span>${legend.min}${legend.unit}</span>
+                <div class="heatmap-legend-bar" style="background: ${legend.gradient}"></div>
+                <span>${legend.max}${legend.unit}</span>
+              </div>
             </div>
           ` : ''}
-        </div>
 
-        <div class="details ${this._selectedRoom ? "open" : ""}">
-          <div class="details-header">
-            <h3>${this._selectedRoom?.name}</h3>
-            <button
-              class="close-btn"
-              @click="${() => (this._selectedRoom = null)}"
-              aria-label="${t('common.cancel')}"
-            >
-              ${icons.close}
-            </button>
-          </div>
+          <!-- Modern Frosted-Glass Room Details Drawer -->
+          <div class="details ${this._selectedRoom ? "open" : ""}">
+            <div class="details-header">
+              <div class="room-heading">
+                <span class="room-color-dot" style="background:${this._selectedRoom?.color || '#38bdf8'}"></span>
+                <div style="min-width:0">
+                  <h3>${this._selectedRoom?.name}</h3>
+                  ${this._selectedRoom ? html`
+                    <div class="room-meta">
+                      <span class="room-chip">${t('card.activeCount', { active: roomActiveCount, total: roomEntities.length })}</span>
+                      ${roomTempEnt ? html`
+                        <span class="room-chip" style="color:#38bdf8">${this._formatEntityState(statesObj[roomTempEnt.entity_id])}</span>
+                      ` : ''}
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+              <button
+                class="close-btn"
+                @click="${() => (this._selectedRoom = null)}"
+                aria-label="${t('common.cancel')}"
+              >
+                ${icons.close}
+              </button>
+            </div>
 
-          <div class="details-body">
-            ${this._selectedRoom
-              ? html`
-                  ${floorConfig.entities
-                    .filter((e) => e.room === this._selectedRoom.id)
-                    .map((e) => {
+            ${roomLights.length > 0 ? html`
+              <div class="room-quick-bar">
+                <button
+                  class="quick-action-btn ${roomLightsOn > 0 ? 'off' : ''}"
+                  @click="${() => this._toggleRoomLights(roomLights, roomLightsOn === 0)}"
+                >
+                  ${_uiSvg('light', 14)}
+                  ${roomLightsOn > 0 ? t('card.allLightsOff') : t('card.allLightsOn')}
+                </button>
+              </div>
+            ` : ''}
+
+            <div class="details-body">
+              ${this._selectedRoom
+                ? html`
+                    ${roomEntities.map((e) => {
                       const stateObj = statesObj[e.entity_id];
                       const isActive = isEntityActive(stateObj);
-                      const isUnavailable = !stateObj || stateObj.state === 'unavailable' || stateObj.state === 'unknown';
+                      const accent = this._getEntityAccent(e, stateObj);
+                      const toggleable = this._isToggleable(e);
+                      const isLightOn = e.type === 'light' && isActive && typeof stateObj?.attributes?.brightness === 'number';
+                      const brightnessPct = isLightOn ? Math.round((stateObj.attributes.brightness / 255) * 100) : null;
+
                       return html`
-                        <div class="entity-row"
+                        <div
+                          class="entity-card ${isActive ? 'active' : ''}"
+                          style="--ent-accent: ${accent}"
                           @click="${() => this._openMoreInfo(e.entity_id)}"
-                          style="cursor: pointer;"
                         >
-                          <span class="entity-name">
-                            <span
-                              class="icon"
-                              style="color:${isActive ? "#fbbf24" : (isUnavailable ? "#555" : "#aaa")}"
-                            >
-                              ${getIcon(e.entity_id, isActive)}
-                            </span>
-                            ${this._formatEntityName(e, stateObj)}
-                          </span>
-                          <span style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-                            <strong style="font-size:0.82rem">${this._formatEntityState(stateObj)}</strong>
-                            ${this._isToggleable(e)
+                          <div class="entity-top">
+                            <div class="entity-left">
+                              <span class="entity-icon-badge">
+                                ${getIcon(e.entity_id, isActive)}
+                              </span>
+                              <div class="entity-text">
+                                <span class="entity-title">${this._formatEntityName(e, stateObj)}</span>
+                                <span class="entity-state">
+                                  ${this._formatEntityState(stateObj)}${brightnessPct !== null ? ` · ${brightnessPct}%` : ''}
+                                </span>
+                              </div>
+                            </div>
+                            ${toggleable
                               ? html`<button
-                                  class="toggle-btn ${isActive ? 'on' : ''}"
+                                  class="ha-switch ${isActive ? 'on' : ''}"
+                                  role="switch"
+                                  aria-checked="${isActive}"
+                                  aria-label="${t('card.toggle')}"
                                   @click="${(ev) => { ev.stopPropagation(); this._toggleEntity(e); }}"
-                                  title="${t('card.toggle')}"
-                                >
-                                  ${isActive ? t('common.on') : t('common.off')}
-                                </button>`
-                              : ""}
-                          </span>
+                                ></button>`
+                              : ''}
+                          </div>
+
+                          ${isLightOn ? html`
+                            <div class="brightness-row" @click="${(ev) => ev.stopPropagation()}">
+                              <input
+                                class="brightness-slider"
+                                type="range"
+                                min="5"
+                                max="100"
+                                .value="${String(brightnessPct)}"
+                                @change="${(ev) => this._setLightBrightness(e, Number(ev.target.value))}"
+                              />
+                              <span class="brightness-pct">${brightnessPct}%</span>
+                            </div>
+                          ` : ''}
                         </div>
                       `;
                     })}
-                  ${floorConfig.entities.filter((e) => e.room === this._selectedRoom?.id).length === 0
-                    ? html`<div style="opacity:0.7; font-style:italic">
-                        ${t('card.noDevices')}
-                      </div>`
-                    : ""}
-                `
-              : ""}
+                    ${roomEntities.length === 0
+                      ? html`<div class="empty-room">${_uiSvg('devices', 24)}<span>${t('card.noDevices')}</span></div>`
+                      : ''}
+                  `
+                : ''}
+            </div>
           </div>
         </div>
       </div>
@@ -781,23 +1457,6 @@ if (!window.customCards.some((c) => c.type === "floorplan-card")) {
     name: t('card.name'),
     description: t('card.description'),
     preview: true,
-    documentationURL: "https://github.com/ajroas/ha-floorplan-card/blob/main/docs/CONFIG_FORMAT.md",
+    documentationURL: "https://github.com/AjRoAs/ha-floorplan-card/blob/main/docs/CONFIG_FORMAT.md",
   });
-}
-
-// --- Dev Mode Preview ---
-if (import.meta.env.DEV) {
-  const root = document.getElementById("root");
-  if (root) {
-    root.innerHTML = "";
-    root.style.width = "100%";
-    root.style.height = "100%";
-    root.style.display = "block";
-
-    const card = document.createElement("floorplan-card");
-    card.style.width = "100%";
-    card.style.height = "100%";
-    card.style.display = "block";
-    root.appendChild(card);
-  }
 }

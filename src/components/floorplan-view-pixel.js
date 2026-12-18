@@ -277,7 +277,7 @@ export class FloorplanViewPixel extends LitElement {
     }
     .px-badge {
       position: absolute;
-      top: 10px;
+      bottom: 50px;
       left: 12px;
       z-index: 6;
       padding: 4px 10px;

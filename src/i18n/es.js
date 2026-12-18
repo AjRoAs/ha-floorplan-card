@@ -62,6 +62,11 @@ export const es = {
   'card.pixel.rotateLeft': 'Rotar 90° izquierda',
   'card.pixel.rotateRight': 'Rotar 90° derecha',
   'card.pixel.togglePet': 'Mostrar/ocultar gatito pixel',
+  'card.filters': 'Filtros',
+  'card.allLightsOn': 'Encender luces',
+  'card.allLightsOff': 'Apagar luces',
+  'card.activeCount': '{active}/{total} activos',
+  'card.openDoors': '{count} abierta(s)',
 
   // ── Card: Errors ─────────────────────────────────────────────────────────
   'card.error.configRequired': 'Floorplan Card: configuración requerida.',
