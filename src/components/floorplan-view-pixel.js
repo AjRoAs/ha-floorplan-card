@@ -1566,6 +1566,25 @@ export class FloorplanViewPixel extends LitElement {
         const [r, g, b] = st.attributes.rgb_color;
         col = `rgb(${r},${g},${b})`;
       }
+      const isTube = ent.light_type === 'tube';
+      if (isTube || ent.light_type === 'strip') {
+        // Linear fixture at real length along `rot`, like the 2D/3D views
+        const len = ent.length ?? (isTube ? DIMENSIONS.ENTITIES_3D.TUBE_LENGTH_DEFAULT : DIMENSIONS.ENTITIES_3D.STRIP_LENGTH_DEFAULT);
+        const a = ((ent.rot || 0) * Math.PI) / 180;
+        const end = this._project(ex + (Math.cos(a) * len) / 2, ez + (Math.sin(a) * len) / 2, 0, proj);
+        const dx = end.x - fx;
+        const dy = end.y - fy;
+        const lit = isActive ? (isTube ? '#f8fafc' : col) : '#64748b';
+        for (const off of [-step, 0, step]) {
+          this._pixelLine(ctx, px - dx, y - dy + off, px + dx, y + dy + off, off ? '#0f172a' : lit, step);
+        }
+        if (isActive) {
+          ctx.globalAlpha = 0.25;
+          this._pixelLine(ctx, px - dx, y - dy + 2 * step, px + dx, y + dy + 2 * step, lit, step);
+          ctx.globalAlpha = 1;
+        }
+        return;
+      }
       this._drawSprite(
         ctx,
         isActive ? SPRITE_BULB_ON : SPRITE_BULB_OFF,

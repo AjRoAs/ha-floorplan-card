@@ -233,7 +233,7 @@ interface EntityConfig {
       | 'projector' | 'vacuum' | 'vacuum_dock' | 'other'; // + más tipos: ver ENTITY_POSITION_DEFAULTS
   x?: number;
   z?: number;
-  height_offset?: number;  // fracción de la altura del muro (0-1, default 0.8)
+  height_offset?: number;  // fracción de la altura del muro (0-1, default 0.8; light_type tube/lamp usan su altura de montaje propia)
   rot?: number;            // rotación en grados
   name_override?: string;  // nombre visible en tooltip 2D (default: entity_id)
   icon?: string;           // id de icono personalizado

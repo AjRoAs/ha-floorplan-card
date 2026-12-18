@@ -383,6 +383,13 @@ describe('configResolver', () => {
       expect(result.height_offset).toBe(DIMENSIONS.ENTITY_POSITION_DEFAULTS.light.height_offset);
     });
 
+    it('keeps the light default height for legacy strip/spot, leaves tube/lamp to the 3D builder', () => {
+      const def = DIMENSIONS.ENTITY_POSITION_DEFAULTS.light.height_offset;
+      expect(resolveEntityPosition({ entity_id: 'light.s', type: 'light', light_type: 'strip' }).height_offset).toBe(def);
+      expect(resolveEntityPosition({ entity_id: 'light.p', type: 'light', light_type: 'spot' }).height_offset).toBe(def);
+      expect(resolveEntityPosition({ entity_id: 'light.t', type: 'light', light_type: 'tube' }).height_offset).toBeUndefined();
+    });
+
     it('uses type defaults for sensor', () => {
       const entity = { entity_id: 'sensor.temp', type: 'sensor' };
       const result = resolveEntityPosition(entity);
