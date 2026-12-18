@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { store } from '../state/editor-store.js';
 import { t } from '../../src/i18n/index.js';
 import { buildMockHass, getToggleableEntities, getSensorEntities } from '../utils/mock-hass.js';
+import { getHass, onHassChange } from '../ha/hass-context.js';
 
 const SYNC_DEBOUNCE_MS = 200;
 
@@ -82,6 +83,10 @@ export class PreviewPanel extends LitElement {
   async connectedCallback() {
     super.connectedCallback();
     store.addEventListener('change', this._onStoreChange);
+    this._offHass = onHassChange(() => {
+      if (this._cardEl && getHass()) this._cardEl.hass = getHass();
+      this.requestUpdate();
+    });
     await this._loadCard();
     this._updateEntityLists();
   }
@@ -89,13 +94,16 @@ export class PreviewPanel extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     store.removeEventListener('change', this._onStoreChange);
+    this._offHass?.();
     if (this._syncTimer) clearTimeout(this._syncTimer);
     if (this._cardEl) this._cardEl.removeEventListener('floorplan-select', this._handleFloorplanSelect);
   }
 
   async _loadCard() {
     try {
-      await import('../../src/main.js');
+      // Inside HA the card is already registered; re-importing by bare path would load the entry
+      // a second time when HACS serves it with a ?hacstag= query.
+      if (!customElements.get('floorplan-card')) await import('../../src/main.js');
       this._cardLoaded = true;
       await this.updateComplete;
       this._createCard();
@@ -194,7 +202,8 @@ export class PreviewPanel extends LitElement {
       // Config may be invalid while editing, that's OK
     }
 
-    this._cardEl.hass = buildMockHass(config, this._entityOverrides);
+    // Embedded in Home Assistant: real states; standalone: mock states
+    this._cardEl.hass = getHass() ?? buildMockHass(config, this._entityOverrides);
     this._syncSelectionToCard();
   }
 
@@ -238,7 +247,7 @@ export class PreviewPanel extends LitElement {
         ${!this._cardLoaded ? html`<div class="empty">${t('editor.preview.loading')}</div>` : ''}
       </div>
 
-      ${this._hasEntities ? html`
+      ${this._hasEntities && !getHass() ? html`
         <div class="entities-section">
           <div class="section-title">${t('editor.preview.mockStates')}</div>
           ${this._toggleables.map(ent => {

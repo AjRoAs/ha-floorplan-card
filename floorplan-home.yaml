@@ -1,183 +1,181 @@
-# Configuración personal — floorplan-card
-# Uso en Lovelace: type: custom:floorplan-card
-#   !include floorplan-home.yaml
-# O copia el contenido dentro de la definición de la tarjeta.
+# Example floorplan-card configuration (dashboard card YAML).
+# Paste it into a card ("Show code editor") or use the visual editor (✏️).
+# Door/window/entity entity_ids below are EXAMPLES: replace them with your own.
 
+type: custom:floorplan-card
 title: "Mi Hogar"
 north_offset: 90
 
-rooms:
-  - id: visitorRestroom
-    name: Baño Visitantes
-    color: "#e2e8f0"
-    points: [[398, 0], [275, 0], [275, 154], [398, 154]]
+floorplan:
+  rooms:
+    - id: visitorRestroom
+      name: Baño Visitantes
+      color: "#e2e8f0"
+      points: [[398, 0], [275, 0], [275, 154], [398, 154]]
 
-  - id: entry
-    name: Pasillo
-    color: "#e2e8f0"
-    points: [[0, 154], [398, 154], [398, 79], [872, 79], [872, 210], [498, 210], [498, 283], [0, 283]]
+    - id: entry
+      name: Pasillo
+      color: "#e2e8f0"
+      points: [[0, 154], [398, 154], [398, 79], [872, 79], [872, 210], [498, 210], [498, 283], [0, 283]]
 
-  - id: living
-    name: Living Comedor
-    color: "#e2e8f0"
-    points: [[872, 79], [1661, 79], [1661, 489], [1087, 489], [1087, 210], [872, 210]]
+    - id: living
+      name: Living Comedor
+      color: "#e2e8f0"
+      points: [[872, 79], [1661, 79], [1661, 489], [1087, 489], [1087, 210], [872, 210]]
 
-  - id: estar
-    name: Estar
-    color: "#cbd5e1"
-    points: [[754, 210], [834, 210], [834, 403], [1087, 403], [1087, 647], [754, 647]]
+    - id: estar
+      name: Estar
+      color: "#cbd5e1"
+      points: [[754, 210], [834, 210], [834, 403], [1087, 403], [1087, 647], [754, 647]]
 
-  - id: 2bath
-    name: Baño Secundario
-    color: "#94a3b8"
-    points: [[834, 210], [1087, 210], [1087, 403], [834, 403]]
+    - id: 2bath
+      name: Baño Secundario
+      color: "#94a3b8"
+      points: [[834, 210], [1087, 210], [1087, 403], [834, 403]]
 
-  - id: kitchen
-    name: Cocina
-    color: "#94a3b8"
-    points: [[498, 210], [754, 210], [754, 640], [658, 640], [658, 972], [474, 972], [474, 735], [484, 735], [484, 476], [498, 476]]
+    - id: kitchen
+      name: Cocina
+      color: "#94a3b8"
+      points: [[498, 210], [754, 210], [754, 640], [658, 640], [658, 972], [474, 972], [474, 735], [484, 735], [484, 476], [498, 476]]
 
-  - id: logia
-    name: Logia
-    color: "#94a3b8"
-    points: [[308, 972], [474, 972], [474, 735], [308, 735]]
-    open_walls: [0]
+    - id: logia
+      name: Logia
+      color: "#94a3b8"
+      points: [[308, 972], [474, 972], [474, 735], [308, 735]]
+      open_walls: [0]
 
-  - id: office
-    name: Oficina
-    color: "#94a3b8"
-    points: [[308, 735], [484, 735], [484, 475], [498, 475], [498, 403], [308, 403]]
+    - id: office
+      name: Oficina
+      color: "#94a3b8"
+      points: [[308, 735], [484, 735], [484, 475], [498, 475], [498, 403], [308, 403]]
 
-  - id: 3bath
-    name: Baño Oficina
-    color: "#94a3b8"
-    points: [[308, 283], [498, 283], [498, 403], [308, 403]]
+    - id: 3bath
+      name: Baño Oficina
+      color: "#94a3b8"
+      points: [[308, 283], [498, 283], [498, 403], [308, 403]]
 
-  - id: 2dorm
-    name: Dormitorio Secundario
-    color: "#94a3b8"
-    points: [[658, 972], [944, 972], [944, 647], [658, 647]]
+    - id: 2dorm
+      name: Dormitorio Secundario
+      color: "#94a3b8"
+      points: [[658, 972], [944, 972], [944, 647], [658, 647]]
 
-  - id: mdorm
-    name: Magdalenita
-    color: "#94a3b8"
-    points: [[944, 972], [1264, 972], [1264, 647], [944, 647]]
+    - id: mdorm
+      name: Magdalenita
+      color: "#94a3b8"
+      points: [[944, 972], [1264, 972], [1264, 647], [944, 647]]
 
-  - id: 1bath
-    name: Baño Principal
-    color: "#cbd5e1"
-    points: [[1661, 489], [1661, 647], [1388, 647], [1388, 489]]
+    - id: 1bath
+      name: Baño Principal
+      color: "#cbd5e1"
+      points: [[1661, 489], [1661, 647], [1388, 647], [1388, 489]]
 
-  - id: 1dorm
-    name: Dormitorio Principal
-    color: "#f8fafc"
-    points: [[1264, 972], [1661, 972], [1661, 647], [1388, 647], [1388, 567], [1085, 567], [1085, 647], [1264, 647], [1264, 972]]
+    - id: 1dorm
+      name: Dormitorio Principal
+      color: "#f8fafc"
+      points: [[1264, 972], [1661, 972], [1661, 647], [1388, 647], [1388, 567], [1085, 567], [1085, 647], [1264, 647], [1264, 972]]
 
-  - id: balcony_living
-    name: Balcón Living
-    color: "#d0d3cc"
-    points: [[1661, 79], [1661, 489], [1790, 489], [1790, 79]]
-    open_walls: [1, 2, 3]
+    - id: balcony_living
+      name: Balcón Living
+      color: "#d0d3cc"
+      points: [[1661, 79], [1661, 489], [1790, 489], [1790, 79]]
+      open_walls: [1, 2, 3]
 
-  - id: balcony_dorm
-    name: Balcón Dormitorio
-    color: "#d0d3cc"
-    points: [[1661, 972], [1661, 647], [1790, 647], [1790, 972]]
-    open_walls: [1, 2, 3]
+    - id: balcony_dorm
+      name: Balcón Dormitorio
+      color: "#d0d3cc"
+      points: [[1661, 972], [1661, 647], [1790, 647], [1790, 972]]
+      open_walls: [1, 2, 3]
 
-windows:
-  - x: 1661
-    z: 284
-    w: 410
-    height_percent: 100
-    y: 0
-    rot: 90
+  windows:
+    - x: 1661
+      z: 284
+      w: 410
+      height_percent: 100
+      y: 0
+      rot: 90
 
-  - x: 1661
-    z: 810
-    w: 325
-    height_percent: 100
-    y: 0
-    rot: 90
+    - x: 1661
+      z: 810
+      w: 325
+      height_percent: 100
+      y: 0
+      rot: 90
 
-  - x: 1462
-    z: 972
-    w: 150
-    rot: 0
+    - x: 1462
+      z: 972
+      w: 150
+      rot: 0
 
-  - x: 1661
-    z: 400
-    w: 80
-    rot: 90
+    - x: 1100
+      z: 972
+      w: 120
+      rot: 0
 
-  - x: 1100
-    z: 972
-    w: 120
-    rot: 0
+    - x: 800
+      z: 972
+      w: 120
+      rot: 0
 
-  - x: 800
-    z: 972
-    w: 120
-    rot: 0
+    - x: 383.5
+      z: 972
+      w: 151
+      height_percent: 100
+      y: 0
+      rot: 0
 
-  - x: 383.5
-    z: 972
-    w: 151
-    height_percent: 100
-    y: 0
-    rot: 0
+    - x: 474
+      z: 932
+      w: 80
+      height_percent: 100
+      y: 0
+      rot: 90
 
-  - x: 474
-    z: 932
-    w: 80
-    height_percent: 100
-    y: 0
-    rot: 90
+    - x: 474
+      z: 810
+      w: 146
+      height_percent: 60
+      y: 100
+      rot: 90
 
-  - x: 474
-    z: 810
-    w: 146
-    height_percent: 60
-    y: 100
-    rot: 90
+    - x: 1661
+      z: 400
+      w: 80
+      h: 120
+      y: 0
+      rot: 90
+      entities:
+        - cover.living_balcony
+        - binary_sensor.living_balcony
 
-  - x: 1661
-    z: 400
-    w: 80
-    h: 120
-    y: 0
-    rot: 90
-    entities:
-      - cover.living_balcony
-      - binary_sensor.living_balcony
+  doors:
+    - x: 100
+      z: 283
+      w: 90
+      h: 210
+      rot: 0
+      entities:
+        - binary_sensor.entry_door
 
-doors:
-  - x: 100
-    z: 283
-    w: 90
-    h: 210
-    rot: 0
-    entities:
-      - binary_sensor.entry_door
+    - x: 872
+      z: 150
+      w: 90
+      h: 210
+      rot: 90
+      swing: "out"
+      entities:
+        - binary_sensor.living_door
 
-  - x: 872
-    z: 150
-    w: 90
-    h: 210
-    rot: 90
-    swing: "out"
-    entities:
-      - binary_sensor.living_door
+    - x: 498
+      z: 600
+      w: 80
+      h: 210
+      rot: 90
+      swing: "in"
+      entities:
+        - binary_sensor.kitchen_door
 
-  - x: 498
-    z: 600
-    w: 80
-    h: 210
-    rot: 90
-    swing: "in"
-    entities:
-      - binary_sensor.kitchen_door
-
+# EXAMPLE entity_ids: replace them with your own (Developer tools → States).
+# Entities without x/z are spread automatically inside their room.
 entities:
   - entity_id: light.living_main
     room: living

@@ -4,6 +4,30 @@ All notable changes to the project are documented here.
 
 ---
 
+## [1.1.0] — 2026-12-18
+
+### Added
+- Editor visual integrado en Lovelace (`getConfigElement()` → `floorplan-card-editor`), con `hass`
+  real, selector de entidades por área, inferencia de `type` y modo pantalla completa.
+- Asistente: vincular salas con áreas (`rooms[].area_id`), agregar entidades del área, sugerencias
+  de `cover`/`binary_sensor` para puertas y ventanas.
+- `default_view` opcional (`2d`/`3d`/`pixel`).
+- Posicionamiento automático sin solapes para entidades sin `x`/`z` (polo de inaccesibilidad en salas L/U).
+- `setConfig` acepta `rooms`/`doors`/`windows`/`floors`/`aesthetics` en la raíz (los mueve a `floorplan:` con aviso).
+- Editor: arrastrar puertas/ventanas con snap a cualquier muro.
+- CI (tests + build + check de bundle), release por tag y validación HACS.
+
+### Changed
+- Three.js y la vista 3D en un chunk diferido; carga inicial 2D ≈ 250 kB.
+- `hacs.json` solo con campos de plugin; `engines.node` según Vite 8/Vitest 5/jsdom 31.
+
+### Fixed
+- Ángulos de puerta (hoja, arco y sentido) coherentes entre 2D, editor, Pixel y 3D; rotación de
+  entidades, cámaras y escaleras alineada entre vistas.
+- `floorplan-home.yaml`: anidado bajo `floorplan:` y ventana duplicada eliminada.
+
+---
+
 ## [Unreleased] — 2026-05-27 (batch 4)
 
 ### Refactor — Reorganización de assets (`src/assets/`)

@@ -3,6 +3,8 @@ import { store } from '../state/editor-store.js';
 import { hitAny, hitEntitiesInRect, hitDoorsInRect, hitWindowsInRect, hitRoomsInRect, hitVerticesInRect, hitWallsInRect, hitAestheticsInRect } from '../utils/hit-test.js';
 import { snapToGridIfEnabled } from '../utils/snap.js';
 import { stageToContent } from '../utils/geometry.js';
+import { snapOpeningToWall } from '../utils/wall-detector.js';
+import { DOOR_WIDTH, WINDOW_WIDTH } from '../constants.js';
 
 export class SelectTool {
   constructor(stage, layer, marqueeLayer = null) {
@@ -105,6 +107,8 @@ export class SelectTool {
       }
 
       // Normal mode: select + start drag in content space
+      this._openingRaw = null;
+      this._openingOnWall = false;
       this.draggedSelection = hit;
       this.isDragging = true;
       this.dragStart = { ...contentPos };
@@ -206,18 +210,8 @@ export class SelectTool {
           r.id === room.id ? { ...r, points: updatedPoints } : r
         )
       });
-    } else if (this.draggedSelection.type === 'door') {
-      const doors = [...config.doors];
-      const d = doors[this.draggedSelection.index];
-      if (!d) return;
-      doors[this.draggedSelection.index] = { ...d, x: d.x + dx, z: d.z + dy };
-      store.setConfig({ doors });
-    } else if (this.draggedSelection.type === 'window') {
-      const windows = [...config.windows];
-      const w = windows[this.draggedSelection.index];
-      if (!w) return;
-      windows[this.draggedSelection.index] = { ...w, x: w.x + dx, z: w.z + dy };
-      store.setConfig({ windows });
+    } else if (this.draggedSelection.type === 'door' || this.draggedSelection.type === 'window') {
+      this._dragOpening(this.draggedSelection, dx, dy, config);
     } else if (this.draggedSelection.type === 'entity') {
       const entities = config.entities.map((ent, idx) =>
         idx === this.draggedSelection.index
@@ -253,6 +247,42 @@ export class SelectTool {
     }
 
     this.dragStart = { ...contentPos };
+  }
+
+  /**
+   * Doors/windows slide along any room wall: the raw drag position is tracked separately so the
+   * opening can leave a wall again, and while near a wall it is projected onto it and re-oriented.
+   */
+  _dragOpening(sel, dx, dy, config) {
+    const isDoor = sel.type === 'door';
+    const key = isDoor ? 'doors' : 'windows';
+    const list = [...(config[key] || [])];
+    const item = list[sel.index];
+    if (!item) return;
+
+    const rot = item.rot ?? 0;
+    const rad = (rot * Math.PI) / 180;
+    const offset = typeof item.offset === 'number' ? item.offset : 0;
+    // Track the rendered centre (x,z + offset along the wall), unsnapped
+    if (!this._openingRaw) {
+      this._openingRaw = { x: item.x + Math.cos(rad) * offset, y: item.z + Math.sin(rad) * offset };
+    }
+    this._openingRaw = { x: this._openingRaw.x + dx, y: this._openingRaw.y + dy };
+
+    const invScale = 1 / Math.max(this.stage.scaleX(), 0.15);
+    const width = item.w || (isDoor ? DOOR_WIDTH : WINDOW_WIDTH);
+    const snap = snapOpeningToWall(config.rooms, this._openingRaw, width, rot, 40 * Math.max(1, invScale));
+
+    let next;
+    if (snap) {
+      const r = (snap.rot * Math.PI) / 180;
+      next = { ...item, x: Math.round(snap.x - Math.cos(r) * offset), z: Math.round(snap.z - Math.sin(r) * offset), rot: snap.rot };
+    } else {
+      next = { ...item, x: this._openingRaw.x - Math.cos(rad) * offset, z: this._openingRaw.y - Math.sin(rad) * offset };
+    }
+    this._openingOnWall = Boolean(snap);
+    list[sel.index] = next;
+    store.setConfig({ [key]: list });
   }
 
   handleMouseUp(e) {
@@ -321,7 +351,10 @@ export class SelectTool {
     // Normal drag end with snap
     if (this.isDragging && this.draggedSelection) {
       const { grid } = store.getState().ui;
-      if (grid.snap) {
+      const isOpening = this.draggedSelection.type === 'door' || this.draggedSelection.type === 'window';
+      if (isOpening && this._openingOnWall) {
+        // already wall-snapped; grid snapping would pull it off the wall
+      } else if (grid.snap) {
         this._snapDraggedSelection();
       } else if (this.draggedSelection.type === 'entity') {
         const config = store.getState().config;
@@ -334,6 +367,8 @@ export class SelectTool {
       }
     }
     this._clearAlignGuides();
+    this._openingRaw = null;
+    this._openingOnWall = false;
     if (this._didPushHistory) {
       store.endTransaction();
       this._didPushHistory = false;

@@ -6,10 +6,45 @@ El editor visual permite diseñar el plano de tu casa sin escribir YAML a mano. 
 
 ## Acceso
 
+Hay dos formas de usar el mismo editor:
+
+1. **Integrado en Home Assistant (recomendado).** Instala la tarjeta desde HACS, añádela al
+   dashboard desde el selector de tarjetas y pulsa ✏️. El editor se abre dentro del diálogo de
+   Lovelace con tus entidades reales. Los cambios se reflejan en la vista previa de HA; pulsa
+   **Guardar** en el diálogo para almacenarlos en el dashboard.
+2. **Standalone (desarrollo / sin HA).** Usa estados simulados (mock-hass):
+
 ```bash
 pnpm dev:editor
 # Abre: http://localhost:5173/editor/
 ```
+
+---
+
+## Editor integrado en Lovelace
+
+- **Pantalla completa:** botón «Abrir editor a pantalla completa» sobre el lienzo (usa la
+  Fullscreen API; en navegadores sin ella, ocupa toda la ventana). Mismo estado, mismo `hass`.
+- **Selector de entidades:** el campo «ID de Entidad» sugiere las entidades reales agrupadas
+  por área (`Área · Nombre`). Al elegir una, el `type` se infiere del dominio y `device_class`:
+  `light`, `camera`, `climate`, `sensor`, `cover` (persiana; `garage` → puerta de garaje,
+  `gate` → portón), `binary_sensor` motion/occupancy/presence → sensor de movimiento,
+  door/window/opening → sensor de apertura, `media_player` tv/speaker, `lock`, `vacuum`, etc.
+- **Vista previa** con estados reales (sin controles de simulación).
+- **Sin autoguardado local:** la persistencia es la de Lovelace. Las claves que el editor no
+  conoce (p. ej. `view_layout`, `grid_options`, `card_mod`) se conservan al guardar.
+- **Carga diferida:** el código del editor (Konva, CodeMirror) solo se descarga al abrir ✏️.
+
+### Asistente de auto-poblado
+
+- **Vincular salas con áreas de HA** (propiedades del proyecto, sin selección): asigna `area_id`
+  a las salas sin área cuyo nombre o id coincide con el de un área (ignora mayúsculas y tildes).
+- **Área de Home Assistant** (propiedades de la sala): elige el área a mano.
+- **Agregar entidades del área**: inserta las luces, sensores de temperatura, cámaras y clima del
+  área que aún no están en el plano, repartidos dentro del polígono sin solaparse entre sí ni con
+  las entidades ya colocadas.
+- **Puertas y ventanas**: bajo «Entidades» aparecen sugerencias de `cover.*` y `binary_sensor`
+  de puerta/ventana de las salas a ambos lados de la abertura; un clic las vincula.
 
 ---
 
@@ -194,13 +229,15 @@ Si importas un plano con medidas desconocidas:
 
 ## Auto-guardado
 
-El editor guarda automáticamente cada 5 segundos en `localStorage`. Al recargar la página, recupera el último estado. Las imágenes de fondo se persisten en IndexedDB (una imagen por piso).
+Solo en el editor standalone (el integrado guarda vía Lovelace). El editor guarda automáticamente cada 5 segundos en `localStorage`. Al recargar la página, recupera el último estado. Las imágenes de fondo se persisten en IndexedDB (una imagen por piso).
 
 Para empezar desde cero: botón **Nuevo** en la toolbar.
 
 ---
 
-## Exportar a Home Assistant
+## Exportar a Home Assistant (editor standalone)
+
+Con el editor integrado no hace falta: pulsa **Guardar** en el diálogo de Lovelace.
 
 1. Pestaña **YAML** → botón **Copiar** o **Descargar**.
 2. En tu Lovelace, edita el dashboard en modo YAML.

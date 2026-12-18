@@ -56,3 +56,51 @@ function projectPointToSegment(point, segStart, segEnd) {
   
   return { point: { x: projX, y: projY }, distance };
 }
+
+/**
+ * Snap a door/window being dragged onto the nearest wall of any room.
+ * - centre is projected onto the wall and clamped so the opening (width w) fits the segment
+ * - rotation follows the wall; of the two wall directions (θ, θ+180) the one closest to the
+ *   current rotation is kept, so the swing side / outside face doesn't flip while sliding
+ * @param {Array} rooms
+ * @param {{x:number,y:number}} point - raw (unsnapped) drag position of the opening centre
+ * @param {number} width - opening width (cm)
+ * @param {number} currentRot - current rotation in degrees
+ * @param {number} [maxDistance=40]
+ * @returns {{x:number, z:number, rot:number, roomId:string, segmentIndex:number}|null}
+ */
+export function snapOpeningToWall(rooms, point, width, currentRot = 0, maxDistance = 40) {
+  let best = null;
+  let bestDist = maxDistance;
+  for (const room of rooms || []) {
+    const pts = room.points || [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      if (len < 1) continue;
+      const raw = ((point.x - a[0]) * dx + (point.y - a[1]) * dy) / (len * len);
+      const dist = Math.hypot(point.x - (a[0] + raw * dx), point.y - (a[1] + raw * dy));
+      if (raw < -0.05 || raw > 1.05 || dist >= bestDist) continue;
+      const margin = Math.min(0.5, width / 2 / len);
+      const t = Math.max(margin, Math.min(1 - margin, raw));
+      bestDist = dist;
+      best = { a, dx, dy, t, roomId: room.id, segmentIndex: i };
+    }
+  }
+  if (!best) return null;
+
+  const wallDeg = ((Math.atan2(best.dy, best.dx) * 180) / Math.PI + 360) % 360;
+  const flipped = (wallDeg + 180) % 360;
+  const angDist = (r) => Math.abs((((r - currentRot) % 360) + 540) % 360 - 180);
+  const rot = Math.round(angDist(wallDeg) <= angDist(flipped) ? wallDeg : flipped) % 360;
+  return {
+    x: Math.round(best.a[0] + best.t * best.dx),
+    z: Math.round(best.a[1] + best.t * best.dy),
+    rot,
+    roomId: best.roomId,
+    segmentIndex: best.segmentIndex,
+  };
+}

@@ -11,6 +11,7 @@ vi.mock('konva', () => {
       Line: class extends MockShape { constructor(p) { super(p); this._type = 'Line'; } },
       Circle: class extends MockShape { constructor(p) { super(p); this._type = 'Circle'; } },
       Arc: class extends MockShape { constructor(p) { super(p); this._type = 'Arc'; } },
+      Path: class extends MockShape { constructor(p) { super(p); this._type = 'Path'; } },
       Group: class {
         constructor() { this.children = []; }
         add(child) { this.children.push(child); }
@@ -108,19 +109,19 @@ describe('graphics-konva.js', () => {
       expect(groupIn.children.length).toBeGreaterThan(0);
       expect(groupOut.children.length).toBeGreaterThan(0);
       // The arc positions differ between swing in and out
-      const arcIn = groupIn.children.find(c => c._type === 'Arc');
-      const arcOut = groupOut.children.find(c => c._type === 'Arc');
+      const arcIn = groupIn.children.find(c => c._type === 'Path');
+      const arcOut = groupOut.children.find(c => c._type === 'Path');
       expect(arcIn).toBeDefined();
       expect(arcOut).toBeDefined();
-      // Different start angles for in vs out
-      expect(arcIn.rotation).not.toBe(arcOut.rotation);
+      // Arcs sit on opposite sides of the wall for in vs out
+      expect(arcIn.data).not.toBe(arcOut.data);
     });
 
     it('renders correct shape types for single door (swing in)', () => {
       renderDoorKonva(group, 'single', 90, 15, { swing: 'in' });
       const types = group.children.map(c => c._type);
       expect(types).toContain('Rect');
-      expect(types).toContain('Arc');
+      expect(types).toContain('Path');
     });
 
     it('renders correct shape types for sliding door', () => {
@@ -181,7 +182,7 @@ describe('graphics-konva.js', () => {
     it('renders french window with arcs', () => {
       renderWindowKonva(group, 'french', 150, 15);
       const types = group.children.map(c => c._type);
-      expect(types).toContain('Arc');
+      expect(types).toContain('Path');
     });
 
     it('renders sliding window with polygon arrows', () => {
@@ -201,7 +202,7 @@ describe('graphics-konva.js', () => {
     it('renders casement window with arc', () => {
       renderWindowKonva(group, 'casement', 150, 15);
       const types = group.children.map(c => c._type);
-      expect(types).toContain('Arc');
+      expect(types).toContain('Path');
     });
   });
 });

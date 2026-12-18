@@ -1,0 +1,98 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Floorplan Card – HA editor harness</title>
+<style>
+  body { margin: 0; font-family: sans-serif; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px;
+         background: var(--bg, #fafafa); color: var(--fg, #111); }
+  body.dark { --bg: #111; --fg: #eee; --card-background-color: #1c1c1c; --primary-text-color: #e1e1e1;
+              --secondary-text-color: #9b9b9b; --divider-color: #333; }
+  #preview { height: 480px; }
+  pre { max-height: 240px; overflow: auto; font-size: 11px; background: #0001; }
+</style>
+</head>
+<body>
+<div><h3>Editor (getConfigElement)</h3><div id="editor"></div></div>
+<div><h3>Card preview</h3><div id="preview"></div><h4>Saved config (config-changed)</h4><pre id="out"></pre></div>
+<script type="module">
+  // Mimics HA: plugin URL with ?hacstag, frozen configs, hass with registries, config-changed -> setConfig
+  const params = new URLSearchParams(location.search);
+  const base = params.get('base') === 'local' ? '/local/floorplan' : '/hacsfiles/ha-floorplan-card';
+  if (params.get('dark') === '1') document.body.classList.add('dark');
+  // ?w=500 mimics the narrow editor column of HA's card dialog
+  if (params.get('w')) document.body.style.gridTemplateColumns = `${params.get('w')}px 1fr`;
+  // Long main-thread tasks are logged so hangs show up in the console
+  new PerformanceObserver((list) => list.getEntries().forEach((e) => {
+    if (e.duration > 200) console.warn(`[harness] long task ${Math.round(e.duration)} ms`);
+  })).observe({ type: 'longtask', buffered: true });
+  await import(`${base}/floorplan-card.js?hacstag=1234567`);
+  await customElements.whenDefined('floorplan-card');
+
+  const st = (state, attrs) => ({ state, attributes: attrs, last_changed: '', last_updated: '' });
+  const hass = {
+    language: params.get('lang') || 'es',
+    locale: { language: params.get('lang') || 'es' },
+    themes: { darkMode: params.get('dark') === '1' },
+    states: {
+      'light.salon': st('on', { friendly_name: 'Luz salón', brightness: 200 }),
+      'light.salon_lampara': st('off', { friendly_name: 'Lámpara salón' }),
+      'sensor.salon_temperatura': st('22.4', { friendly_name: 'Temp salón', device_class: 'temperature', unit_of_measurement: '°C' }),
+      'camera.salon': st('idle', { friendly_name: 'Cámara salón' }),
+      'climate.salon': st('heat', { friendly_name: 'Clima salón', current_temperature: 21, temperature: 22 }),
+      'cover.salon_persiana': st('open', { friendly_name: 'Persiana salón', device_class: 'blind' }),
+      'binary_sensor.puerta_entrada': st('off', { friendly_name: 'Puerta entrada', device_class: 'door' }),
+      'binary_sensor.salon_ventana': st('off', { friendly_name: 'Ventana salón', device_class: 'window' }),
+      'light.cocina': st('on', { friendly_name: 'Luz cocina' }),
+    },
+    areas: { salon: { area_id: 'salon', name: 'Salón' }, cocina: { area_id: 'cocina', name: 'Cocina' },
+             entrada: { area_id: 'entrada', name: 'Entrada' } },
+    devices: { d1: { id: 'd1', area_id: 'salon' } },
+    entities: {
+      'light.salon': { entity_id: 'light.salon', area_id: 'salon' },
+      'light.salon_lampara': { entity_id: 'light.salon_lampara', device_id: 'd1' },
+      'sensor.salon_temperatura': { entity_id: 'sensor.salon_temperatura', device_id: 'd1' },
+      'camera.salon': { entity_id: 'camera.salon', area_id: 'salon' },
+      'climate.salon': { entity_id: 'climate.salon', device_id: 'd1' },
+      'cover.salon_persiana': { entity_id: 'cover.salon_persiana', area_id: 'salon' },
+      'binary_sensor.puerta_entrada': { entity_id: 'binary_sensor.puerta_entrada', area_id: 'entrada' },
+      'binary_sensor.salon_ventana': { entity_id: 'binary_sensor.salon_ventana', area_id: 'salon' },
+      'light.cocina': { entity_id: 'light.cocina', area_id: 'cocina' },
+    },
+    callService: async (...args) => console.log('callService', ...args),
+    callWS: async () => ({}),
+  };
+  window.__hass = hass;
+
+  const deepFreeze = (o) => { if (o && typeof o === 'object') { Object.values(o).forEach(deepFreeze); Object.freeze(o); } return o; };
+  const Card = customElements.get('floorplan-card');
+  const stub = Card.getStubConfig(hass);
+  if (params.get('view')) stub.default_view = params.get('view');
+  let config = deepFreeze({ type: 'custom:floorplan-card', ...stub });
+
+  const card = document.createElement('floorplan-card');
+  card.style.cssText = 'display:block;height:100%';
+  card.setConfig(config);
+  card.hass = hass;
+  document.getElementById('preview').appendChild(card);
+
+  if (params.get('editor') !== '0') {
+    const editor = await Card.getConfigElement();
+    editor.hass = hass;
+    editor.setConfig(config);
+    document.getElementById('editor').appendChild(editor);
+    const out = document.getElementById('out');
+    out.textContent = JSON.stringify(config, null, 1);
+    window.__events = [];
+    editor.addEventListener('config-changed', (ev) => {
+      window.__events.push(ev.detail.config);
+      config = deepFreeze(structuredClone(ev.detail.config));
+      out.textContent = JSON.stringify(config, null, 1);
+      card.setConfig(config);
+      editor.setConfig(config);
+    });
+    window.__getConfig = () => config;
+  }
+</script>
+</body>
+</html>

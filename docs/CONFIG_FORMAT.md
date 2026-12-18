@@ -90,6 +90,43 @@ entities:
     room: living   # distribuido automáticamente al piso correcto
 ```
 
+### Campos opcionales (v1.1.0)
+
+Todos son opcionales; una config sin ellos se ve igual que antes.
+
+| Campo | Dónde | Descripción |
+|-------|-------|-------------|
+| `default_view` | raíz | Vista inicial: `2d`, `3d` o `pixel`. Sin él: `3d`. Con `2d` la tarjeta no descarga Three.js hasta que el usuario cambie a 3D. |
+| `area_id` | `floorplan.rooms[]` | Área de Home Assistant vinculada a la sala. La tarjeta lo ignora al renderizar; el editor lo usa para el asistente de auto-poblado. |
+
+```yaml
+type: custom:floorplan-card
+default_view: 2d
+floorplan:
+  rooms:
+    - id: living
+      name: Salón
+      area_id: salon          # opcional
+      points: [[0,0],[400,0],[400,300],[0,300]]
+```
+
+### Posicionamiento automático de entidades
+
+Una entidad con `room` pero **sin `x` ni `z`** se coloca automáticamente dentro del polígono de su sala:
+
+- Las entidades sin coordenadas de una misma sala se reparten sin solaparse (muestreo
+  max-min / farthest-point, determinista: misma config → mismas posiciones).
+- La primera ocupa el centro interior de la sala. En salas en L/U, donde el centroide cae
+  fuera, se usa el polo de inaccesibilidad (el punto interior más alejado de los muros).
+- Entidades con `x`/`z` explícitos no se mueven.
+- Al editar con el editor visual, las posiciones automáticas se fijan como `x`/`z` explícitos.
+
+### Claves en la raíz (compatibilidad)
+
+Si `rooms`, `doors`, `windows`, `floors` o `aesthetics` aparecen en la raíz de la tarjeta (sin
+`floorplan:`), la tarjeta los mueve bajo `floorplan:` y muestra un aviso en consola. Si ya existe
+la misma clave bajo `floorplan:`, gana la anidada. El editor visual siempre guarda el formato anidado.
+
 **Formato floorplan-only** (exportado por el editor e importadores):
 
 ```yaml
@@ -511,7 +548,8 @@ En lugar de pestañas separadas (luces, clima, cámaras), la tarjeta ofrece:
 
 ## 10. Uso en Lovelace
 
-En el dashboard de Lovelace se incluye la tarjeta así:
+La forma recomendada es el editor visual integrado: añade la tarjeta desde el selector de
+tarjetas y pulsa ✏️ (ver `EDITOR_GUIDE.md`). También se puede escribir el YAML a mano:
 
 ```yaml
 # En ui-lovelace.yaml o en el editor

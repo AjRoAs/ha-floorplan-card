@@ -7,6 +7,7 @@ import { passesDeviceFilter, isHeatmapRelevant } from '../utils/filterUtils';
 import { getHeatmapColor } from '../utils/luts';
 import { findExteriorSensorValue, calculateHeatmapGradientColors, isDoorOpen, isEntityActive } from '../utils/floorplanLogic';
 import { buildFloorplan } from '../scene/SceneBuilder';
+import { doorLeafAngle } from '../assets/models3d/doors.js';
 import { t } from '../i18n/index.js';
 import { getThemeColors, updateThemeColors, updateSunPosition, updateLightsState, createBackdropTexture, createGroundGridTexture } from '../scene/LightingManager';
 import { updateWallObstructions } from '../scene/WallManager';
@@ -886,10 +887,7 @@ export class FloorplanView3D extends LitElement {
         if (doorType === 'double') {
           doorGroup.children.forEach((child) => {
             if (child.userData?.type !== 'door-pivot') return;
-            const isRight = child.userData.side === 'right';
-            const openAngle = swingOut ? (isRight ? -Math.PI / 2 : Math.PI / 2) : (isRight ? Math.PI / 2 : -Math.PI / 2);
-            const closedAngle = swingOut ? (isRight ? -Math.PI / 18 : Math.PI / 18) : (isRight ? Math.PI / 18 : -Math.PI / 18);
-            child.rotation.y = isOpen ? openAngle : closedAngle;
+            child.rotation.y = doorLeafAngle(child.userData.side === 'right', swingOut, isOpen);
           });
         } else if (doorType === 'folding') {
           doorGroup.children.forEach((child) => {
@@ -909,9 +907,7 @@ export class FloorplanView3D extends LitElement {
         } else {
           const pivot = doorGroup.children.find((child) => child.userData?.type === 'door-pivot');
           if (pivot) {
-            const openAngle = swingOut ? Math.PI / 2 : -Math.PI / 2;
-            const closedAngle = swingOut ? Math.PI / 18 : -Math.PI / 18;
-            pivot.rotation.y = isOpen ? openAngle : closedAngle;
+            pivot.rotation.y = doorLeafAngle(false, swingOut, isOpen);
           }
         }
       });

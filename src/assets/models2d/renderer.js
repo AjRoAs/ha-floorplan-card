@@ -2,6 +2,7 @@ import { svg } from 'lit';
 import { COLORS } from '../../constants.js';
 import { getDoorSymbol } from './doors.js';
 import { getWindowSymbol } from './windows.js';
+import { arcPath } from './arc.js';
 
 // ─── Color Resolution ────────────────────────────────────────────────────────
 
@@ -104,7 +105,7 @@ function _renderShape(shape, colorMap) {
         stroke-dasharray="${dash}" opacity="${opacity ?? 1}" />`;
 
     case 'arc':
-      return svg`<path d="${_arcPath(shape.cx, shape.cy, shape.r, shape.startAngle, shape.endAngle)}"
+      return svg`<path d="${arcPath(shape.cx, shape.cy, shape.r, shape.startAngle, shape.endAngle)}"
         fill="${fill}" stroke="${stroke}"
         stroke-width="${sw || 1}" stroke-dasharray="${dash}"
         opacity="${opacity ?? 1}" />`;
@@ -138,19 +139,3 @@ function _pointsStr(pts) {
   return pairs.join(' ');
 }
 
-/**
- * Generate SVG arc path from center, radius, start/end angles (degrees).
- * 0° = right (3 o'clock), angles increase clockwise in screen coords.
- */
-function _arcPath(cx, cy, r, startDeg, endDeg) {
-  const startRad = (startDeg * Math.PI) / 180;
-  const endRad = (endDeg * Math.PI) / 180;
-  const startX = cx + r * Math.cos(startRad);
-  const startY = cy + r * Math.sin(startRad);
-  const endX = cx + r * Math.cos(endRad);
-  const endY = cy + r * Math.sin(endRad);
-  const sweep = endDeg - startDeg;
-  const largeArc = Math.abs(sweep) > 180 ? 1 : 0;
-  const sweepFlag = sweep > 0 ? 1 : 0;
-  return `M ${startX} ${startY} A ${r} ${r} 0 ${largeArc} ${sweepFlag} ${endX} ${endY}`;
-}

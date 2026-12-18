@@ -100,7 +100,7 @@ export class EditorStore extends EventTarget {
   get configRevision() { return this._configRevision; }
   
   setConfig(updates) {
-    const validKeys = ['title', 'north_offset', 'rooms', 'doors', 'windows', 'entities', 'aesthetics', 'levels', 'floors', 'scale_factor'];
+    const validKeys = ['title', 'north_offset', 'rooms', 'doors', 'windows', 'entities', 'aesthetics', 'levels', 'floors', 'scale_factor', 'default_view'];
     
     // Filter out invalid keys
     const filtered = {};

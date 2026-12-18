@@ -187,7 +187,7 @@ describe('configToYaml', () => {
     expect(parsed.north_offset).toBe(0);
   });
 
-  it('should handle entity without height_offset (use default)', () => {
+  it('should omit absent height_offset so the card per-type default applies', () => {
     const config = {
       title: 'Test', north_offset: 0,
       rooms: [{ id: 'room', name: 'Room', color: '#e2e8f0', points: [[0,0],[100,0],[100,100],[0,100]], open_walls: [] }],
@@ -195,7 +195,7 @@ describe('configToYaml', () => {
       entities: [{ entity_id: 'sensor.test', room: 'room', type: 'sensor', x: 50, z: 50 }]
     };
     const parsed = yaml.load(configToYaml(config));
-    expect(parsed.entities[0].height_offset).toBe(0.8);
+    expect(parsed.entities[0]).not.toHaveProperty('height_offset');
   });
 
   it('should handle entity with height_offset of 0', () => {

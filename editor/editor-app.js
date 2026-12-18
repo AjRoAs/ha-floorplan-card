@@ -40,7 +40,7 @@ export class EditorApp extends LitElement {
       overflow: hidden;
     }
 
-    .toolbar { flex: 0 0 auto; }
+    .toolbar { flex: 0 0 auto; container: fp-toolbar / inline-size; }
 
     .workspace {
       flex: 1;
@@ -135,6 +135,8 @@ export class EditorApp extends LitElement {
   `;
 
   static properties = {
+    // Embedded in the Lovelace card editor: HA owns persistence and language
+    embedded: { type: Boolean, reflect: true },
     _leftWidth: { state: true },
     _rightWidth: { state: true },
     _leftOpen: { state: true },
@@ -167,14 +169,19 @@ export class EditorApp extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    detectLanguage();
     shortcuts.init();
-    autoSave.init();
-
     store.addEventListener('change', this._onStoreChange);
     document.addEventListener('editor-fit-content', this._onFitContent);
     document.addEventListener('editor-focus-item', this._onFocusItem);
+    if (this.embedded) {
+      // Lovelace dialog column is narrow: start with the catalog drawer closed (toggle in toolbar)
+      this._leftOpen = false;
+      this._rightWidth = 260;
+      return;
+    }
 
+    detectLanguage();
+    autoSave.init();
     const savedState = autoSave.load();
     if (savedState) {
       store.setConfig(savedState.config);

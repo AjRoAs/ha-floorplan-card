@@ -2,7 +2,7 @@ import { LitElement, css, html, svg } from "lit";
 import "./components/floorplan-view-2d";
 import "./components/floorplan-view-pixel";
 import { getIcon, icons } from "./utils/icons";
-import { resolveConfig, getFloorConfig, getItemEntities } from "./utils/configResolver";
+import { resolveConfig, getFloorConfig, getItemEntities, normalizeCardConfig } from "./utils/configResolver";
 import { FILTER_TYPES } from "./utils/filterUtils";
 import { isEntityActive, isDoorOpen, resolveEntityWorldPosition, getRoomMinBounds } from "./utils/floorplanLogic";
 import { HEATMAP_LEGENDS } from "./utils/luts";
@@ -10,6 +10,14 @@ import { t, detectLanguage } from "./i18n/index.js";
 
 // Initialize language from browser before customCards registration
 detectLanguage();
+
+// Version banner: tells stale browser/HACS caches apart from the installed release
+const CARD_VERSION = typeof __CARD_VERSION__ !== 'undefined' ? __CARD_VERSION__ : 'dev';
+console.info(
+  `%c FLOORPLAN-CARD %c v${CARD_VERSION} `,
+  'color: #fff; background: #0f766e; font-weight: 700;',
+  'color: #0f766e; background: #ecfeff; font-weight: 700;'
+);
 
 const FILTER_META = {
   light:   { color: '#fbbf24', icon: 'light' },
@@ -913,26 +921,43 @@ export class FloorplanCard extends LitElement {
     };
   }
 
-  // HA Lovelace API: stub config for visual card picker
+  // HA Lovelace API: stub config for visual card picker (one room so the preview is not blank)
   static getStubConfig(_hass, _entities) {
     return {
       title: t('card.name'),
       north_offset: 0,
-      floorplan: { rooms: [], windows: [], doors: [] },
+      floorplan: {
+        rooms: [{ id: 'room_1', name: t('card.stub.room'), points: [[0, 0], [500, 0], [500, 400], [0, 400]] }],
+        windows: [],
+        doors: [],
+      },
       entities: [],
     };
   }
 
+  // HA Lovelace API: visual editor. Konva/CodeMirror live in a lazy chunk, never in the card load.
+  static async getConfigElement() {
+    await import('../editor/ha/floorplan-card-editor.js');
+    return document.createElement('floorplan-card-editor');
+  }
+
   // HA Lovelace API: setConfig with validation
   setConfig(config) {
-    if (!config) {
+    if (!config || typeof config !== 'object') {
       throw new Error(t('card.error.configRequired'));
     }
-    const fp = config.floorplan || {};
-    if (!fp.rooms && (!fp.floors || !Array.isArray(fp.floors) || fp.floors.length === 0)) {
+    const { config: normalized, moved } = normalizeCardConfig(config);
+    if (moved.length > 0) {
+      console.warn(t('card.warn.rootFloorplanKeys', { keys: moved.join(', ') }));
+    }
+    const fp = normalized.floorplan || {};
+    if (!Array.isArray(fp.rooms) && (!Array.isArray(fp.floors) || fp.floors.length === 0)) {
       throw new Error(t('card.error.roomsRequired'));
     }
-    this.config = config;
+    // Optional initial view; applied only when it changes so a user's toggle survives re-renders
+    const view = { '2d': '2D', '3d': '3D', pixel: 'PIXEL' }[String(normalized.default_view || '').toLowerCase()];
+    if (view && normalized.default_view !== this.config?.default_view) this._viewMode = view;
+    this.config = normalized;
   }
 
   /**

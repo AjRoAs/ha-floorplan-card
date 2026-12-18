@@ -1,6 +1,55 @@
 import * as yaml from 'js-yaml';
 import { t } from '../../src/i18n/index.js';
 import { FLOOR_DEFAULTS, DOOR_WIDTH, DOOR_HEIGHT, WINDOW_HEIGHT, WINDOW_WIDTH, WINDOW_ELEVATION } from '../constants.js';
+import { distributePointsInPolygon, interiorCenter } from '../../src/utils/polygon.js';
+import { getRoomMinBounds } from '../../src/utils/floorplanLogic.js';
+
+const KNOWN_KEYS = {
+  room: ['id', 'name', 'color', 'points', 'open_walls', 'walls', 'center', 'height', 'area_id'],
+  door: ['x', 'z', 'w', 'h', 'rot', 'swing', 'door_type', 'entities', 'entity_id', 'offset'],
+  window: ['x', 'z', 'w', 'h', 'y', 'rot', 'window_type', 'entities', 'entity_id', 'width_percent', 'height_percent'],
+  aesthetic: ['id', 'type', 'name', 'room', 'x', 'z', 'w', 'd', 'rot', 'color', 'entity_id'],
+  entity: ['entity_id', 'room', 'type', 'x', 'z', 'height_offset', 'light_type', 'fov', 'fov_range',
+    'target_offset', 'icon', 'name_override', 'rot', 'length', 'angle'],
+  floor: ['id', 'name', 'elevation', 'height', 'rooms', 'doors', 'windows', 'aesthetics', 'entities'],
+};
+
+/**
+ * Keys the editor does not model are kept in `_extra` so the serializer can write them back
+ * untouched (the Lovelace editor must never drop user config).
+ */
+function extraFields(raw, kind) {
+  const known = KNOWN_KEYS[kind];
+  const extra = {};
+  for (const key of Object.keys(raw)) {
+    if (!known.includes(key)) extra[key] = raw[key];
+  }
+  return Object.keys(extra).length ? { _extra: extra } : {};
+}
+
+/**
+ * Entities without x/z are auto-placed by the card. The editor needs concrete coordinates
+ * to draw and drag them, so pin them to the same slots the card computes (room-relative).
+ */
+function materializeAutoPositions(rooms, entities) {
+  const byRoom = new Map();
+  for (const ent of entities) {
+    if (ent.x !== undefined || ent.z !== undefined || !ent.room) continue;
+    if (!byRoom.has(ent.room)) byRoom.set(ent.room, []);
+    byRoom.get(ent.room).push(ent);
+  }
+  for (const room of rooms) {
+    const ents = byRoom.get(room.id);
+    if (!ents || room.points.length < 3) continue;
+    const seed = room.center ?? interiorCenter(room.points);
+    const spots = distributePointsInPolygon(room.points, ents.length, seed);
+    const { minX, minZ } = getRoomMinBounds(room);
+    ents.forEach((ent, i) => {
+      ent.x = Math.round(spots[i].x - minX);
+      ent.z = Math.round(spots[i].z - minZ);
+    });
+  }
+}
 
 /**
  * Parse a raw rooms array into validated room objects.
@@ -23,9 +72,12 @@ function parseRooms(rawRooms, errors, prefix = '') {
       return;
     }
     const roomObj = {
+      ...extraFields(room, 'room'),
       id: room.id,
-      name: room.name || room.id,
-      color: room.color || '#e2e8f0',
+      // No name = no label on the card; keep it that way
+      ...(room.name ? { name: room.name } : {}),
+      // Absent colour stays absent: the card has its own default
+      ...(room.color ? { color: room.color } : {}),
       points: room.points,
       open_walls: room.open_walls || []
     };
@@ -34,6 +86,7 @@ function parseRooms(rawRooms, errors, prefix = '') {
       roomObj.center = { x: room.center.x || 0, z: room.center.z || 0 };
     }
     if (typeof room.height === 'number') roomObj.height = room.height;
+    if (room.area_id) roomObj.area_id = room.area_id;
     rooms.push(roomObj);
   });
   return rooms;
@@ -42,6 +95,7 @@ function parseRooms(rawRooms, errors, prefix = '') {
 function parseDoors(rawDoors) {
   if (!rawDoors || !Array.isArray(rawDoors)) return [];
   return rawDoors.map(door => ({
+    ...extraFields(door, 'door'),
     x: door.x ?? 0,
     z: door.z ?? 0,
     w: door.w ?? DOOR_WIDTH,
@@ -61,10 +115,12 @@ function parseWindows(rawWindows) {
     const defaultY = windowType === 'french' ? 0 : WINDOW_ELEVATION;
     const defaultH = windowType === 'french' ? DOOR_HEIGHT : WINDOW_HEIGHT;
     const result = {
+      ...extraFields(w, 'window'),
       x: w.x ?? 0,
       z: w.z ?? 0,
-      w: w.w ?? WINDOW_WIDTH,
-      h: w.h ?? defaultH,
+      // With width_percent/height_percent the card derives w/h; a default here would override it
+      w: w.w ?? (w.width_percent != null ? undefined : WINDOW_WIDTH),
+      h: w.h ?? (w.height_percent != null ? undefined : defaultH),
       y: w.y ?? defaultY,
       rot: w.rot ?? 0,
       window_type: windowType,
@@ -79,6 +135,7 @@ function parseWindows(rawWindows) {
 function parseAesthetics(rawAesthetics) {
   if (!rawAesthetics || !Array.isArray(rawAesthetics)) return [];
   return rawAesthetics.map((a, i) => ({
+    ...extraFields(a, 'aesthetic'),
     id: a.id || `aesthetic_${i}`,
     type: a.type || 'custom',
     name: a.name || '',
@@ -96,12 +153,14 @@ function parseAesthetics(rawAesthetics) {
 function parseEntities(rawEntities, roomIds) {
   if (!rawEntities || !Array.isArray(rawEntities)) return [];
   return rawEntities.map(entity => ({
+    ...extraFields(entity, 'entity'),
     entity_id: entity.entity_id || 'unknown.entity',
     room: entity.room,
-    type: entity.type || 'other',
-    x: entity.x ?? 0,
-    z: entity.z ?? 0,
-    height_offset: entity.height_offset ?? 0.8,
+    ...(entity.type ? { type: entity.type } : {}),
+    x: entity.x,
+    z: entity.z,
+    // Absent height_offset keeps the card's per-type default
+    ...(entity.height_offset != null ? { height_offset: entity.height_offset } : {}),
     ...(entity.light_type ? { light_type: entity.light_type } : {}),
     ...(entity.fov != null ? { fov: entity.fov } : {}),
     ...(entity.fov_range != null ? { fov_range: entity.fov_range } : {}),
@@ -158,23 +217,36 @@ function validateFloorData(rooms, doors, windows, entities, errors, prefix = '')
  * @returns {{ config: Object|null, errors: string[] }}
  */
 export function yamlToConfig(yamlString) {
-  const errors = [];
-
   if (!yamlString || typeof yamlString !== 'string' || !yamlString.trim()) {
     return { config: null, errors: ['Invalid YAML structure'] };
   }
-
+  let parsed;
   try {
-    const parsed = yaml.load(yamlString);
+    parsed = yaml.load(yamlString);
+  } catch (err) {
+    return { config: null, errors: [`YAML parse error: ${err.message}`] };
+  }
+  return parseCardConfig(parsed);
+}
 
-    if (!parsed || typeof parsed !== 'object') {
-      return { config: null, errors: ['Invalid YAML structure'] };
-    }
-
+/**
+ * Parse an already-loaded card/floorplan object (e.g. the Lovelace card config) into the
+ * internal flat editor format. Never mutates the input.
+ * @param {Object} parsed
+ * @returns {{ config: Object|null, errors: string[] }}
+ */
+export function parseCardConfig(parsed) {
+  const errors = [];
+  if (!parsed || typeof parsed !== 'object') {
+    return { config: null, errors: ['Invalid YAML structure'] };
+  }
+  try {
     const config = {
       title: parsed.title || '',
       north_offset: parsed.north_offset || 0,
       scale_factor: typeof parsed.scale_factor === 'number' ? parsed.scale_factor : 1,
+      // Always present (possibly undefined) so loading a config clears the previous card's value
+      default_view: parsed.default_view || undefined,
       levels: 1,
       floors: [],
       rooms: [],
@@ -209,6 +281,7 @@ export function yamlToConfig(yamlString) {
         const aesthetics = parseAesthetics(f.aesthetics);
         validateFloorData(rooms, doors, windows, [], errors, prefix);
         return {
+          ...extraFields(f, 'floor'),
           id: f.id ?? i,
           name: f.name ?? (i === 0 ? t('common.floor.ground') : t('common.floor.name', { index: i })),
           elevation: f.elevation ?? i * FLOOR_DEFAULTS.FLOOR_HEIGHT,
@@ -231,6 +304,7 @@ export function yamlToConfig(yamlString) {
         const fi = (e.room && roomFloorMap.has(e.room)) ? roomFloorMap.get(e.room) : 0;
         config.floors[fi].entities.push(e);
       });
+      config.floors.forEach(f => materializeAutoPositions(f.rooms, f.entities));
 
       config.levels = config.floors.length;
 
@@ -252,11 +326,12 @@ export function yamlToConfig(yamlString) {
     config.aesthetics = parseAesthetics(fp.aesthetics);
     const roomIds = new Set(config.rooms.map(r => r.id));
     config.entities = parseEntities(cardEntities, roomIds);
+    materializeAutoPositions(config.rooms, config.entities);
     validateFloorData(config.rooms, config.doors, config.windows, config.entities, errors);
 
     return { config, errors };
 
   } catch (err) {
-    return { config: null, errors: [`YAML parse error: ${err.message}`] };
+    return { config: null, errors: [`Config parse error: ${err.message}`] };
   }
 }

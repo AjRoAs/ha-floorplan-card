@@ -1,14 +1,18 @@
 {
   "name": "ha-floorplan-card",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "packageManager": "pnpm@10.12.1",
   "scripts": {
     "dev": "vite",
     "dev:editor": "vite --open /editor/",
     "build:card": "cross-env VITE_TARGET=card vite build",
     "build:editor": "cross-env VITE_TARGET=editor vite build",
-    "build": "npm run build:card && npm run build:editor",
+    "build": "pnpm run build:card && pnpm run build:editor",
     "preview": "vite preview",
     "test": "vitest",
     "test:ui": "vitest --ui",

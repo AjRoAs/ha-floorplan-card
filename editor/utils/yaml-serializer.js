@@ -9,20 +9,23 @@ function scale(n, sf) {
 function serializeRooms(rooms, sf = 1) {
   if (!rooms?.length) return undefined;
   return rooms.map(room => ({
+    ...room._extra,
     id: room.id,
-    name: room.name,
-    color: room.color,
+    ...(room.name ? { name: room.name } : {}),
+    ...(room.color ? { color: room.color } : {}),
     points: room.points?.map(pt => [scale(pt[0], sf), scale(pt[1], sf)]),
     ...(room.open_walls?.length > 0 ? { open_walls: room.open_walls } : {}),
     ...(Array.isArray(room.walls) ? { walls: room.walls } : {}),
     ...(room.center ? { center: { x: scale(room.center.x, sf), z: scale(room.center.z, sf) } } : {}),
-    ...(typeof room.height === 'number' ? { height: scale(room.height, sf) } : {})
+    ...(typeof room.height === 'number' ? { height: scale(room.height, sf) } : {}),
+    ...(room.area_id ? { area_id: room.area_id } : {})
   }));
 }
 
 function serializeDoors(doors, sf = 1) {
   if (!doors?.length) return undefined;
   return doors.map(door => ({
+    ...door._extra,
     x: scale(door.x, sf),
     z: scale(door.z, sf),
     w: scale(door.w, sf),
@@ -38,6 +41,7 @@ function serializeDoors(doors, sf = 1) {
 function serializeWindows(windows, sf = 1) {
   if (!windows?.length) return undefined;
   return windows.map(w => ({
+    ...w._extra,
     x: scale(w.x, sf),
     z: scale(w.z, sf),
     w: scale(w.w, sf),
@@ -55,6 +59,7 @@ function serializeAesthetics(aesthetics, sf = 1) {
   if (!aesthetics?.length) return undefined;
   return aesthetics.map(a => {
     const out = {
+      ...a._extra,
       id: a.id,
       type: a.type,
       room: a.room,
@@ -75,13 +80,14 @@ function serializeEntities(entities, sf = 1) {
   if (!entities?.length) return undefined;
   return entities.map(entity => {
     const result = {
+      ...entity._extra,
       entity_id: entity.entity_id,
       room: entity.room,
       type: entity.type,
       x: scale(entity.x, sf),
-      z: scale(entity.z, sf),
-      height_offset: entity.height_offset ?? 0.8
+      z: scale(entity.z, sf)
     };
+    if (entity.height_offset != null) result.height_offset = entity.height_offset;
     if (entity.type === 'light' && entity.light_type) result.light_type = entity.light_type;
     if (entity.fov) result.fov = entity.fov;
     if (entity.target_offset) result.target_offset = entity.target_offset;
@@ -101,10 +107,11 @@ function serializeEntities(entities, sf = 1) {
  * @returns {Object} plain object ready for yaml.dump (no type/title/entities)
  */
 function buildFloorplanSection(config, sf) {
-  if (config.floors && config.floors.length > 1) {
+  // A single explicit floor keeps its wrapper (name/elevation/height)
+  if (config.floors?.length > 0) {
     return {
       floors: config.floors.map(floor => {
-        const f = { id: floor.id, name: floor.name };
+        const f = { ...floor._extra, id: floor.id, name: floor.name };
         if (floor.elevation != null && floor.elevation !== 0) f.elevation = scale(floor.elevation, sf);
         if (floor.height != null && floor.height !== FLOOR_DEFAULTS.FLOOR_HEIGHT) f.height = scale(floor.height, sf);
         const rooms = serializeRooms(floor.rooms, sf);
@@ -149,6 +156,14 @@ export function configToFloorplanYaml(config) {
  * Entities stay at card level.
  */
 export function configToYaml(config) {
+  return yaml.dump(configToCardObject(config), { lineWidth: -1, noRefs: true, sortKeys: false });
+}
+
+/**
+ * Build the card config object (what Lovelace stores) from the editor config.
+ * Values are converted to centimetres using scale_factor.
+ */
+export function configToCardObject(config) {
   const sf = config.scale_factor ?? 1;
 
   const output = {
@@ -156,6 +171,7 @@ export function configToYaml(config) {
     title: config.title || '',
     north_offset: config.north_offset || 0,
   };
+  if (config.default_view) output.default_view = config.default_view;
 
   // ── floorplan: block (rooms, doors, windows) ──
   const fp = buildFloorplanSection(config, sf);
@@ -163,7 +179,8 @@ export function configToYaml(config) {
 
   // ── entities: always at card level ──
   let allEntities;
-  if (config.floors && config.floors.length > 1) {
+  // A single explicit floor keeps its wrapper (name/elevation/height)
+  if (config.floors?.length > 0) {
     // Collect entities from all floors into a flat card-level array
     allEntities = config.floors.flatMap(f => f.entities || []);
   } else {
@@ -172,5 +189,5 @@ export function configToYaml(config) {
   const entities = serializeEntities(allEntities, sf);
   if (entities) output.entities = entities;
 
-  return yaml.dump(output, { lineWidth: -1, noRefs: true, sortKeys: false });
+  return output;
 }
