@@ -4,10 +4,11 @@ import { t } from '../i18n/index.js';
 import { passesDeviceFilter, isHeatmapRelevant } from '../utils/filterUtils.js';
 import { getHeatmapColor } from '../utils/luts.js';
 import { getCameraDirection } from '../utils/cameraDirection.js';
+import { resolveWindowConfig } from '../utils/configResolver.js';
 import {
   resolveEntityWorldPosition,
   findExteriorSensorValue,
-  isDoorOpen,
+  getOpeningState,
   isEntityActive,
   resolveCameraFOV,
 } from '../utils/floorplanLogic.js';
@@ -222,32 +223,173 @@ const SPRITE_CAT_BLINK = [
   '..oOo..oOo..',
 ];
 
+const SPRITE_ALARM = [
+  '....oooo....',
+  '..ooCCCCoo..',
+  '.oCCWWWWCCo.',
+  '.oCCWCCWCCo.',
+  '.oCCWCCWCCo.',
+  '..oCCCCCCo..',
+  '...oCCCCo...',
+  '....oCCo....',
+  '.....oo.....',
+];
+
+const SPRITE_MOTION = [
+  '.....oo.....',
+  '....oWWo....',
+  '....oooo....',
+  '..ooCCCCoo..',
+  '.oC.oCCo.Co.',
+  '....oCCo....',
+  '...oC..Co...',
+  '..oC....Co..',
+];
+
+const SPRITE_DOOR_SENSOR = [
+  '.ooooo......',
+  '.oCCCo.oooo.',
+  '.oCWCo.oWWo.',
+  '.oCCCo.oWWo.',
+  '.oCCCo.oWWo.',
+  '.oCCCo.oooo.',
+  '.ooooo......',
+];
+
+const SPRITE_WIFI = [
+  '..oooooooo..',
+  '.oCCooooCCo.',
+  'oC..oooo..Co',
+  '...oCCCCo...',
+  '..oC.oo.Co..',
+  '.....oo.....',
+  '....oWWo....',
+  '.....oo.....',
+];
+
+const SPRITE_PC = [
+  '.ooooooo.ooo',
+  'oCCCCCCCoWD.',
+  'oCWCCCCCoWD.',
+  'oCCCCCCCoDD.',
+  '.ooooooo.DD.',
+  '...oDo...DD.',
+  '..ooooo..ooo',
+];
+
+const SPRITE_TABLET = [
+  '..oooooooo..',
+  '.oDDDDDDDDo.',
+  '.oDCCCCCCDo.',
+  '.oDCWCCCCDo.',
+  '.oDCCCCCCDo.',
+  '.oDCCCCCCDo.',
+  '.oDDDWWDDDo.',
+  '..oooooooo..',
+];
+
+const SPRITE_PROJECTOR = [
+  '....oooo....',
+  '.....oo.....',
+  '.oooooooooo.',
+  'oDDDDCCWWCDo',
+  'oDWWDCWWCCDo',
+  'oDDDDCCCCCCo',
+  '.oooooooooo.',
+];
+
+const SPRITE_GARAGE = [
+  '.....oo.....',
+  '...ooCCoo...',
+  '.ooCCCCCCoo.',
+  'oCCooooooCCo',
+  'oCoWWWWWWoCo',
+  'oCoDDDDDDoCo',
+  'oCoWWWWWWoCo',
+  'ooo......ooo',
+];
+
+const SPRITE_GATE = [
+  'oo........oo',
+  'oCo.oooo.oCo',
+  'oCoCCCCCCoCo',
+  'oCoCooooCoCo',
+  'oCoCCCCCCoCo',
+  'oCo.oooo.oCo',
+  'oo........oo',
+];
+
+const SPRITE_PLUG = [
+  '..oooooooo..',
+  '.oWWWWWWWWo.',
+  '.oWWoWWoWWo.',
+  '.oWWoWWoWWo.',
+  '.oWWWWWWWWo.',
+  '.oWWWCCWWWo.',
+  '.oWWWWWWWWo.',
+  '..oooooooo..',
+];
+
+const SPRITE_SPOT = [
+  '.oooooooooo.',
+  'oDDDDDDDDDDo',
+  '.oDYYYYYYDo.',
+  '..ooWWWWoo..',
+  '..Y..YY..Y..',
+  '.Y...YY...Y.',
+];
+
+const SPRITE_LAMP = [
+  '...oooooo...',
+  '..oYYYYYYo..',
+  '.oYYWWWWYYo.',
+  '.oooooooooo.',
+  '.....oo.....',
+  '.....oo.....',
+  '.....oo.....',
+  '...oooooo...',
+];
+
 // ── Color & Geometry helpers ────────────────────────────────────────────────
 
-function _hexToRgb(hex) {
-  if (!hex || typeof hex !== 'string') return [148, 163, 184];
+function _parseColor(hex) {
+  if (!hex || typeof hex !== 'string') return { rgb: [148, 163, 184], alpha: 1 };
   const m = hex.match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
-  if (!m) {
-    const rgb = hex.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/i);
-    if (rgb) return [+rgb[1], +rgb[2], +rgb[3]];
-    return [148, 163, 184];
+  if (m) {
+    let h = m[1];
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    return {
+      rgb: [
+        parseInt(h.slice(0, 2), 16),
+        parseInt(h.slice(2, 4), 16),
+        parseInt(h.slice(4, 6), 16),
+      ],
+      alpha: 1,
+    };
   }
-  let h = m[1];
-  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-  return [
-    parseInt(h.slice(0, 2), 16),
-    parseInt(h.slice(2, 4), 16),
-    parseInt(h.slice(4, 6), 16),
-  ];
+  const rgba = hex.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)/i);
+  if (rgba) {
+    return {
+      rgb: [+rgba[1], +rgba[2], +rgba[3]],
+      alpha: rgba[4] !== undefined ? parseFloat(rgba[4]) : 1,
+    };
+  }
+  return { rgb: [148, 163, 184], alpha: 1 };
+}
+
+function _hexToRgb(hex) {
+  return _parseColor(hex).rgb;
 }
 
 function _shade(hex, factor, alpha = 1) {
-  const [r, g, b] = Array.isArray(hex) ? hex : _hexToRgb(hex);
+  const parsed = Array.isArray(hex) ? { rgb: hex, alpha: 1 } : _parseColor(hex);
+  const [r, g, b] = parsed.rgb;
+  const a = alpha * parsed.alpha;
   const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
   const cr = clamp(r * factor);
   const cg = clamp(g * factor);
   const cb = clamp(b * factor);
-  return alpha < 1 ? `rgba(${cr},${cg},${cb},${alpha})` : `rgb(${cr},${cg},${cb})`;
+  return a < 1 ? `rgba(${cr},${cg},${cb},${a})` : `rgb(${cr},${cg},${cb})`;
 }
 
 function _pointInPolygon(x, z, pts) {
@@ -762,6 +904,31 @@ export class FloorplanViewPixel extends LitElement {
     return { top, bot };
   }
 
+  _drawIsoCylinder(ctx, proj, wx, wz, rx, rz, y0, h, color, { outline = '#0f172a', segments = 10 } = {}) {
+    const ring = [];
+    for (let i = 0; i < segments; i++) {
+      const a = (i / segments) * Math.PI * 2;
+      ring.push({ x: wx + Math.cos(a) * rx, z: wz + Math.sin(a) * rz });
+    }
+    const bot = ring.map((c) => this._project(c.x, c.z, y0, proj));
+    const top = ring.map((c) => this._project(c.x, c.z, y0 + h, proj));
+    if (h > 1) {
+      const faces = [];
+      for (let i = 0; i < segments; i++) {
+        const ni = (i + 1) % segments;
+        faces.push({ i, ni, depth: (bot[i].depth + bot[ni].depth) * 0.5 });
+      }
+      faces.sort((a, b) => a.depth - b.depth);
+      const half = Math.floor(segments / 2);
+      for (let k = half; k < segments; k++) {
+        const f = faces[k];
+        const shadeFactor = 0.7 + ((k - half) / Math.max(1, segments - half)) * 0.2;
+        this._fillIsoPoly(ctx, [bot[f.i], bot[f.ni], top[f.ni], top[f.i]], _shade(color, shadeFactor), null);
+      }
+    }
+    this._fillIsoPoly(ctx, top, _shade(color, 1.08), outline);
+  }
+
   /**
    * Draw a crisp retro pill tag with native-resolution sharp monospace text.
    */
@@ -973,8 +1140,10 @@ export class FloorplanViewPixel extends LitElement {
       ctx.closePath();
       ctx.clip();
 
-      const tileStep = 60;
-      const tileDark = _shade(floorColor, ambientDim * 0.91);
+      const floorMat = !isHeatmap ? (room.floor_material || 'default') : 'default';
+      const stepX = floorMat === 'wood' ? 90 : floorMat === 'ceramic' ? 45 : floorMat === 'stone' ? 65 : 60;
+      const stepZ = floorMat === 'wood' ? 24 : floorMat === 'ceramic' ? 45 : floorMat === 'stone' ? 40 : 60;
+      const tileDark = _shade(floorColor, ambientDim * (floorMat === 'carpet' ? 0.94 : floorMat === 'grass' ? 0.87 : 0.91));
       let rMinX = Infinity, rMaxX = -Infinity, rMinZ = Infinity, rMaxZ = -Infinity;
       for (const p of pts) {
         if (p[0] < rMinX) rMinX = p[0];
@@ -982,16 +1151,24 @@ export class FloorplanViewPixel extends LitElement {
         if (p[1] < rMinZ) rMinZ = p[1];
         if (p[1] > rMaxZ) rMaxZ = p[1];
       }
-      const startX = Math.floor(rMinX / tileStep) * tileStep;
-      const startZ = Math.floor(rMinZ / tileStep) * tileStep;
+      const startX = Math.floor(rMinX / stepX) * stepX;
+      const startZ = Math.floor(rMinZ / stepZ) * stepZ;
       ctx.fillStyle = tileDark;
-      for (let tx = startX; tx < rMaxX; tx += tileStep) {
-        for (let tz = startZ; tz < rMaxZ; tz += tileStep) {
-          if (((Math.round(tx / tileStep) + Math.round(tz / tileStep)) & 1) === 0) continue;
+      for (let tx = startX; tx < rMaxX; tx += stepX) {
+        for (let tz = startZ; tz < rMaxZ; tz += stepZ) {
+          const ix = Math.round(tx / stepX);
+          const iz = Math.round(tz / stepZ);
+          if (floorMat === 'grass' || floorMat === 'dirt') {
+            if (((ix * 7 + iz * 13) & 3) !== 0) continue;
+            const pm = this._project(tx + stepX * 0.5, tz + stepZ * 0.5, 0, proj);
+            ctx.fillRect(pm.x - 2, pm.y - 1, floorMat === 'grass' ? 3 : 4, floorMat === 'grass' ? 5 : 3);
+            continue;
+          }
+          if (((ix + iz) & 1) === 0) continue;
           const p0 = this._project(tx, tz, 0, proj);
-          const p1 = this._project(tx + tileStep, tz, 0, proj);
-          const p2 = this._project(tx + tileStep, tz + tileStep, 0, proj);
-          const p3 = this._project(tx, tz + tileStep, 0, proj);
+          const p1 = this._project(tx + stepX, tz, 0, proj);
+          const p2 = this._project(tx + stepX, tz + stepZ, 0, proj);
+          const p3 = this._project(tx, tz + stepZ, 0, proj);
           ctx.beginPath();
           ctx.moveTo(p0.x, p0.y);
           ctx.lineTo(p1.x, p1.y);
@@ -1088,7 +1265,7 @@ export class FloorplanViewPixel extends LitElement {
       const pa = this._project(a[0], a[1], 0, proj);
       const pb = this._project(b[0], b[1], 0, proj);
       const depth = (pa.depth + pb.depth) * 0.5 - (height === WALL_BACK_H ? 10 : 0);
-      wallDepths.push({ a, b, depth });
+      wallDepths.push({ a, b, depth, height });
 
       const rdx = _rotateRel(b[0] - a[0], b[1] - a[1], this._rotStep);
       const shadeFactor = Math.abs(rdx.rx) > Math.abs(rdx.rz) ? 0.96 : 0.80;
@@ -1114,7 +1291,7 @@ export class FloorplanViewPixel extends LitElement {
 
     // A wall is painted at its midpoint depth, so an opening near the far end of a back wall would
     // sort before it and be hidden. Paint openings right after the wall segment they sit on.
-    const openingDepth = (x, z, ownDepth) => {
+    const openingHost = (x, z, ownDepth) => {
       let best = null;
       let bestDist = Infinity;
       for (const w of wallDepths) {
@@ -1128,84 +1305,199 @@ export class FloorplanViewPixel extends LitElement {
           best = w;
         }
       }
-      return best && bestDist < 30 ? Math.max(ownDepth, best.depth) : ownDepth;
+      if (best && bestDist < 30) {
+        return { depth: Math.max(ownDepth, best.depth), height: best.height };
+      }
+      return { depth: ownDepth, height: WALL_BACK_H };
     };
 
-    // 3b. Windows (crisp pixel sky glass)
-    for (const win of this.config.windows || []) {
-      const w = win.w || DIMENSIONS.WINDOW_WIDTH;
+    // 3b. Windows (crisp pixel sky glass, clamped to cutaway wall height, with open/closed/locked state!)
+    (this.config.windows || []).forEach((win, winIdx) => {
+      const resolvedWin = resolveWindowConfig(win);
+      const w = resolvedWin.w;
+      const wType = win.window_type || 'standard';
+      const opening = getOpeningState(win, this.entities);
       const rad = ((win.rot || 0) * Math.PI) / 180;
       const dx = Math.cos(rad) * (w / 2);
       const dz = Math.sin(rad) * (w / 2);
       const pCenter = this._project(win.x, win.z, 0, proj);
+      const host = openingHost(win.x, win.z, pCenter.depth);
+      const isWinSelected = this.editorSelection?.type === 'window' && this.editorSelection?.index === winIdx;
       drawables.push({
-        depth: openingDepth(win.x, win.z, pCenter.depth) + 2,
+        depth: host.depth + 2,
         draw: () => {
-          const yBot = 24;
-          const yTop = 88;
+          const maxH = Math.max(12, host.height - 4);
+          const yBot = wType === 'full-wall' || wType === 'french' ? 2 : Math.min(24, Math.round(maxH * 0.25));
+          const yTop = Math.min(88, maxH);
+          if (yTop <= yBot + 4) return;
           const p0 = this._project(win.x - dx, win.z - dz, yBot, proj);
           const p1 = this._project(win.x + dx, win.z + dz, yBot, proj);
           const t0 = this._project(win.x - dx, win.z - dz, yTop, proj);
           const t1 = this._project(win.x + dx, win.z + dz, yTop, proj);
-          this._fillIsoPoly(ctx, [p0, p1, t1, t0], isNight ? '#1e3a5f' : '#7dd3fc', '#0f172a');
-          this._pixelLine(
-            ctx,
-            (p0.x + t0.x) * 0.5,
-            (p0.y + t0.y) * 0.5,
-            (t0.x + t1.x) * 0.5,
-            (t0.y + t1.y) * 0.5,
-            isNight ? '#38bdf8' : '#f0f9ff',
-            this._px
-          );
+          const frameCol = isWinSelected
+            ? '#38bdf8'
+            : opening.isOpen
+              ? '#f59e0b'
+              : opening.isLocked
+                ? '#22c55e'
+                : '#0f172a';
+          const glassCol = opening.isOpen
+            ? 'rgba(253, 224, 71, 0.35)'
+            : (isNight ? '#1e3a5f' : '#7dd3fc');
+          this._fillIsoPoly(ctx, [p0, p1, t1, t0], glassCol, frameCol);
+
+          // Open sash visual in pixel mode
+          if (opening.isOpen) {
+            const sx = -Math.sin(rad) * Math.min(24, w * 0.3);
+            const sz = Math.cos(rad) * Math.min(24, w * 0.3);
+            const op1 = this._project(win.x + sx, win.z + sz, yBot, proj);
+            const ot1 = this._project(win.x + sx, win.z + sz, yTop, proj);
+            this._fillIsoPoly(ctx, [p0, op1, ot1, t0], isNight ? 'rgba(56,189,248,0.55)' : 'rgba(186,230,253,0.75)', '#f59e0b');
+          }
+
+          // Type-specific mullions & panes
+          const mullionCount = wType === 'picture-triple' ? 2
+            : (wType === 'picture-double' || wType === 'sliding' || wType === 'french' || wType === 'casement') ? 1
+            : 0;
+          for (let m = 1; m <= mullionCount; m++) {
+            const frac = m / (mullionCount + 1);
+            const mb = this._project(win.x - dx + dx * 2 * frac, win.z - dz + dz * 2 * frac, yBot, proj);
+            const mt = this._project(win.x - dx + dx * 2 * frac, win.z - dz + dz * 2 * frac, yTop, proj);
+            this._pixelLine(ctx, mb.x, mb.y, mt.x, mt.y, frameCol, this._px);
+          }
+          if (wType === 'french') {
+            const ym = (yBot + yTop) * 0.5;
+            const ml = this._project(win.x - dx, win.z - dz, ym, proj);
+            const mr = this._project(win.x + dx, win.z + dz, ym, proj);
+            this._pixelLine(ctx, ml.x, ml.y, mr.x, mr.y, frameCol, this._px);
+          } else if (wType === 'sliding') {
+            const ym = (yBot + yTop) * 0.5;
+            const ml = this._project(win.x - dx * 0.35, win.z - dz * 0.35, ym, proj);
+            const mr = this._project(win.x + dx * 0.35, win.z + dz * 0.35, ym, proj);
+            this._pixelLine(ctx, ml.x, ml.y, mr.x, mr.y, '#f0f9ff', this._px);
+          } else if (wType !== 'custom' && !opening.isOpen) {
+            this._pixelLine(
+              ctx,
+              (p0.x + t0.x) * 0.5,
+              (p0.y + t0.y) * 0.5,
+              (t0.x + t1.x) * 0.5,
+              (t0.y + t1.y) * 0.5,
+              isNight ? '#38bdf8' : '#f0f9ff',
+              this._px
+            );
+          }
+
+          // Linked state pixel indicator dot (amber=open, green=locked, slate=closed)
+          if (opening.hasEntities) {
+            const pm = this._project(win.x, win.z, yTop, proj);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(pm.x - 4, pm.y - 4, 8, 8);
+            ctx.fillStyle = opening.isOpen ? '#f59e0b' : opening.isLocked ? '#22c55e' : '#64748b';
+            ctx.fillRect(pm.x - 3, pm.y - 3, 6, 6);
+          }
         },
       });
-    }
+    });
 
-    // 3c. Doors (wooden pixel panel + brass knob; swings open live!)
-    for (const door of this.config.doors || []) {
+    // 3c. Doors (wooden pixel panel + brass knob; clamped to cutaway wall height; all 6 door types + open/closed/locked!)
+    (this.config.doors || []).forEach((door, doorIdx) => {
       const w = door.w || DIMENSIONS.DOOR_WIDTH;
-      const open = isDoorOpen(door, this.entities);
+      const dType = door.door_type || 'single';
+      const opening = getOpeningState(door, this.entities);
+      const open = opening.isOpen;
       const rad = ((door.rot || 0) * Math.PI) / 180;
       const offset = typeof door.offset === 'number' ? door.offset : 0;
       const cx = door.x + Math.cos(rad) * offset;
       const cz = door.z + Math.sin(rad) * offset;
       const pCenter = this._project(cx, cz, 0, proj);
+      const host = openingHost(cx, cz, pCenter.depth);
+      const isDoorSelected = this.editorSelection?.type === 'door' && this.editorSelection?.index === doorIdx;
       drawables.push({
-        depth: openingDepth(cx, cz, pCenter.depth) + 3,
+        depth: host.depth + 3,
         draw: () => {
-          const doorH = 88;
-          // Same convention as the 2D symbol / 3D: 'in' opens towards local -y, 90° when open.
-          // Leaves: [hinge offset along the wall, closed direction (+1 → +x), length]
-          const leaves = door.door_type === 'double'
-            ? [[-w / 2, 1, w / 2], [w / 2, -1, w / 2]]
-            : [[-w / 2, 1, w]];
-          const side = door.swing === 'out' ? 1 : -1;
-          for (const [off, dir, len] of leaves) {
-            const hx = cx + Math.cos(rad) * off;
-            const hz = cz + Math.sin(rad) * off;
-            // Closed: along the wall; open: perpendicular, on the swing side
-            const lx = open ? -Math.sin(rad) * side : Math.cos(rad) * dir;
-            const lz = open ? Math.cos(rad) * side : Math.sin(rad) * dir;
-            const ex = hx + lx * len;
-            const ez = hz + lz * len;
+          const doorH = Math.min(88, Math.max(18, host.height - 2));
+          const frameOutline = isDoorSelected
+            ? '#38bdf8'
+            : opening.isOpen
+              ? '#f59e0b'
+              : opening.isLocked
+                ? '#22c55e'
+                : '#422006';
+          const fillCol = dType === 'custom' ? 'rgba(161, 98, 7, 0.55)' : (open ? '#a16207' : '#854d0e');
+
+          if (dType === 'sliding') {
+            const slideShift = open ? w * 0.72 : 0;
+            const hx = cx + Math.cos(rad) * (-w / 2 + slideShift);
+            const hz = cz + Math.sin(rad) * (-w / 2 + slideShift);
+            const ex = hx + Math.cos(rad) * w;
+            const ez = hz + Math.sin(rad) * w;
             const p0 = this._project(hx, hz, 0, proj);
             const p1 = this._project(ex, ez, 0, proj);
             const t0 = this._project(hx, hz, doorH, proj);
             const t1 = this._project(ex, ez, doorH, proj);
-            this._fillIsoPoly(ctx, [p0, p1, t1, t0], open ? '#a16207' : '#854d0e', '#422006');
-            const kx = this._snapPx(p0.x + (p1.x - p0.x) * 0.8);
-            const ky = this._snapPx(p0.y + (t0.y - p0.y) * 0.45 + (p1.y - p0.y) * 0.8);
-            ctx.fillStyle = '#facc15';
-            ctx.fillRect(kx, ky, this._px * 2, this._px * 2);
+            this._fillIsoPoly(ctx, [p0, p1, t1, t0], fillCol, frameOutline);
+          } else if (dType === 'folding') {
+            const panels = 4;
+            const panelLen = w / panels;
+            const side = door.swing === 'out' ? 1 : -1;
+            const foldSpan = open ? panelLen * 0.35 : panelLen;
+            const foldDepth = open ? panelLen * 0.7 : 0;
+            let px0 = cx - Math.cos(rad) * (w / 2);
+            let pz0 = cz - Math.sin(rad) * (w / 2);
+            for (let i = 0; i < panels; i++) {
+              const zig = (i % 2 === 0 ? 1 : -1) * foldDepth * side;
+              const px1 = px0 + Math.cos(rad) * foldSpan - Math.sin(rad) * zig;
+              const pz1 = pz0 + Math.sin(rad) * foldSpan + Math.cos(rad) * zig;
+              const p0 = this._project(px0, pz0, 0, proj);
+              const p1 = this._project(px1, pz1, 0, proj);
+              const t0 = this._project(px0, pz0, doorH, proj);
+              const t1 = this._project(px1, pz1, doorH, proj);
+              this._fillIsoPoly(ctx, [p0, p1, t1, t0], fillCol, frameOutline);
+              px0 = px1;
+              pz0 = pz1;
+            }
+          } else {
+            // Leaves: [hinge offset along the wall, closed direction (+1 → +x), length]
+            const leaves = dType === 'double'
+              ? [[-w / 2, 1, w / 2], [w / 2, -1, w / 2]]
+              : [[-w / 2, 1, w]];
+            const side = door.swing === 'out' ? 1 : -1;
+            for (const [off, dir, len] of leaves) {
+              const hx = cx + Math.cos(rad) * off;
+              const hz = cz + Math.sin(rad) * off;
+              const lx = open ? -Math.sin(rad) * side : Math.cos(rad) * dir;
+              const lz = open ? Math.cos(rad) * side : Math.sin(rad) * dir;
+              const ex = hx + lx * len;
+              const ez = hz + lz * len;
+              const p0 = this._project(hx, hz, 0, proj);
+              const p1 = this._project(ex, ez, 0, proj);
+              const t0 = this._project(hx, hz, doorH, proj);
+              const t1 = this._project(ex, ez, doorH, proj);
+              this._fillIsoPoly(ctx, [p0, p1, t1, t0], fillCol, frameOutline);
+              if (dType !== 'custom') {
+                const kx = this._snapPx(p0.x + (p1.x - p0.x) * 0.8);
+                const ky = this._snapPx(p0.y + (t0.y - p0.y) * 0.45 + (p1.y - p0.y) * 0.8);
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(kx, ky, this._px * 2, this._px * 2);
+              }
+            }
+          }
+
+          if (opening.hasEntities) {
+            const pm = this._project(cx, cz, doorH, proj);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(pm.x - 4, pm.y - 4, 8, 8);
+            ctx.fillStyle = opening.isOpen ? '#f59e0b' : opening.isLocked ? '#22c55e' : '#64748b';
+            ctx.fillRect(pm.x - 3, pm.y - 3, 6, 6);
           }
         },
       });
-    }
+    });
 
     // 3d. Furniture / Aesthetics
-    for (const item of this.config.aesthetics || []) {
+    (this.config.aesthetics || []).forEach((item, aestIdx) => {
       const rb = roomBounds.get(item.room);
-      if (!rb) continue;
+      if (!rb) return;
       const w = item.w || 100;
       const d = item.d || 100;
       const wx = rb.minX + (item.x || 0) + w / 2;
@@ -1216,11 +1508,25 @@ export class FloorplanViewPixel extends LitElement {
       const isRug = item.type === 'rug' || item.type === 'rug_round' || item.type === 'presence_zone';
       const linkedState = item.entity_id ? this.entities?.[item.entity_id] : null;
       const linkedActive = Boolean(linkedState && isEntityActive(linkedState));
+      const isAestSelected = this.editorSelection?.type === 'aesthetic' && this.editorSelection?.index === aestIdx;
 
       drawables.push({
         depth: isRug ? -99999 : p.depth + 4,
         draw: () => {
           this._drawPixelFurniture(ctx, proj, item.type, wx, wz, w, d, rot, color, linkedActive);
+          if (isAestSelected) {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(p.x - 16, p.y - 26, 32, 32);
+          }
+          if (item.name && this._zoom >= 0.85) {
+            this._drawPixelLabel(ctx, p.x, p.y - 26, item.name, {
+              bg: 'rgba(15, 23, 42, 0.72)',
+              border: '#475569',
+              color: '#e2e8f0',
+              fontSize: 9,
+            });
+          }
           if (item.entity_id) {
             if (linkedActive) {
               ctx.strokeStyle = '#38bdf8';
@@ -1237,7 +1543,7 @@ export class FloorplanViewPixel extends LitElement {
           }
         },
       });
-    }
+    });
 
     // 3e. Cozy wandering Pixel Cat
     if (this._showPet && this._pet.initialized) {
@@ -1326,25 +1632,53 @@ export class FloorplanViewPixel extends LitElement {
         ctx.globalAlpha = 1;
         break;
       case 'rug':
-      case 'rug_round':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 2, color, { outline: _shade(color, 0.55), rot });
         this._drawIsoBox(ctx, proj, wx, wz, w * 0.72, d * 0.72, 2, 1, _shade(color, 1.22), { outline: null, rot });
+        break;
+      case 'rug_round':
+        this._drawIsoCylinder(ctx, proj, wx, wz, w * 0.5, d * 0.5, 0, 2, color, { outline: _shade(color, 0.55) });
+        this._drawIsoCylinder(ctx, proj, wx, wz, w * 0.34, d * 0.34, 2, 1, _shade(color, 1.22), { outline: null });
         break;
       case 'sofa':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 26, color, { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.3, 26, 22, _shade(color, 0.84), { rot, oz: -d * 0.35 });
+        break;
+      case 'chair':
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.85, d * 0.85, 0, 18, _shade(color, 0.72), { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 18, 6, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.24, 24, 22, _shade(color, 0.85), { rot, oz: -d * 0.38 });
         break;
       case 'bed':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 22, '#78350f', { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w * 0.94, d * 0.94, 18, 14, color, { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w * 0.78, d * 0.22, 32, 8, '#f8fafc', { rot, oz: -d * 0.33 });
         break;
+      case 'nightstand':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 28, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.4, d * 0.4, 28, 10, '#fef08a', { outline: '#f59e0b', rot });
+        break;
+      case 'crib':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 12, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.9, d * 0.86, 12, 8, '#e0f2fe', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.08, 20, 26, color, { rot, oz: -d * 0.46 });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.08, 20, 26, color, { rot, oz: d * 0.46 });
+        break;
       case 'table_rect':
-      case 'table_round':
         this._drawIsoBox(ctx, proj, wx, wz, w * 0.35, d * 0.35, 0, 36, _shade(color, 0.65), { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 34, 8, color, { rot });
         break;
+      case 'cabinet_table':
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.9, d * 0.86, 0, 8, '#334155', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.94, d * 0.9, 8, 32, _shade(color, 0.88), { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 1.02, d * 1.02, 40, 6, _shade(color, 1.12), { rot });
+        break;
+      case 'table_round':
+        this._drawIsoCylinder(ctx, proj, wx, wz, w * 0.16, d * 0.16, 0, 34, _shade(color, 0.65));
+        this._drawIsoCylinder(ctx, proj, wx, wz, w * 0.5, d * 0.5, 34, 8, color);
+        break;
       case 'desk': {
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.12, d * 0.85, 0, 34, _shade(color, 0.68), { rot, ox: -w * 0.42 });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.12, d * 0.85, 0, 34, _shade(color, 0.68), { rot, ox: w * 0.42 });
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 34, 7, color, { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w * 0.45, 8, 41, 24, '#0f172a', { rot, oz: -d / 2 + 8 });
         const p = this._project(wx, wz, 53, proj);
@@ -1372,9 +1706,9 @@ export class FloorplanViewPixel extends LitElement {
         const p = this._project(wx, wz, 14, proj);
         this._drawSprite(ctx, SPRITE_PLANT, {
           o: '#0f172a',
-          G: '#22c55e',
-          L: '#86efac',
-          D: '#15803d',
+          G: color || '#22c55e',
+          L: _shade(color || '#22c55e', 1.3),
+          D: _shade(color || '#22c55e', 0.7),
           T: '#b45309',
           B: '#78350f',
         }, p.x, p.y, plantPx);
@@ -1389,8 +1723,34 @@ export class FloorplanViewPixel extends LitElement {
         break;
       }
       case 'bathtub':
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 30, '#f1f5f9', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 30, color || '#f1f5f9', { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w * 0.76, d * 0.82, 24, 4, '#38bdf8', { outline: '#0284c7', rot });
+        break;
+      case 'toilet':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.34, 0, 42, color || '#e8e8e8', { rot, oz: -d * 0.32 });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.84, d * 0.62, 0, 22, color || '#e8e8e8', { rot, oz: d * 0.16 });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.58, d * 0.42, 22, 2, '#bae6fd', { outline: '#0284c7', rot, oz: d * 0.16 });
+        break;
+      case 'bidet':
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.82, d * 0.86, 0, 20, color || '#e8e8e8', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.54, d * 0.52, 20, 2, '#bae6fd', { outline: '#0284c7', rot, oz: d * 0.08 });
+        break;
+      case 'sink':
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.42, d * 0.42, 0, 36, _shade(color || '#e8e8e8', 0.85), { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 36, 10, color || '#e8e8e8', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.65, d * 0.58, 46, 2, '#bae6fd', { outline: '#0284c7', rot });
+        break;
+      case 'kitchen_counter':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 42, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 1.02, d * 1.02, 42, 4, '#e2e8f0', { rot });
+        break;
+      case 'dishwasher':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 42, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.88, 4, 34, 6, '#334155', { rot, oz: d * 0.48 });
+        break;
+      case 'microwave':
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 44, 22, color, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.62, 4, 48, 14, '#0f172a', { outline: '#38bdf8', rot, oz: d * 0.48, ox: -w * 0.1 });
         break;
       case 'shower':
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 8, '#e2e8f0', { rot });
@@ -1420,6 +1780,7 @@ export class FloorplanViewPixel extends LitElement {
         this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.28, 24, 20, _shade(color, 0.82), { rot, oz: -d * 0.36 });
         break;
       case 'coffee_table':
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.76, d * 0.76, 0, 14, _shade(color, 0.68), { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 14, 7, color, { rot });
         break;
       case 'bookshelf':
@@ -1439,7 +1800,7 @@ export class FloorplanViewPixel extends LitElement {
         break;
       }
       case 'piano':
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 56, '#1e293b', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 56, color || '#1e293b', { rot });
         this._drawIsoBox(ctx, proj, wx, wz, w * 0.92, d * 0.35, 36, 4, '#f8fafc', { rot, oz: d * 0.325 });
         break;
       case 'pool': {
@@ -1450,10 +1811,11 @@ export class FloorplanViewPixel extends LitElement {
       }
       case 'tree': {
         // World-scaled isometric trunk + multi-tier pixel canopy matching (w, d)
+        const tc = color || '#22c55e';
         this._drawIsoBox(ctx, proj, wx, wz, Math.max(16, w * 0.22), Math.max(16, d * 0.22), 0, 75, '#78350f', { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.92, d * 0.92, 65, 55, '#15803d', { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.68, d * 0.68, 118, 42, '#22c55e', { rot });
-        this._drawIsoBox(ctx, proj, wx, wz, w * 0.36, d * 0.36, 158, 20, '#86efac', { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.92, d * 0.92, 65, 55, _shade(tc, 0.72), { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.68, d * 0.68, 118, 42, tc, { rot });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.36, d * 0.36, 158, 20, _shade(tc, 1.3), { rot });
         break;
       }
       case 'car':
@@ -1499,10 +1861,13 @@ export class FloorplanViewPixel extends LitElement {
         this._drawIsoBox(ctx, proj, wx, wz, w, d * 0.28, 24, 24, _shade(color, 0.8), { rot, oz: -d * 0.36 });
         break;
       case 'bench':
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.14, d * 0.8, 0, 18, _shade(color, 0.68), { rot, ox: -w * 0.38 });
+        this._drawIsoBox(ctx, proj, wx, wz, w * 0.14, d * 0.8, 0, 18, _shade(color, 0.68), { rot, ox: w * 0.38 });
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 18, 6, color, { rot });
         break;
       case 'side_table':
-        this._drawIsoBox(ctx, proj, wx, wz, w, d, 22, 6, color, { rot });
+        this._drawIsoCylinder(ctx, proj, wx, wz, w * 0.18, d * 0.18, 0, 22, _shade(color, 0.68));
+        this._drawIsoCylinder(ctx, proj, wx, wz, w * 0.5, d * 0.5, 22, 6, color);
         break;
       default:
         this._drawIsoBox(ctx, proj, wx, wz, w, d, 0, 34, color, { rot });
@@ -1542,7 +1907,7 @@ export class FloorplanViewPixel extends LitElement {
     // Camera FOV cone on floor
     if (type === 'camera') {
       const camFov = resolveCameraFOV(ent);
-      const range = camFov.range * 0.45;
+      const range = camFov.range * (DIMENSIONS.ENTITIES_3D?.CAMERA_FOV_RANGE_2D_SCALE ?? 0.5);
       const { angleRad } = getCameraDirection(ent, ex, ez, { invertZ: true });
       const leftA = angleRad - camFov.fovRad;
       const rightA = angleRad + camFov.fovRad;
@@ -1554,16 +1919,22 @@ export class FloorplanViewPixel extends LitElement {
     // Subtle vertical pin to floor
     this._pixelLine(ctx, fx, fy, px, py, 'rgba(255,255,255,0.2)', step);
 
+    const isUnavailable = !st || st.state === 'unavailable' || st.state === 'unknown';
     const isHovered = this._hoverTarget?.entity?.entity_id === ent.entity_id;
-    const bob = isActive ? Math.round(Math.sin(t * 4 + ex * 0.05)) * step : 0;
+    const isEditorSelected = this.editorSelection?.type === 'entity' && this.editorSelection?.id === ent.entity_id;
+    const bob = isActive && !isUnavailable ? Math.round(Math.sin(t * 4 + ex * 0.05)) * step : 0;
     const y = py + bob;
 
-    // Hover highlight pixel box
-    if (isHovered) {
-      ctx.strokeStyle = '#ffffff';
+    // Hover or editor-selection highlight pixel box
+    if (isHovered || isEditorSelected) {
+      ctx.strokeStyle = isEditorSelected ? '#38bdf8' : '#ffffff';
       ctx.lineWidth = 2;
       ctx.strokeRect(px - 15, y - 15, 30, 30);
     }
+
+    const prevAlpha = ctx.globalAlpha;
+    if (isUnavailable) ctx.globalAlpha = 0.45;
+    try {
 
     if (type === 'light') {
       let col = '#fbbf24';
@@ -1590,13 +1961,18 @@ export class FloorplanViewPixel extends LitElement {
         }
         return;
       }
+      const lightSprite = ent.light_type === 'spot'
+        ? SPRITE_SPOT
+        : ent.light_type === 'lamp'
+          ? SPRITE_LAMP
+          : (isActive ? SPRITE_BULB_ON : SPRITE_BULB_OFF);
       this._drawSprite(
         ctx,
-        isActive ? SPRITE_BULB_ON : SPRITE_BULB_OFF,
+        lightSprite,
         {
           o: '#0f172a',
-          Y: col,
-          W: '#fef9c3',
+          Y: isActive ? col : '#64748b',
+          W: isActive ? '#fef9c3' : '#94a3b8',
           G: '#cbd5e1',
           D: '#64748b',
           S: '#475569',
@@ -1616,7 +1992,7 @@ export class FloorplanViewPixel extends LitElement {
       }
     } else if (type === 'climate' || type === 'ac_wall' || type === 'ac_portable') {
       const mode = st?.state || 'off';
-      const col = mode === 'heat' ? '#f97316' : mode === 'cool' ? '#38bdf8' : mode === 'auto' ? '#4ade80' : '#64748b';
+      const col = mode === 'heat' ? '#f97316' : mode === 'cool' ? '#38bdf8' : mode === 'auto' ? '#4ade80' : mode === 'dry' ? '#ffb300' : '#64748b';
       this._drawSprite(ctx, SPRITE_CLIMATE, { o: '#0f172a', W: '#e2e8f0', C: col }, px, y, step);
 
       if (mode === 'heat') {
@@ -1639,10 +2015,31 @@ export class FloorplanViewPixel extends LitElement {
         C: '#38bdf8',
         R: recOn ? '#ef4444' : '#7c3aed',
       }, px, y, step);
-    } else if (type === 'sensor' || type === 'motion_sensor' || type === 'door_sensor' || type === 'access_point') {
+    } else if (type === 'motion_sensor') {
+      this._drawSprite(ctx, SPRITE_MOTION, {
+        o: '#0f172a',
+        C: isActive ? '#38bdf8' : '#64748b',
+        W: isActive ? '#e0f2fe' : '#94a3b8',
+      }, px, y, step);
+      if (isActive) pendingBadges.push({ x: px, y: y - 20, text: '!' });
+    } else if (type === 'door_sensor') {
+      this._drawSprite(ctx, SPRITE_DOOR_SENSOR, {
+        o: '#0f172a',
+        C: isActive ? '#f59e0b' : '#64748b',
+        W: '#fef3c7',
+      }, px, y, step);
+      if (isActive) pendingBadges.push({ x: px, y: y - 20, text: '!' });
+    } else if (type === 'access_point') {
+      this._drawSprite(ctx, SPRITE_WIFI, {
+        o: '#0f172a',
+        C: isActive ? '#06b6d4' : '#64748b',
+        W: isActive ? '#cffafe' : '#94a3b8',
+      }, px, y, step);
+      if (isActive) pendingBadges.push({ x: px, y: y - 20, text: 'WiFi' });
+    } else if (type === 'sensor') {
       this._drawSprite(ctx, SPRITE_SENSOR, {
         o: '#0f172a',
-        B: type === 'access_point' ? '#06b6d4' : (isActive ? '#38bdf8' : '#3b82f6'),
+        B: isActive ? '#38bdf8' : '#3b82f6',
         W: '#e0f2fe',
       }, px, y, step);
 
@@ -1655,22 +2052,43 @@ export class FloorplanViewPixel extends LitElement {
           text: `${Math.round(val)}${unit}`,
         });
       } else if (isActive) {
-        pendingBadges.push({
-          x: px,
-          y: y - 20,
-          text: type === 'access_point' ? 'WiFi' : '!',
-        });
+        pendingBadges.push({ x: px, y: y - 20, text: '!' });
       }
-    } else if (type === 'cover' || type === 'auto_door' || type === 'auto_gate' || type === 'garage_door') {
+    } else if (type === 'garage_door') {
+      this._drawSprite(ctx, SPRITE_GARAGE, {
+        o: '#0f172a',
+        C: isActive ? '#ea580c' : '#64748b',
+        W: '#fed7aa',
+        D: '#9a3412',
+      }, px, y, step);
+    } else if (type === 'auto_gate') {
+      this._drawSprite(ctx, SPRITE_GATE, {
+        o: '#0f172a',
+        C: isActive ? '#f97316' : '#64748b',
+      }, px, y, step);
+    } else if (type === 'cover' || type === 'auto_door') {
       this._drawSprite(ctx, SPRITE_COVER, {
         o: '#0f172a',
         C: isActive ? '#fb923c' : '#64748b',
         W: '#fed7aa',
         D: '#9a3412',
       }, px, y, step);
-    } else if (type === 'tv' || type === 'tv_wall' || type === 'desktop_pc' || type === 'tablet' || type === 'projector') {
-      if (type === 'projector' && isActive) {
-        // Light beam cone under the projector
+    } else if (type === 'desktop_pc') {
+      this._drawSprite(ctx, SPRITE_PC, {
+        o: '#020617',
+        D: '#1e293b',
+        C: isActive ? '#6366f1' : '#334155',
+        W: isActive ? '#e0e7ff' : '#475569',
+      }, px, y, step);
+    } else if (type === 'tablet') {
+      this._drawSprite(ctx, SPRITE_TABLET, {
+        o: '#020617',
+        D: '#1e293b',
+        C: isActive ? '#8b5cf6' : '#334155',
+        W: isActive ? '#ede9fe' : '#475569',
+      }, px, y, step);
+    } else if (type === 'projector') {
+      if (isActive) {
         ctx.fillStyle = 'rgba(167, 139, 250, 0.25)';
         ctx.beginPath();
         ctx.moveTo(px, y);
@@ -1679,6 +2097,13 @@ export class FloorplanViewPixel extends LitElement {
         ctx.closePath();
         ctx.fill();
       }
+      this._drawSprite(ctx, SPRITE_PROJECTOR, {
+        o: '#020617',
+        D: '#334155',
+        C: isActive ? '#a78bfa' : '#475569',
+        W: isActive ? '#f5f3ff' : '#94a3b8',
+      }, px, y, step);
+    } else if (type === 'tv' || type === 'tv_wall') {
       const alt = Math.floor(t * 3) % 2 === 0;
       this._drawSprite(ctx, SPRITE_TV, {
         o: '#020617',
@@ -1727,12 +2152,18 @@ export class FloorplanViewPixel extends LitElement {
         C: isActive ? '#2dd4bf' : '#64748b',
         W: '#f8fafc',
       }, px, y, step);
-    } else if (type === 'lock' || type === 'alarm') {
+    } else if (type === 'alarm') {
+      this._drawSprite(ctx, SPRITE_ALARM, {
+        o: '#020617',
+        C: isActive ? '#ef4444' : '#22c55e',
+        W: '#fef2f2',
+      }, px, y, step);
+    } else if (type === 'lock') {
       const unlocked = isActive;
       this._drawSprite(ctx, SPRITE_LOCK, {
         o: '#020617',
         S: '#cbd5e1',
-        C: type === 'alarm' ? (unlocked ? '#ef4444' : '#22c55e') : (unlocked ? '#f59e0b' : '#22c55e'),
+        C: unlocked ? '#f59e0b' : '#22c55e',
       }, px, y, step);
     } else if (type === 'person') {
       // Cute 8-bit pixel resident avatar!
@@ -1758,12 +2189,21 @@ export class FloorplanViewPixel extends LitElement {
         C: isActive ? '#818cf8' : '#64748b',
         W: '#e2e8f0',
       }, px, y, step);
+    } else if (type === 'plug') {
+      this._drawSprite(ctx, SPRITE_PLUG, {
+        o: '#0f172a',
+        W: '#f8fafc',
+        C: isActive ? '#84cc16' : '#64748b',
+      }, px, y, step);
     } else {
       this._drawSprite(ctx, SPRITE_SWITCH, {
         o: '#0f172a',
         W: '#f8fafc',
-        C: isActive ? (type === 'plug' ? '#84cc16' : '#34d399') : '#64748b',
+        C: isActive ? '#34d399' : '#64748b',
       }, px, y, step);
+    }
+    } finally {
+      ctx.globalAlpha = prevAlpha;
     }
   }
 

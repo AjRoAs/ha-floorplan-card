@@ -1,8 +1,13 @@
 import Konva from 'konva';
 import { getDoorSymbol, getWindowSymbol, arcPath } from '../../src/utils/graphics.js';
+import { evalCondition } from '../../src/utils/graphics-svg.js';
 import { COLORS } from '../../src/constants.js';
 
-// Default color maps for editor rendering
+export { evalCondition };
+
+const hexColor = (v) => (typeof v === 'number' ? `#${v.toString(16).padStart(6, '0')}` : v);
+
+// Default color maps for editor rendering — synchronized with 2D card renderer.js
 const DOOR_COLORS = {
   leaf: COLORS.DOOR_LEAF,
   leafStroke: COLORS.DOOR_STROKE,
@@ -12,10 +17,10 @@ const DOOR_COLORS = {
 };
 
 const WINDOW_COLORS = {
-  sill: 'rgba(135, 206, 235, 0.3)',
-  glass: 'rgba(135, 206, 235, 0.5)',
-  glassStroke: '#5f9ea0',
-  frame: '#5f9ea0',
+  sill: COLORS.WINDOW_SILL,
+  glass: hexColor(COLORS.WINDOW_GLASS),
+  glassStroke: COLORS.WINDOW_GLASS_STROKE,
+  frame: COLORS.WINDOW_FRAME,
 };
 
 function resolveColor(token, colorMap) {
@@ -24,25 +29,8 @@ function resolveColor(token, colorMap) {
 }
 
 /**
- * Evaluates a condition string against state.
- * Supports simple flags ('isOpen'), negated ('!isOpen'),
- * and compound AND expressions ('!isOpen && swingOut').
- *
- * @param {string|undefined|null} condition
- * @param {Object} state - e.g. { isOpen: false, swingOut: true }
- * @returns {boolean}
- */
-export function evalCondition(condition, state) {
-  if (!condition) return true;
-  return condition.split('&&').map(s => s.trim()).every(part => {
-    if (part.startsWith('!')) return !state[part.slice(1)];
-    return !!state[part];
-  });
-}
-
-/**
  * Renders door shapes into a Konva Group.
- * Editor shows doors in closed state (isOpen=false).
+ * Architectural swing doors default to open (`isOpen: true`) to display the swing arc.
  *
  * @param {Konva.Group} group - Target group to add shapes to
  * @param {string} doorType - e.g. 'single', 'double', 'sliding'
@@ -87,13 +75,15 @@ export function renderWindowKonva(group, windowType, w, h, opts = {}) {
  */
 function _addShape(group, shape, colorMap, selStroke, selStrokeWidth, overrideStroke = false) {
   const fill = resolveColor(shape.fill, colorMap);
-  // Explicit `stroke: 'none'` means no outline; an absent stroke falls back to the selection stroke
-  const stroke = overrideStroke
-    ? selStroke
-    : (resolveColor(shape.stroke, colorMap) || (shape.stroke === 'none' ? undefined : selStroke));
-  const sw = overrideStroke
-    ? Math.max(shape.strokeWidth ?? 1, selStrokeWidth)
-    : (shape.strokeWidth ?? selStrokeWidth);
+  const hasExplicitStroke = Boolean(shape.stroke && shape.stroke !== 'none');
+  const stroke = shape.stroke === 'none'
+    ? undefined
+    : (overrideStroke
+      ? selStroke
+      : (hasExplicitStroke ? resolveColor(shape.stroke, colorMap) : undefined));
+  const sw = stroke
+    ? (overrideStroke ? Math.max(shape.strokeWidth ?? 1, selStrokeWidth) : (shape.strokeWidth ?? selStrokeWidth))
+    : 0;
   const opacity = shape.opacity;
 
   switch (shape.type) {
@@ -137,7 +127,7 @@ function _addShape(group, shape, colorMap, selStroke, selStrokeWidth, overrideSt
       group.add(new Konva.Circle({
         x: shape.cx, y: shape.cy,
         radius: shape.r,
-        fill, stroke, strokeWidth: shape.strokeWidth ?? 0, opacity,
+        fill, stroke, strokeWidth: stroke ? sw : 0, opacity,
       }));
       break;
 

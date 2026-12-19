@@ -208,14 +208,23 @@ describe('Audit regression fixes', () => {
     expect(s.getState().ui.pendingPreset).toBeNull();
   });
 
-  it('all 2D entity SVG icons define explicit width="24" height="24" so they never blow up in viewBox', () => {
-    const customKeys = ['tv', 'speaker', 'media', 'fan', 'vacuum', 'ac', 'motion', 'door_sensor', 'wifi', 'pc', 'tablet', 'person', 'garage', 'gate'];
+  it('all 2D entity SVG icons define explicit width="24" height="24" and unified stroke style with _off variants', () => {
+    const customKeys = [
+      'tv', 'tv_wall', 'speaker', 'speaker_ceiling', 'media',
+      'fan', 'fan_ceiling', 'fan_pedestal', 'vacuum', 'vacuum_dock',
+      'ac', 'ac_portable', 'motion', 'door_sensor', 'auto_door',
+      'wifi', 'pc', 'tablet', 'person', 'garage', 'gate',
+      'projector', 'plug', 'switch', 'lock', 'sensor',
+      'light_spot', 'light_strip', 'light_tube', 'light_lamp',
+    ];
     for (const key of customKeys) {
       const tpl = icons[key];
       const raw = tpl?.strings?.join('') || '';
       expect(raw).toContain('width="24"');
       expect(raw).toContain('height="24"');
-      expect(raw).toContain('stroke="none"');
+      expect(raw).toContain('fill="none"');
+      expect(raw).toContain('stroke="currentColor"');
+      expect(icons[`${key}_off`]).toBeDefined();
     }
   });
 

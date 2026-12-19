@@ -12,7 +12,7 @@ import {
   resolveEntityWorldPosition,
   findExteriorSensorValue,
   calculateHeatmapGradientColors,
-  isDoorOpen,
+  getOpeningState,
   isEntityActive,
   resolveCameraFOV,
 } from '../utils/floorplanLogic';
@@ -46,8 +46,12 @@ function _renderAestheticSymbol2D(type, w, d, color, active = false) {
       return svg`
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="4" fill="${color}" fill-opacity="0.35" stroke="${stroke}" stroke-width="2"/>
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${Math.max(6, d * 0.06)}" fill="${color}" fill-opacity="0.7"/>
-        <rect x="${-hw + w * 0.08}" y="${-hd + d * 0.1}" width="${w * 0.38}" height="${Math.max(10, d * 0.16)}" rx="4" fill="#ffffff" fill-opacity="0.7" stroke="${stroke}" stroke-width="1"/>
-        <rect x="${w * 0.04}" y="${-hd + d * 0.1}" width="${w * 0.38}" height="${Math.max(10, d * 0.16)}" rx="4" fill="#ffffff" fill-opacity="0.7" stroke="${stroke}" stroke-width="1"/>
+        ${w < 120 ? svg`
+          <rect x="${-w * 0.34}" y="${-hd + d * 0.1}" width="${w * 0.68}" height="${Math.max(10, d * 0.16)}" rx="4" fill="#ffffff" fill-opacity="0.7" stroke="${stroke}" stroke-width="1"/>
+        ` : svg`
+          <rect x="${-hw + w * 0.08}" y="${-hd + d * 0.1}" width="${w * 0.38}" height="${Math.max(10, d * 0.16)}" rx="4" fill="#ffffff" fill-opacity="0.7" stroke="${stroke}" stroke-width="1"/>
+          <rect x="${w * 0.04}" y="${-hd + d * 0.1}" width="${w * 0.38}" height="${Math.max(10, d * 0.16)}" rx="4" fill="#ffffff" fill-opacity="0.7" stroke="${stroke}" stroke-width="1"/>
+        `}
         <line x1="${-hw}" y1="${-hd + d * 0.32}" x2="${hw}" y2="${-hd + d * 0.32}" stroke="${stroke}" stroke-width="1.2" opacity="0.6"/>
       `;
     case 'table_round':
@@ -111,6 +115,14 @@ function _renderAestheticSymbol2D(type, w, d, color, active = false) {
       return svg`
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.38" stroke="${stroke}" stroke-width="2"/>
         <rect x="${-hw + 6}" y="${-hd + 6}" width="${Math.max(2, w - 12)}" height="${Math.max(2, d - 12)}" rx="2" fill="none" stroke="${stroke}" stroke-width="1" opacity="0.45"/>
+      `;
+    case 'cabinet_table':
+      return svg`
+        <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="3" fill="${color}" fill-opacity="0.45" stroke="${stroke}" stroke-width="2"/>
+        <rect x="${-hw + 5}" y="${-hd + 5}" width="${Math.max(4, w - 10)}" height="${Math.max(4, d - 10)}" rx="2" fill="none" stroke="${stroke}" stroke-width="1" opacity="0.45"/>
+        <line x1="0" y1="${hd - 10}" x2="0" y2="${hd}" stroke="${stroke}" stroke-width="1.4" opacity="0.7"/>
+        <line x1="${-w * 0.16}" y1="${hd - 4}" x2="${-w * 0.05}" y2="${hd - 4}" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/>
+        <line x1="${w * 0.05}" y1="${hd - 4}" x2="${w * 0.16}" y2="${hd - 4}" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/>
       `;
     case 'desk':
       return svg`
@@ -178,7 +190,14 @@ function _renderAestheticSymbol2D(type, w, d, color, active = false) {
     case 'kitchen_sink':
       return svg`
         <rect x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="2" fill="${color}" fill-opacity="0.35" stroke="${stroke}" stroke-width="1.8"/>
-        <rect x="${-w * 0.3}" y="${-hd + d * 0.2}" width="${w * 0.6}" height="${d * 0.6}" rx="5" fill="#e0f2fe" fill-opacity="0.55" stroke="${stroke}" stroke-width="1.2"/>
+        ${w >= 90 ? svg`
+          <rect x="${-hw + w * 0.08}" y="${-hd + d * 0.2}" width="${w * 0.38}" height="${d * 0.6}" rx="4" fill="#e0f2fe" fill-opacity="0.55" stroke="${stroke}" stroke-width="1.2"/>
+          <rect x="${w * 0.04}" y="${-hd + d * 0.2}" width="${w * 0.38}" height="${d * 0.6}" rx="4" fill="#e0f2fe" fill-opacity="0.55" stroke="${stroke}" stroke-width="1.2"/>
+          <circle cx="${-hw + w * 0.27}" cy="${-hd + d * 0.5}" r="2" fill="${stroke}" opacity="0.7"/>
+          <circle cx="${w * 0.23}" cy="${-hd + d * 0.5}" r="2" fill="${stroke}" opacity="0.7"/>
+        ` : svg`
+          <rect x="${-w * 0.3}" y="${-hd + d * 0.2}" width="${w * 0.6}" height="${d * 0.6}" rx="5" fill="#e0f2fe" fill-opacity="0.55" stroke="${stroke}" stroke-width="1.2"/>
+        `}
         <circle cx="0" cy="${-hd + d * 0.12}" r="2.5" fill="${stroke}"/>
       `;
     case 'oven':
@@ -262,10 +281,12 @@ function _renderAestheticSymbol2D(type, w, d, color, active = false) {
       `;
     case 'tree': {
       const r = Math.min(hw, hd);
+      const treeCol = color || '#22c55e';
       return svg`
-        <circle r="${r}" fill="#16a34a" fill-opacity="0.35" stroke="#15803d" stroke-width="1.8"/>
-        <circle cx="${-r * 0.28}" cy="${-r * 0.2}" r="${r * 0.52}" fill="#22c55e" fill-opacity="0.55"/>
-        <circle cx="${r * 0.28}" cy="${r * 0.15}" r="${r * 0.48}" fill="#4ade80" fill-opacity="0.5"/>
+        <circle r="${r}" fill="${treeCol}" fill-opacity="0.32" stroke="${treeCol}" stroke-width="1.8"/>
+        <circle cx="${-r * 0.28}" cy="${-r * 0.2}" r="${r * 0.52}" fill="${treeCol}" fill-opacity="0.52"/>
+        <circle cx="${r * 0.28}" cy="${r * 0.15}" r="${r * 0.48}" fill="${treeCol}" fill-opacity="0.45"/>
+        <circle r="${Math.max(3, r * 0.16)}" fill="#78350f"/>
       `;
     }
     case 'car':
@@ -730,6 +751,44 @@ export class FloorplanView2D extends LitElement {
           <filter id="badge-shadow-${this._uid}" x="-30%" y="-30%" width="160%" height="160%">
             <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.35" />
           </filter>
+          <pattern id="floor-pat-${this._uid}-wood" width="80" height="24" patternUnits="userSpaceOnUse">
+            <line x1="0" y1="0" x2="80" y2="0" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>
+            <line x1="0" y1="12" x2="80" y2="12" stroke="rgba(0,0,0,0.15)" stroke-width="1"/>
+            <line x1="36" y1="0" x2="36" y2="12" stroke="rgba(0,0,0,0.14)" stroke-width="1"/>
+            <line x1="70" y1="12" x2="70" y2="24" stroke="rgba(0,0,0,0.14)" stroke-width="1"/>
+          </pattern>
+          <pattern id="floor-pat-${this._uid}-carpet" width="12" height="12" patternUnits="userSpaceOnUse">
+            <circle cx="3" cy="3" r="1" fill="rgba(0,0,0,0.12)"/>
+            <circle cx="9" cy="9" r="1" fill="rgba(255,255,255,0.16)"/>
+          </pattern>
+          <pattern id="floor-pat-${this._uid}-stone" width="64" height="44" patternUnits="userSpaceOnUse">
+            <rect x="1" y="1" width="30" height="20" rx="2" fill="none" stroke="rgba(0,0,0,0.18)" stroke-width="1.2"/>
+            <rect x="33" y="1" width="30" height="20" rx="2" fill="none" stroke="rgba(0,0,0,0.15)" stroke-width="1.2"/>
+            <rect x="-15" y="23" width="30" height="20" rx="2" fill="none" stroke="rgba(0,0,0,0.16)" stroke-width="1.2"/>
+            <rect x="17" y="23" width="30" height="20" rx="2" fill="none" stroke="rgba(0,0,0,0.18)" stroke-width="1.2"/>
+            <rect x="49" y="23" width="30" height="20" rx="2" fill="none" stroke="rgba(0,0,0,0.15)" stroke-width="1.2"/>
+          </pattern>
+          <pattern id="floor-pat-${this._uid}-ceramic" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(0,0,0,0.18)" stroke-width="1.2"/>
+          </pattern>
+          <pattern id="floor-pat-${this._uid}-grass" width="28" height="28" patternUnits="userSpaceOnUse">
+            <path d="M5 12 l2-5 l2 5 M18 24 l2-5 l2 5 M22 8 l1.5-4 l1.5 4" fill="none" stroke="rgba(0,0,0,0.18)" stroke-width="1.1"/>
+          </pattern>
+          <pattern id="floor-pat-${this._uid}-dirt" width="26" height="26" patternUnits="userSpaceOnUse">
+            <circle cx="5" cy="7" r="1.4" fill="rgba(0,0,0,0.18)"/>
+            <circle cx="17" cy="5" r="1" fill="rgba(255,255,255,0.14)"/>
+            <circle cx="12" cy="18" r="1.6" fill="rgba(0,0,0,0.16)"/>
+            <circle cx="22" cy="21" r="1.1" fill="rgba(0,0,0,0.14)"/>
+          </pattern>
+          <pattern id="floor-pat-${this._uid}-concrete" width="36" height="36" patternUnits="userSpaceOnUse">
+            <circle cx="8" cy="10" r="1" fill="rgba(0,0,0,0.11)"/>
+            <circle cx="26" cy="22" r="1.2" fill="rgba(0,0,0,0.09)"/>
+            <circle cx="18" cy="30" r="0.9" fill="rgba(255,255,255,0.14)"/>
+          </pattern>
+          <pattern id="floor-pat-${this._uid}-marble" width="80" height="80" patternUnits="userSpaceOnUse">
+            <path d="M0 24 Q25 18 45 42 T80 60" fill="none" stroke="rgba(0,0,0,0.12)" stroke-width="1.3"/>
+            <path d="M18 0 Q38 30 62 22 T80 8" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+          </pattern>
           ${isHeatmap ? rooms.map((room) => {
             const sensor = (this.config.entities || []).find((e) => e.room === room.id && isHeatmapRelevant(e, this.heatmapSensorType || 'temperature', this.entities));
             if (sensor && this.entities?.[sensor.entity_id]) {
@@ -784,6 +843,7 @@ export class FloorplanView2D extends LitElement {
               const isDimmed = effectiveSelectedRoomId && effectiveSelectedRoomId !== room.id;
               const isEditorSelectedRoom = this.editorSelection?.type === 'room' && this.editorSelection?.id === room.id;
               const roomOpacity = isDimmed ? DIMENSIONS.ENTITIES_3D.ROOM_DIM_OPACITY_2D : 1;
+              const floorMat = !isHeatmap && room.floor_material && room.floor_material !== 'default' ? room.floor_material : null;
 
               return svg`
                 <path
@@ -794,6 +854,15 @@ export class FloorplanView2D extends LitElement {
                   opacity="${roomOpacity}"
                   @click="${() => this._handleRoomClick(room)}"
                 />
+                ${floorMat ? svg`
+                  <path
+                    d="${fillPathData}"
+                    fill="url(#floor-pat-${this._uid}-${floorMat})"
+                    stroke="none"
+                    opacity="${roomOpacity}"
+                    pointer-events="none"
+                  />
+                ` : ''}
                 <path
                   class="room-walls ${isEditorSelectedRoom ? 'editor-selected' : ''}"
                   d="${wallPathData}"
@@ -877,12 +946,30 @@ export class FloorplanView2D extends LitElement {
               const resolvedWin = resolveWindowConfig(win, DIMENSIONS.DEFAULT_WALL_LENGTH, DIMENSIONS.WALL_HEIGHT);
               const w = resolvedWin.w;
               const h = DIMENSIONS.WALL_THICKNESS;
+              const opening = getOpeningState(win, this.entities);
               const isEditorSelectedWindow = this.editorSelection?.type === 'window' && this.editorSelection?.index === wi;
+              const stateCol = opening.state === 'open'
+                ? COLORS.OPENING_OPEN
+                : opening.state === 'locked'
+                  ? COLORS.OPENING_LOCKED
+                  : COLORS.OPENING_CLOSED;
+              const stateLabel = opening.hasEntities ? t(`opening.state.${opening.state}`) : '';
               return svg`
                 <g transform="translate(${win.x}, ${win.z}) rotate(${win.rot || 0})"
                    @click="${(e) => { e.stopPropagation(); this._dispatchFloorplanSelect({ type: 'window', index: wi }); }}">
+                  ${stateLabel ? svg`<title>${stateLabel}</title>` : ''}
                   ${isEditorSelectedWindow ? svg`<rect x="${-w / 2 - 4}" y="${-h / 2 - 4}" width="${w + 8}" height="${h + 8}" fill="none" stroke="#03a9f4" stroke-width="3"/>` : ''}
                   ${renderWindowSvg(resolvedWin.window_type || 'standard', w, h)}
+                  ${opening.isOpen ? svg`
+                    <line x1="${-w / 2 + 4}" y1="${-h / 2}" x2="${w * 0.25}" y2="${-h / 2 - Math.min(28, w * 0.28)}"
+                          stroke="${COLORS.OPENING_OPEN}" stroke-width="2.5" stroke-linecap="round" />
+                    <rect x="${-w / 2 - 2}" y="${-h / 2 - 2}" width="${w + 4}" height="${h + 4}" fill="none" stroke="${COLORS.OPENING_OPEN}" stroke-width="2" rx="2" />
+                  ` : opening.isLocked ? svg`
+                    <rect x="${-w / 2 - 2}" y="${-h / 2 - 2}" width="${w + 4}" height="${h + 4}" fill="none" stroke="${COLORS.OPENING_LOCKED}" stroke-width="2" rx="2" />
+                  ` : ''}
+                  ${opening.hasEntities ? svg`
+                    <circle cx="0" cy="0" r="5" fill="${stateCol}" stroke="#0f172a" stroke-width="1.5" />
+                  ` : ''}
                 </g>
               `;
             })}
@@ -894,20 +981,36 @@ export class FloorplanView2D extends LitElement {
               const w = door.w || DIMENSIONS.DOOR_WIDTH;
               const h = DIMENSIONS.WALL_THICKNESS;
               const swingOut = door.swing === 'out';
-              const isOpen = isDoorOpen(door, this.entities);
+              const opening = getOpeningState(door, this.entities);
+              const isOpen = opening.isOpen;
               const isEditorSelectedDoor = this.editorSelection?.type === 'door' && this.editorSelection?.index === di;
               const rot = door.rot || 0;
               const rad = (rot * Math.PI) / 180;
               const offset = typeof door.offset === 'number' ? door.offset : 0;
               const dx = door.x + Math.cos(rad) * offset;
               const dz = door.z + Math.sin(rad) * offset;
+              const stateCol = opening.state === 'open'
+                ? COLORS.OPENING_OPEN
+                : opening.state === 'locked'
+                  ? COLORS.OPENING_LOCKED
+                  : COLORS.OPENING_CLOSED;
+              const stateLabel = opening.hasEntities ? t(`opening.state.${opening.state}`) : '';
 
               return svg`
                 <g transform="translate(${dx}, ${dz}) rotate(${rot})"
                    @click="${(e) => { e.stopPropagation(); this._dispatchFloorplanSelect({ type: 'door', index: di }); }}">
+                  ${stateLabel ? svg`<title>${stateLabel}</title>` : ''}
                   ${isEditorSelectedDoor ? svg`<rect x="${-w / 2 - 6}" y="${-Math.max(w, h) / 2 - 6}" width="${w + 12}" height="${Math.max(w, h) + 12}" fill="none" stroke="#03a9f4" stroke-width="3"/>` : ''}
                   <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill-opacity="0" />
                   ${renderDoorSvg(door.door_type || 'single', w, h, isOpen, swingOut)}
+                  ${opening.isLocked ? svg`
+                    <rect x="${-w / 2 - 2}" y="${-h / 2 - 2}" width="${w + 4}" height="${h + 4}" fill="none" stroke="${COLORS.OPENING_LOCKED}" stroke-width="2" rx="2" />
+                  ` : opening.isOpen ? svg`
+                    <rect x="${-w / 2 - 2}" y="${-h / 2 - 2}" width="${w + 4}" height="${h + 4}" fill="none" stroke="${COLORS.OPENING_OPEN}" stroke-width="1.8" stroke-dasharray="4 3" rx="2" />
+                  ` : ''}
+                  ${opening.hasEntities ? svg`
+                    <circle cx="0" cy="0" r="5" fill="${stateCol}" stroke="#0f172a" stroke-width="1.5" />
+                  ` : ''}
                 </g>
               `;
             })}
@@ -997,7 +1100,7 @@ export class FloorplanView2D extends LitElement {
                 const [r, g, b] = stateObj.attributes.rgb_color;
                 lightGlowColor = `rgb(${r},${g},${b})`;
                 activeRingColor = lightGlowColor;
-              } else if (resolvedEnt.type === 'climate' && stateObj) {
+              } else if ((resolvedEnt.type === 'climate' || resolvedEnt.type === 'ac_wall' || resolvedEnt.type === 'ac_portable') && stateObj) {
                 const climateRing = { heat: '#ff6b35', cool: '#03a9f4', auto: '#66bb6a', dry: '#ffb300' };
                 if (climateRing[stateObj.state]) activeRingColor = climateRing[stateObj.state];
               } else {
@@ -1098,7 +1201,7 @@ export class FloorplanView2D extends LitElement {
                       stroke="${isActive ? lightGlowColor : COLORS.ICON_INACTIVE}" stroke-width="${resolvedEnt.light_type === 'tube' ? 5 : 3}"
                       stroke-linecap="round" pointer-events="none"/>
                   ` : ''}
-                  ${(resolvedEnt.type === 'speaker' || resolvedEnt.type === 'media' || resolvedEnt.type === 'tv') && isActive ? svg`
+                  ${(resolvedEnt.type === 'speaker' || resolvedEnt.type === 'speaker_ceiling' || resolvedEnt.type === 'media' || resolvedEnt.type === 'tv' || resolvedEnt.type === 'tv_wall') && isActive ? svg`
                     <circle class="media-wave" cx="${cx}" cy="${cz}" stroke="${activeRingColor}" />
                   ` : ''}
                   <g class="entity-badge"
@@ -1135,10 +1238,8 @@ export class FloorplanView2D extends LitElement {
                       stroke="${isEditorSelectedEntity ? '#03a9f4' : (isActive ? activeRingColor : '#64748b')}"
                       stroke-width="${isEditorSelectedEntity ? 3 : (isActive ? 2.5 : 1.5)}"
                     />
-                    <g transform="translate(${cx - offset}, ${cz - offset}) scale(${scale})" style="color: ${iconColor};">
-                      <g fill="${iconColor}" stroke="${iconColor}">
-                        ${getIcon(resolvedEnt.entity_id, isActive, resolvedEnt.type)}
-                      </g>
+                    <g transform="${(resolvedEnt.type === 'projector' || resolvedEnt.type === 'vacuum_dock') && resolvedEnt.rot ? `translate(${cx}, ${cz}) rotate(${resolvedEnt.rot}) translate(${-offset}, ${-offset}) scale(${scale})` : `translate(${cx - offset}, ${cz - offset}) scale(${scale})`}" style="color: ${iconColor};">
+                      ${getIcon(resolvedEnt.entity_id, isActive, resolvedEnt.type, resolvedEnt.light_type)}
                     </g>
                   </g>
                 </g>

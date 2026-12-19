@@ -18,6 +18,7 @@ function serializeRooms(rooms, sf = 1) {
     id: room.id,
     ...(room.name ? { name: room.name } : {}),
     ...(room.color ? { color: room.color } : {}),
+    ...(room.floor_material && room.floor_material !== 'default' ? { floor_material: room.floor_material } : {}),
     points: room.points?.map(pt => [scale(pt[0], sf), scale(pt[1], sf)]),
     ...(room.open_walls?.length > 0 ? { open_walls: room.open_walls } : {}),
     ...(Array.isArray(room.walls) ? { walls: room.walls } : {}),
@@ -76,6 +77,7 @@ function serializeAesthetics(aesthetics, sf = 1) {
       w: scale(a.w, sf),
       d: scale(a.d, sf),
     };
+    if (typeof a.h3d === 'number') out.h3d = scale(a.h3d, sf);
     if (a.name) out.name = a.name;
     if (a.rot) out.rot = a.rot;
     if (a.color) out.color = a.color;

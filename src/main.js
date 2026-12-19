@@ -1627,7 +1627,7 @@ export class FloorplanCard extends LitElement {
                           <div class="entity-top">
                             <div class="entity-left">
                               <span class="entity-icon-badge">
-                                ${getIcon(e.entity_id, isActive, e.type)}
+                                ${getIcon(e.entity_id, isActive, e.type, e.light_type)}
                               </span>
                               <div class="entity-text">
                                 <span class="entity-title">${this._formatEntityName(e, stateObj)}</span>

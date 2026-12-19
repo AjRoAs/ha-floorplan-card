@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DIMENSIONS, COLORS, THEME } from '../../constants.js';
 import { getCameraDirection } from '../../utils/cameraDirection.js';
-import { resolveEntityWorldPosition, resolveCameraFOV } from '../../utils/floorplanLogic.js';
+import { resolveEntityWorldPosition, resolveCameraFOV, resolveSupportSurfaceHeight } from '../../utils/floorplanLogic.js';
 import { loadModel } from './loader.js';
 
 let _cachedFovGradientTexture = null;
@@ -30,15 +30,36 @@ export function cameraYaw(angleRad) {
   return Math.atan2(Math.cos(angleRad), -Math.sin(angleRad));
 }
 
+const SURFACE_PLACED_TYPES = new Set([
+  'speaker', 'media', 'tv', 'desktop_pc', 'tablet',
+  'vacuum', 'vacuum_dock', 'ac_portable', 'fan_pedestal', 'person',
+]);
+
+// Offset from mesh local origin to its bottom face (so bottom rests flush on floor or furniture top)
+const DEVICE_BASE_LIFT = {
+  speaker: 15,
+  media: 6,
+  tv: 36,
+  desktop_pc: 10,
+  tablet: 9,
+  vacuum: 0,
+  vacuum_dock: 0,
+  ac_portable: 0,
+  fan_pedestal: 0,
+  person: 0,
+};
+
 export function buildEntities(view, WALL_HEIGHT, floorConfig = null, yOffset = 0, floorRoomMap = null) {
   const cfg = floorConfig || view.config;
   const entities = cfg.entities || [];
+  const aesthetics = cfg.aesthetics || [];
   const roomMap = floorRoomMap || view._roomMap;
 
   entities.forEach((ent) => {
     const pos = resolveEntityWorldPosition(ent, roomMap);
     if (!pos.valid) return;
     const { resolvedEnt, x, z } = pos;
+    const hasExplicitHeight = typeof ent.height_offset === 'number';
 
     if (resolvedEnt.type === 'light') {
       _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset);
@@ -49,7 +70,10 @@ export function buildEntities(view, WALL_HEIGHT, floorConfig = null, yOffset = 0
     } else if (resolvedEnt.type === 'climate') {
       _buildClimateAsync(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset);
     } else {
-      _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset);
+      const supportY = !hasExplicitHeight && SURFACE_PLACED_TYPES.has(resolvedEnt.type)
+        ? resolveSupportSurfaceHeight(x, z, aesthetics, roomMap)
+        : null;
+      _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset, supportY, hasExplicitHeight);
     }
   });
 }
@@ -96,12 +120,37 @@ async function _buildSensorAsync(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) 
 
   const sGroup = new THREE.Group();
   sGroup.position.set(x, y, z);
-  sGroup.userData = { type: 'sensor', entityId: resolvedEnt.entity_id };
+  sGroup.userData = { type: resolvedEnt.type || 'sensor', entityId: resolvedEnt.entity_id };
   if (typeof resolvedEnt.rot === 'number') sGroup.rotation.y = -(resolvedEnt.rot * Math.PI) / 180;
 
+  if (resolvedEnt.type === 'door_sensor') {
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+    const main = new THREE.Mesh(new THREE.BoxGeometry(3.5, 9, 2.5), bodyMat);
+    main.position.x = -2.5;
+    main.castShadow = true;
+    const magnet = new THREE.Mesh(new THREE.BoxGeometry(2.2, 6, 2), bodyMat);
+    magnet.position.x = 2.5;
+    const led = new THREE.Mesh(
+      new THREE.SphereGeometry(0.9, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x000000, emissiveIntensity: 0 })
+    );
+    led.position.set(-2.5, 2.5, 1.4);
+    led.userData.type = 'device-accent';
+    sGroup.add(main, magnet, led);
+    view.modelGroup.add(sGroup);
+    view.meshes.push(sGroup);
+    view.updateEntityMeshesVisibility?.();
+    view.markShadowsDirty?.();
+    view.requestRender?.();
+    return;
+  }
+
+  const isMotion = resolvedEnt.type === 'motion_sensor'
+    || resolvedEnt.entity_id.includes('motion')
+    || resolvedEnt.entity_id.includes('occupancy');
   const modelName = resolvedEnt.entity_id.includes('temp')
     ? 'entity-sensor-temp'
-    : resolvedEnt.entity_id.includes('motion') || resolvedEnt.entity_id.includes('occupancy')
+    : isMotion
       ? 'entity-sensor-motion'
       : 'entity-sensor';
 
@@ -154,12 +203,14 @@ async function _buildClimateAsync(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset)
 
 // ─── Procedural 3D Smart Devices (TV, Speaker, Media, Fan, Lock, Vacuum, Switch) ─
 
-function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
+function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset, supportY = null, hasExplicitHeight = false) {
   const type = resolvedEnt.type;
   const hRatio = typeof resolvedEnt.height_offset === 'number'
     ? resolvedEnt.height_offset
     : (DIMENSIONS.ENTITY_POSITION_DEFAULTS[type]?.height_offset ?? 0.45);
-  const y = yOffset + hRatio * WALL_HEIGHT;
+  const y = supportY !== null
+    ? yOffset + supportY + (DEVICE_BASE_LIFT[type] ?? 0)
+    : yOffset + hRatio * WALL_HEIGHT;
 
   const grp = new THREE.Group();
   grp.position.set(x, y, z);
@@ -177,6 +228,13 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
     screen.position.z = 2.2;
     screen.userData.type = 'device-accent';
     grp.add(screen);
+    if (type === 'tv') {
+      const neck = new THREE.Mesh(new THREE.BoxGeometry(10, 12, 4), bodyMat);
+      neck.position.set(0, -29, -1);
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(36, 2.5, 16), bodyMat);
+      stand.position.set(0, -35, 0);
+      grp.add(neck, stand);
+    }
   } else if (type === 'speaker') {
     const box = new THREE.Mesh(new THREE.CylinderGeometry(11, 12, 30, 16), bodyMat);
     box.castShadow = true;
@@ -205,7 +263,7 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
     vent.userData.type = 'device-accent';
     grp.add(vent);
   } else if (type === 'ac_portable') {
-    grp.position.y = yOffset;
+    if (!hasExplicitHeight && supportY === null) grp.position.y = yOffset;
     const unitMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 });
     const unit = new THREE.Mesh(new THREE.BoxGeometry(38, 72, 34), unitMat);
     unit.position.y = 36;
@@ -230,13 +288,15 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 6, 16), bodyMat);
     grp.add(hub);
     for (let i = 0; i < 4; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(105, 1.8, 11), glowMat);
-      blade.rotation.y = (i * Math.PI) / 4;
+      const a = (i * Math.PI) / 2;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(48, 1.8, 11), glowMat);
+      blade.position.set(Math.cos(a) * 28, 0, Math.sin(a) * 28);
+      blade.rotation.y = -a;
       blade.userData.type = 'device-accent';
       grp.add(blade);
     }
   } else if (type === 'fan_pedestal') {
-    grp.position.y = yOffset;
+    if (!hasExplicitHeight && supportY === null) grp.position.y = yOffset;
     const base = new THREE.Mesh(new THREE.CylinderGeometry(18, 20, 4, 16), bodyMat);
     base.position.y = 2;
     grp.add(base);
@@ -267,7 +327,7 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
     scr.userData.type = 'device-accent';
     grp.add(scr);
   } else if (type === 'person') {
-    grp.position.y = yOffset;
+    if (!hasExplicitHeight && supportY === null) grp.position.y = yOffset;
     const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
     const legL = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4, 72, 10), legMat);
     legL.position.set(-6, 36, 0);
@@ -285,7 +345,7 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
     head.castShadow = true;
     grp.add(head);
   } else if (type === 'garage_door' || type === 'auto_gate' || type === 'auto_door') {
-    grp.position.y = yOffset;
+    if (typeof resolvedEnt.height_offset !== 'number') grp.position.y = yOffset;
     const w = type === 'garage_door' ? 230 : type === 'auto_gate' ? 240 : 120;
     const h = type === 'garage_door' ? 205 : type === 'auto_gate' ? 155 : 210;
     const panel = new THREE.Mesh(new THREE.BoxGeometry(w, h, 7), bodyMat);
@@ -319,7 +379,7 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
     led.userData.type = 'device-accent';
     grp.add(led);
   } else if (type === 'vacuum' || type === 'vacuum_dock') {
-    grp.position.y = yOffset;
+    if (!hasExplicitHeight && supportY === null) grp.position.y = yOffset;
     if (type === 'vacuum_dock') {
       // Charging dock behind the robot (local -z)
       const dock = new THREE.Mesh(new THREE.BoxGeometry(30, 12, 10), bodyMat);
@@ -335,8 +395,61 @@ function _buildSmartDevice3D(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset) {
     turret.position.y = 10.5;
     turret.userData.type = 'device-accent';
     grp.add(turret);
+  } else if (type === 'lock') {
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(8, 18, 4), bodyMat);
+    housing.castShadow = true;
+    const lever = new THREE.Mesh(
+      new THREE.BoxGeometry(10, 2.2, 2),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.7 })
+    );
+    lever.position.set(3, -3, 3);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(4, 1.8, 1), glowMat);
+    led.position.set(0, 5.5, 2.2);
+    led.userData.type = 'device-accent';
+    grp.add(housing, lever, led);
+  } else if (type === 'switch') {
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(9, 13, 1.6),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
+    );
+    const rocker = new THREE.Mesh(
+      new THREE.BoxGeometry(4.5, 7, 2.4),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 })
+    );
+    rocker.position.z = 1;
+    const led = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 1), glowMat);
+    led.position.set(0, -4.2, 1.5);
+    led.userData.type = 'device-accent';
+    grp.add(plate, rocker, led);
+  } else if (type === 'cover') {
+    const headrail = new THREE.Mesh(new THREE.BoxGeometry(90, 8, 8), bodyMat);
+    headrail.position.y = 22;
+    headrail.castShadow = true;
+    grp.add(headrail);
+    const slatMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 });
+    for (let i = 0; i < 4; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(86, 4, 2), slatMat);
+      slat.position.y = 14 - i * 8;
+      grp.add(slat);
+    }
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(86, 3, 3), glowMat);
+    bar.position.y = -18;
+    bar.userData.type = 'device-accent';
+    grp.add(bar);
+  } else if (type === 'alarm') {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(16, 20, 4), bodyMat);
+    panel.castShadow = true;
+    const keypad = new THREE.Mesh(
+      new THREE.BoxGeometry(11, 8, 1),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 })
+    );
+    keypad.position.set(0, -3, 2.2);
+    const strobe = new THREE.Mesh(new THREE.BoxGeometry(12, 3, 1.5), glowMat);
+    strobe.position.set(0, 6.5, 2.3);
+    strobe.userData.type = 'device-accent';
+    grp.add(panel, keypad, strobe);
   } else {
-    // lock / switch / cover compact smart puck
+    // generic smart puck
     const pod = new THREE.Mesh(new THREE.BoxGeometry(14, 18, 5), bodyMat);
     grp.add(pod);
     const led = new THREE.Mesh(new THREE.SphereGeometry(3, 12, 10), glowMat);
@@ -423,7 +536,7 @@ function _addSensorGeometry(sGroup, resolvedEnt) {
   const E = DIMENSIONS.ENTITIES_3D;
   let color = E.SENSOR_COLOR_DEFAULT;
   if (resolvedEnt.entity_id.includes('temp')) color = E.SENSOR_COLOR_TEMP;
-  if (resolvedEnt.entity_id.includes('motion') || resolvedEnt.entity_id.includes('occupancy')) color = E.SENSOR_COLOR_MOTION;
+  if (resolvedEnt.type === 'motion_sensor' || resolvedEnt.entity_id.includes('motion') || resolvedEnt.entity_id.includes('occupancy')) color = E.SENSOR_COLOR_MOTION;
 
   const geom = new THREE.CylinderGeometry(
     DIMENSIONS.SENSOR_SIZE / 2,
@@ -529,27 +642,29 @@ function _buildLight(view, resolvedEnt, x, z, WALL_HEIGHT, yOffset = 0) {
     mesh = stripMesh;
     bulbMesh = stripMesh;
   } else if (resolvedEnt.light_type === 'lamp') {
-    // Floor lamp: pole from the floor up to a shade; the light sits inside the shade
+    // Floor lamp: pole from the floor up to a shade; wrapped in a single group for visibility & picking
     light = new THREE.PointLight(DIMENSIONS.ENTITIES_3D.LIGHT_COLOR, 0, DIMENSIONS.ENTITIES_3D.POINT_DISTANCE, 2);
     light.position.set(x, y, z);
     view.modelGroup.add(light);
 
+    const lampGroup = new THREE.Group();
+    lampGroup.position.set(x, yOffset, z);
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 });
     const poleH = Math.max(10, y - yOffset - 10);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(14, 16, 3, 20), poleMat);
-    base.position.set(x, yOffset + 1.5, z);
+    base.position.set(0, 1.5, 0);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, poleH, 10), poleMat);
-    pole.position.set(x, yOffset + poleH / 2, z);
+    pole.position.set(0, poleH / 2, 0);
     pole.castShadow = true;
-    view.modelGroup.add(base, pole);
 
     const shade = new THREE.Mesh(
       new THREE.CylinderGeometry(12, 20, 26, 20, 1, true),
       new THREE.MeshStandardMaterial({ color: COLORS.WALL, emissive: COLORS.BLACK, side: THREE.DoubleSide, roughness: 0.8 })
     );
-    shade.position.set(x, y + 3, z);
-    view.modelGroup.add(shade);
-    mesh = shade;
+    shade.position.set(0, (y - yOffset) + 3, 0);
+    lampGroup.add(base, pole, shade);
+    view.modelGroup.add(lampGroup);
+    mesh = lampGroup;
     bulbMesh = shade;
   } else {
     light = new THREE.PointLight(DIMENSIONS.ENTITIES_3D.LIGHT_COLOR, 0, DIMENSIONS.ENTITIES_3D.POINT_DISTANCE, 2);

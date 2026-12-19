@@ -5,11 +5,21 @@ import { DIMENSIONS, COLORS, COMPASS } from '../constants';
 import { getItemEntities, resolveRoomCenter } from '../utils/configResolver';
 import { passesDeviceFilter, isHeatmapRelevant } from '../utils/filterUtils';
 import { getHeatmapColor } from '../utils/luts';
-import { findExteriorSensorValue, calculateHeatmapGradientColors, isDoorOpen, isEntityActive } from '../utils/floorplanLogic';
+import { findExteriorSensorValue, calculateHeatmapGradientColors, getOpeningState, isEntityActive } from '../utils/floorplanLogic';
 import { buildFloorplan } from '../scene/SceneBuilder';
 import { doorLeafAngle } from '../assets/models3d/doors.js';
 import { t } from '../i18n/index.js';
-import { getThemeColors, updateThemeColors, updateSunPosition, updateLightsState, createBackdropTexture, createGroundGridTexture } from '../scene/LightingManager';
+import {
+  getThemeColors,
+  updateThemeColors,
+  updateSunPosition,
+  updateLightsState,
+  createBackdropTexture,
+  createGroundGridTexture,
+  createStudioEnvMap,
+  getBackdropEdgeColor,
+  buildExteriorSurroundings,
+} from '../scene/LightingManager';
 import { updateWallObstructions } from '../scene/WallManager';
 import { centerCamera, constrainCameraToEllipse, updateCameraTransition } from '../scene/CameraManager';
 
@@ -233,6 +243,12 @@ export class FloorplanView3D extends LitElement {
 
     _disposeObject3D(this.modelGroup, { skipRoot: true });
     _disposeObject3D(this.groundMesh);
+    _disposeObject3D(this.exteriorGroup);
+    this.exteriorGroup = null;
+    if (this._envMapRT) {
+      this._envMapRT.dispose();
+      this._envMapRT = null;
+    }
     if (this._wallMaterials) {
       Object.values(this._wallMaterials).forEach((m) => m?.dispose?.());
       this._wallMaterials = null;
@@ -410,6 +426,7 @@ export class FloorplanView3D extends LitElement {
     if (changedProperties.has('entities') || changedProperties.has('hass')) {
       this.updateLightsState();
       this.updateDoorsState();
+      this.updateWindowsState();
       if (this.hass?.states?.['sun.sun']) {
         this.updateSunPosition();
       }
@@ -479,8 +496,10 @@ export class FloorplanView3D extends LitElement {
 
     this.scene = new THREE.Scene();
     const sunEl = this.hass?.states?.['sun.sun']?.attributes?.elevation;
-    const bgTex = createBackdropTexture(this.theme, typeof sunEl === 'number' ? sunEl : 45);
+    const el = typeof sunEl === 'number' && Number.isFinite(sunEl) ? sunEl : 45;
+    const bgTex = createBackdropTexture(this.theme, el);
     this.scene.background = bgTex || new THREE.Color(colors.background);
+    this.scene.fog = new THREE.FogExp2(getBackdropEdgeColor(this.theme, el), 0.00011);
 
     this.modelGroup = new THREE.Group();
     const { SCALE } = DIMENSIONS.MODEL_3D;
@@ -505,12 +524,20 @@ export class FloorplanView3D extends LitElement {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       this.renderer.setSize(w, h, false);
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFShadowMap;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.shadowMap.needsUpdate = true;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.05;
+      this.renderer.toneMappingExposure = 1.12;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      const envRT = createStudioEnvMap(this.renderer, this.theme, el);
+      if (envRT) {
+        this._envMapRT = envRT;
+        this.scene.environment = envRT.texture;
+        if ('environmentIntensity' in this.scene) {
+          this.scene.environmentIntensity = this.theme === 'light' ? 0.65 : (el < -4 ? 0.38 : 0.55);
+        }
+      }
     } catch (e) {
       console.warn('WebGL initialization failed, falling back to 2D view:', e);
       this._webGLError = true;
@@ -552,10 +579,12 @@ export class FloorplanView3D extends LitElement {
     this.sunLight = new THREE.DirectionalLight(L.AMBIENT_COLOR, L.SUN_INTENSITY);
     this.sunLight.position.set(L.SUN_POSITION.x, L.SUN_POSITION.y, L.SUN_POSITION.z);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = L.SHADOW_MAP_SIZE;
-    this.sunLight.shadow.mapSize.height = L.SHADOW_MAP_SIZE;
+    const shadowSize = Math.max(L.SHADOW_MAP_SIZE, 2048);
+    this.sunLight.shadow.mapSize.width = shadowSize;
+    this.sunLight.shadow.mapSize.height = shadowSize;
     this.sunLight.shadow.bias = L.SHADOW_BIAS;
     this.sunLight.shadow.normalBias = L.SHADOW_NORMAL_BIAS;
+    this.sunLight.shadow.radius = 2.5;
     const d = DIMENSIONS.MODEL_3D.SHADOW_CAMERA_SIZE;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
@@ -563,26 +592,33 @@ export class FloorplanView3D extends LitElement {
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.camera.near = DIMENSIONS.MODEL_3D.SHADOW_NEAR;
     this.sunLight.shadow.camera.far = DIMENSIONS.MODEL_3D.SHADOW_FAR;
-    this.scene.add(this.ambientLight, this.hemiLight, this.sunLight);
+    this.fillLight = new THREE.DirectionalLight(0xdbeafe, 0.38);
+    this.fillLight.position.set(-L.SUN_POSITION.x, 420, -L.SUN_POSITION.z);
+    this.scene.add(this.ambientLight, this.hemiLight, this.sunLight, this.fillLight);
 
     this.updateSunPosition();
 
-    const groundGeom = new THREE.PlaneGeometry(DIMENSIONS.MODEL_3D.GROUND_PLANE_SIZE, DIMENSIONS.MODEL_3D.GROUND_PLANE_SIZE);
+    // Seamless circular ground plane fading smoothly into the horizon backdrop
+    const groundRadius = Math.max(DIMENSIONS.MODEL_3D.GROUND_PLANE_SIZE * 0.9, 2800);
+    const groundGeom = new THREE.CircleGeometry(groundRadius, 64);
     groundGeom.rotateX(-Math.PI / 2);
-    const groundTex = createGroundGridTexture(this.theme);
+    const groundTex = createGroundGridTexture(this.theme, el);
     const groundMat = new THREE.MeshStandardMaterial({
       color: groundTex ? 0xffffff : colors.ground,
       map: groundTex || null,
-      roughness: 0.88,
-      metalness: 0.05,
+      transparent: Boolean(groundTex),
+      depthWrite: !groundTex,
+      roughness: 0.9,
+      metalness: 0.04,
     });
     this.groundMesh = new THREE.Mesh(groundGeom, groundMat);
-    this.groundMesh.position.y = -0.2;
+    this.groundMesh.position.y = -DIMENSIONS.FLOOR_THICKNESS - 15.5;
     this.groundMesh.receiveShadow = true;
     this.scene.add(this.groundMesh);
 
     this._rebuildIndexMaps();
     this.buildFloorplan();
+    if (this.modelBounds) buildExteriorSurroundings(this);
     this._cameraDirty = true;
     this.requestRender();
   }
@@ -609,6 +645,7 @@ export class FloorplanView3D extends LitElement {
     this._rebuildIndexMaps();
     this.buildFloorplan();
     this.centerCamera();
+    buildExteriorSurroundings(this);
     this.updateSunPosition();
     this.markShadowsDirty();
     this._cameraDirty = true;
@@ -841,6 +878,8 @@ export class FloorplanView3D extends LitElement {
           garage_door: 0xea580c,
           switch: 0x34d399,
           cover: 0xfb923c,
+          door_sensor: 0xf59e0b,
+          motion_sensor: 0x38bdf8,
         }[m.userData.type] ?? 0x38bdf8;
         m.traverse((child) => {
           if (child.userData?.type === 'device-accent' && child.material) {
@@ -872,7 +911,9 @@ export class FloorplanView3D extends LitElement {
         const entities = getItemEntities(door);
         if (!entities.length) return;
 
-        const isOpen = isDoorOpen(door, this.entities);
+        const opening = getOpeningState(door, this.entities);
+        const isOpen = opening.isOpen;
+        const isLocked = opening.isLocked;
         const swingOut = door.swing === 'out';
 
         const doorGroup = this.meshes.find(
@@ -890,7 +931,7 @@ export class FloorplanView3D extends LitElement {
         if (doorType === 'double') {
           doorGroup.children.forEach((child) => {
             if (child.userData?.type !== 'door-pivot') return;
-            child.rotation.y = doorLeafAngle(child.userData.side === 'right', swingOut, isOpen);
+            child.rotation.y = doorLeafAngle(child.userData.side === 'right', swingOut, isOpen, isLocked);
           });
         } else if (doorType === 'folding') {
           doorGroup.children.forEach((child) => {
@@ -910,7 +951,77 @@ export class FloorplanView3D extends LitElement {
         } else {
           const pivot = doorGroup.children.find((child) => child.userData?.type === 'door-pivot');
           if (pivot) {
-            pivot.rotation.y = doorLeafAngle(false, swingOut, isOpen);
+            pivot.rotation.y = doorLeafAngle(false, swingOut, isOpen, isLocked);
+          }
+        }
+
+        const led = doorGroup.children.find((c) => c.userData?.type === 'opening-status-led');
+        if (led?.material) {
+          const hex = opening.state === 'open' ? 0xf59e0b : opening.state === 'locked' ? 0x22c55e : 0x64748b;
+          const active = opening.state === 'open' || opening.state === 'locked';
+          led.material.color.setHex(hex);
+          if (led.material.emissive) {
+            led.material.emissive.setHex(active ? hex : 0x000000);
+            led.material.emissiveIntensity = active ? 1.1 : 0;
+          }
+        }
+      });
+    }
+    this.markShadowsDirty();
+    this.requestRender();
+  }
+
+  updateWindowsState() {
+    if (!this.config || !this.entities) return;
+
+    const floorList = this.showAllFloors && this.allFloors?.length > 1
+      ? this.allFloors.map((f, idx) => ({ windows: f.windows || [], floorIndex: idx }))
+      : [{ windows: this.config.windows || [], floorIndex: this.activeFloorIndex ?? 0 }];
+
+    for (const { windows, floorIndex } of floorList) {
+      windows.forEach((win, windowIndex) => {
+        const entities = getItemEntities(win);
+        if (!entities.length) return;
+
+        const opening = getOpeningState(win, this.entities);
+        const isOpen = opening.isOpen;
+
+        const winGroup = this.meshes.find(
+          (m) =>
+            m.userData?.type === 'window' &&
+            m.userData?.windowIndex === windowIndex &&
+            (m.userData?.floorIndex == null || m.userData.floorIndex === floorIndex)
+        );
+        if (!winGroup) return;
+
+        const winType = winGroup.userData.windowType || win.window_type || 'standard';
+        if (winType === 'sliding') {
+          const pane = winGroup.children.find((c) => c.userData?.type === 'window-sliding-pane');
+          if (pane) {
+            const halfW = pane.userData.halfW || (winGroup.userData.width || DIMENSIONS.WINDOW_WIDTH) / 2;
+            pane.position.x = isOpen ? -halfW * 0.25 : halfW / 2;
+          }
+        } else if (winType === 'french') {
+          winGroup.children.forEach((c) => {
+            if (c.userData?.type !== 'window-pivot') return;
+            const sign = c.userData.side === 'right' ? -1 : 1;
+            c.rotation.y = isOpen ? sign * (Math.PI / 5) : 0;
+          });
+        } else {
+          const pivot = winGroup.children.find((c) => c.userData?.type === 'window-pivot');
+          if (pivot) {
+            pivot.rotation.y = isOpen ? (winType === 'casement' ? Math.PI / 4 : Math.PI / 5) : 0;
+          }
+        }
+
+        const led = winGroup.children.find((c) => c.userData?.type === 'opening-status-led');
+        if (led?.material) {
+          const hex = opening.state === 'open' ? 0xf59e0b : opening.state === 'locked' ? 0x22c55e : 0x64748b;
+          const active = opening.state === 'open' || opening.state === 'locked';
+          led.material.color.setHex(hex);
+          if (led.material.emissive) {
+            led.material.emissive.setHex(active ? hex : 0x000000);
+            led.material.emissiveIntensity = active ? 1.1 : 0;
           }
         }
       });

@@ -583,6 +583,18 @@ export function addAestheticKonvaShapes(group, type, w, d, color, {
       break;
     }
 
+    case 'cabinet_table': {
+      group.add(new Konva.Rect({ x: -hw + 5, y: -hd + 5, width: Math.max(4, w - 10), height: Math.max(4, d - 10), stroke: dark, strokeWidth: 1.1, cornerRadius: 2, listening: false }));
+      group.add(new Konva.Line({ points: [0, hd - 10, 0, hd], stroke: dark, strokeWidth: 1.5, listening: false }));
+      group.add(new Konva.Line({ points: [-w * 0.16, hd - 4, -w * 0.05, hd - 4], stroke: 'rgba(255,255,255,0.8)', strokeWidth: 2, lineCap: 'round', listening: false }));
+      group.add(new Konva.Line({ points: [w * 0.05, hd - 4, w * 0.16, hd - 4], stroke: 'rgba(255,255,255,0.8)', strokeWidth: 2, lineCap: 'round', listening: false }));
+      break;
+    }
+
+    case 'presence_zone':
+      // Styled by base dashed rect; no inner fallback X
+      break;
+
     default:
       group.add(new Konva.Line({ points: [-hw + 4, -hd + 4, hw - 4, hd - 4], stroke: dark, strokeWidth: 1, dash: [4, 3], listening: false }));
       group.add(new Konva.Line({ points: [hw - 4, -hd + 4, -hw + 4, hd - 4], stroke: dark, strokeWidth: 1, dash: [4, 3], listening: false }));

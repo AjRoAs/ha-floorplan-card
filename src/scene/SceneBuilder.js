@@ -54,7 +54,7 @@ function _buildSingleFloor(view, floorConfig, yOffset, opacity, floorIndex = 0) 
   });
 
   buildEntities(view, WALL_HEIGHT, floorConfig, yOffset, floorRoomMap);
-  buildWindows(view, WALL_THICKNESS, floorConfig, yOffset, opacity);
+  buildWindows(view, WALL_THICKNESS, floorConfig, yOffset, opacity, floorIndex);
   buildDoors(view, WALL_HEIGHT, WALL_THICKNESS, floorConfig, yOffset, opacity, floorIndex);
   buildAesthetics(view, floorConfig, yOffset, opacity);
 }

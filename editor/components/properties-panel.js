@@ -2,7 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { attachNumberScrub } from '../utils/number-scrub.js';
 import { store } from '../state/editor-store.js';
 import { t } from '../../src/i18n/index.js';
-import { DOOR_TYPES, WINDOW_TYPES, AESTHETIC_TYPES } from '../../src/constants.js';
+import { DOOR_TYPES, WINDOW_TYPES, AESTHETIC_TYPES, FLOOR_MATERIALS } from '../../src/constants.js';
 import { FLOOR_DEFAULTS, WINDOW_ELEVATION } from '../constants.js';
 import { recalculateOpenWalls } from '../utils/geometry.js';
 import { uiIcon, entitySpriteSvg, furnitureSpriteSvg } from '../utils/icons.js';
@@ -492,9 +492,28 @@ export class PropertiesPanel extends LitElement {
           <label>${t('common.name')}</label>
           <input .value="${room.name}" @change="${e => this.updateRoom(room.id, { name: e.target.value })}" />
         </div>
-        <div class="field">
-          <label>${t('common.color')}</label>
-          <input type="color" class="color-input" .value="${room.color}" @change="${e => this.updateRoom(room.id, { color: e.target.value })}" />
+        <div class="row-2col">
+          <div class="field">
+            <label>${t('common.color')}</label>
+            <input type="color" class="color-input" .value="${room.color}" @change="${e => this.updateRoom(room.id, { color: e.target.value })}" />
+          </div>
+          <div class="field">
+            <label>${t('editor.props.floorMaterial')}</label>
+            <select .value="${room.floor_material || 'default'}"
+                    @change="${e => {
+                      const mat = e.target.value;
+                      const preset = FLOOR_MATERIALS.find(m => m.id === mat);
+                      const isDefaultCol = !room.color || room.color.toLowerCase() === '#e2e8f0' || room.color.toLowerCase() === '#eeeeee';
+                      this.updateRoom(room.id, {
+                        floor_material: mat === 'default' ? undefined : mat,
+                        ...(isDefaultCol && preset && mat !== 'default' ? { color: preset.defaultColor } : {}),
+                      });
+                    }}">
+              ${FLOOR_MATERIALS.map(m => html`
+                <option value="${m.id}" ?selected="${(room.floor_material || 'default') === m.id}">${t(`floor.material.${m.id}`)}</option>
+              `)}
+            </select>
+          </div>
         </div>
         <div class="field">
           <label>${t('editor.props.dimensions')}</label>
@@ -930,6 +949,11 @@ export class PropertiesPanel extends LitElement {
         <div class="row-2col">
           <div class="field"><label>${t('editor.props.aestheticWidth')}</label><input type="number" min="10" .value="${aesthetic.w || 100}" @change="${e => this.updateAesthetic(aesthetic.id, { w: parseSafeInt(e.target.value, aesthetic.w || 100, 10, 2000) })}" /></div>
           <div class="field"><label>${t('editor.props.aestheticDepth')}</label><input type="number" min="10" .value="${aesthetic.d || 100}" @change="${e => this.updateAesthetic(aesthetic.id, { d: parseSafeInt(e.target.value, aesthetic.d || 100, 10, 2000) })}" /></div>
+        </div>
+        <div class="field">
+          <label>${t('editor.props.aestheticHeight')}</label>
+          <input type="number" min="5" max="300" .value="${aesthetic.h3d ?? AESTHETIC_TYPES.find(typ => typ.id === aesthetic.type)?.h3d ?? 80}"
+                 @change="${e => this.updateAesthetic(aesthetic.id, { h3d: parseSafeInt(e.target.value, aesthetic.h3d ?? 80, 5, 300) })}" />
         </div>
         <div class="row-2col">
           <div class="field"><label>${t('editor.props.xRel')}</label><input type="number" .value="${aesthetic.x || 0}" @change="${e => this.updateAesthetic(aesthetic.id, { x: parseSafeInt(e.target.value, aesthetic.x || 0) })}" /></div>

@@ -5,10 +5,10 @@ import { distributePointsInPolygon, interiorCenter } from '../../src/utils/polyg
 import { getRoomMinBounds } from '../../src/utils/floorplanLogic.js';
 
 const KNOWN_KEYS = {
-  room: ['id', 'name', 'color', 'points', 'open_walls', 'walls', 'center', 'height', 'area_id'],
+  room: ['id', 'name', 'color', 'floor_material', 'points', 'open_walls', 'walls', 'center', 'height', 'area_id'],
   door: ['x', 'z', 'w', 'h', 'rot', 'swing', 'door_type', 'entities', 'entity_id', 'offset'],
   window: ['x', 'z', 'w', 'h', 'y', 'rot', 'window_type', 'entities', 'entity_id', 'width_percent', 'height_percent'],
-  aesthetic: ['id', 'type', 'name', 'room', 'x', 'z', 'w', 'd', 'rot', 'color', 'entity_id'],
+  aesthetic: ['id', 'type', 'name', 'room', 'x', 'z', 'w', 'd', 'h3d', 'rot', 'color', 'entity_id'],
   entity: ['entity_id', 'room', 'type', 'x', 'z', 'height_offset', 'light_type', 'fov', 'fov_range',
     'target_offset', 'icon', 'name_override', 'rot', 'length', 'angle'],
   floor: ['id', 'name', 'elevation', 'height', 'rooms', 'doors', 'windows', 'aesthetics', 'entities'],
@@ -88,6 +88,7 @@ function parseRooms(rawRooms, errors, prefix = '') {
       roomObj.center = { x: room.center.x || 0, z: room.center.z || 0 };
     }
     if (typeof room.height === 'number') roomObj.height = room.height;
+    if (room.floor_material) roomObj.floor_material = room.floor_material;
     if (room.area_id) roomObj.area_id = room.area_id;
     rooms.push(roomObj);
   });
@@ -146,6 +147,7 @@ function parseAesthetics(rawAesthetics) {
     z: a.z ?? 0,
     w: a.w ?? 100,
     d: a.d ?? 100,
+    ...(typeof a.h3d === 'number' ? { h3d: a.h3d } : {}),
     rot: a.rot ?? 0,
     ...(a.color ? { color: a.color } : {}),
     ...(a.entity_id ? { entity_id: a.entity_id } : {})

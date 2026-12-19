@@ -141,9 +141,9 @@ function _windowCasement(w, h) {
     { type: 'rect', x: w / 2 - 4, y: -h / 2, w: 4, h: h, fill: 'frame' },
     { type: 'rect', x: -w / 2 + 4, y: -2, w: w - 8, h: 4,
       fill: 'glass', stroke: 'glassStroke', strokeWidth: sw },
-    { type: 'arc', cx: w / 2 - 4, cy: -h / 2, r: arcR,
-      startAngle: 0, endAngle: 30,
-      stroke: 'frame', strokeWidth: 1, dash: [4, 3], opacity: 0.5 },
+    { type: 'arc', cx: w / 2 - 4, cy: 0, r: arcR,
+      startAngle: 145, endAngle: 180,
+      stroke: 'frame', strokeWidth: 1, dash: [4, 3], opacity: 0.6 },
   ];
 }
 

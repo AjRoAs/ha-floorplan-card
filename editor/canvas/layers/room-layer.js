@@ -15,6 +15,68 @@ function _getContrastTextColor(hex) {
   return lum > 0.55 ? '#1e293b' : '#f8fafc';
 }
 
+const _editorFloorPatternCache = new Map();
+
+function _getEditorFloorPatternCanvas(material, color) {
+  if (!material || material === 'default' || typeof document === 'undefined') return null;
+  const key = `${material}|${color || '#e2e8f0'}`;
+  if (_editorFloorPatternCache.has(key)) return _editorFloorPatternCache.get(key);
+  const cvs = document.createElement('canvas');
+  cvs.width = 64;
+  cvs.height = 64;
+  const ctx = cvs.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = color || '#e2e8f0';
+  ctx.fillRect(0, 0, 64, 64);
+
+  if (material === 'wood') {
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < 64; y += 16) {
+      ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(64, y + 0.5); ctx.stroke();
+      const jx = ((y * 2 + 24) % 64);
+      ctx.beginPath(); ctx.moveTo(jx + 0.5, y); ctx.lineTo(jx + 0.5, y + 16); ctx.stroke();
+    }
+  } else if (material === 'ceramic') {
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(0.5, 0.5, 32, 32);
+    ctx.strokeRect(32.5, 32.5, 32, 32);
+  } else if (material === 'stone') {
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(1, 1, 30, 30);
+    ctx.strokeRect(33, 1, 30, 30);
+    ctx.strokeRect(-15, 33, 30, 30);
+    ctx.strokeRect(17, 33, 30, 30);
+    ctx.strokeRect(49, 33, 30, 30);
+  } else if (material === 'carpet') {
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let y = 2; y < 64; y += 8) for (let x = 2; x < 64; x += 8) ctx.fillRect(x, y, 2, 2);
+  } else if (material === 'grass') {
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 1.1;
+    [[10, 18], [34, 14], [50, 34], [18, 48], [44, 56]].forEach(([x, y]) => {
+      ctx.beginPath(); ctx.moveTo(x - 2, y); ctx.lineTo(x, y - 5); ctx.lineTo(x + 2, y); ctx.stroke();
+    });
+  } else if (material === 'dirt') {
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    [[8, 12, 2], [28, 8, 1.5], [48, 20, 2.5], [16, 40, 2], [42, 48, 2], [56, 54, 1.5]].forEach(([x, y, r]) => {
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    });
+  } else if (material === 'marble') {
+    ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(0, 18); ctx.quadraticCurveTo(32, 12, 64, 48); ctx.stroke();
+  } else if (material === 'concrete') {
+    ctx.fillStyle = 'rgba(0,0,0,0.11)';
+    [[12, 14], [44, 24], [24, 50], [52, 46]].forEach(([x, y]) => ctx.fillRect(x, y, 2, 2));
+  }
+
+  _editorFloorPatternCache.set(key, cvs);
+  return cvs;
+}
+
 export class RoomLayer {
   constructor(parentLayer) {
     this.group = new Konva.Group();
@@ -83,13 +145,16 @@ export class RoomLayer {
       const isSelected = selection?.type === 'room' && selection?.id === room.id;
       const isMulti = (multiSelection || []).some((s) => s.type === 'room' && s.id === room.id);
 
+      const patImg = _getEditorFloorPatternCanvas(room.floor_material, room.color || '#e2e8f0');
       const poly = new Konva.Line({
         points: room.points.flat(),
-        fill: room.color || '#e2e8f0',
+        ...(patImg
+          ? { fillPatternImage: patImg, fillPatternRepeat: 'repeat' }
+          : { fill: room.color || '#e2e8f0' }),
         stroke: 'transparent',
         strokeWidth: 0,
         closed: true,
-        opacity: 0.82,
+        opacity: 0.85,
         hitStrokeWidth: 12,
       });
       this.group.add(poly);

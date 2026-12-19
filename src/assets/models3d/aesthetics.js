@@ -135,9 +135,10 @@ function _buildProceduralFallback(view, aesthetic, absX, yOffset, absZ, w, h3d, 
   } else if (aesthetic.type === 'bookshelf') {
     addBox(w, h3d, d, 0, h3d / 2, 0);
     const shelfColors = [0xef4444, 0x3b82f6, 0xeab308, 0x22c55e];
+    const stepH = h3d / 5;
     for (let i = 0; i < 4; i++) {
       const bm = new THREE.MeshStandardMaterial({ color: shelfColors[i], roughness: 0.7, transparent: opacity < 1, opacity });
-      addBox(w * 0.75, 22, 4, 0, 30 + i * 44, d / 2 + 1, bm, false);
+      addBox(w * 0.75, Math.min(22, stepH * 0.6), 4, 0, stepH * (i + 0.8), d / 2 + 1, bm, false);
     }
   } else if (aesthetic.type === 'pool') {
     const deckMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75, transparent: opacity < 1, opacity });
@@ -159,11 +160,12 @@ function _buildProceduralFallback(view, aesthetic, absX, yOffset, absZ, w, h3d, 
     addBox(w, h3d * 0.45, d, 0, h3d * 0.3, 0);
     const cabinMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.5, transparent: opacity < 1, opacity });
     addBox(w * 0.82, h3d * 0.38, d * 0.46, 0, h3d * 0.68, -d * 0.04, cabinMat);
+    const wheelR = Math.min(20, Math.max(12, h3d * 0.14));
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8, transparent: opacity < 1, opacity });
     [[-w * 0.48, -d * 0.3], [w * 0.48, -d * 0.3], [-w * 0.48, d * 0.3], [w * 0.48, d * 0.3]].forEach(([wx, wz]) => {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 16, 12), wheelMat);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(wheelR, wheelR, 14, 12), wheelMat);
       wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(wx, 28, wz);
+      wheel.position.set(wx, wheelR, wz);
       grp.add(wheel);
     });
   } else if (aesthetic.type === 'armchair') {
@@ -201,6 +203,95 @@ function _buildProceduralFallback(view, aesthetic, absX, yOffset, absZ, w, h3d, 
     const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, transparent: opacity < 1, opacity });
     addBox(5, h3d - 6, d - 6, -w / 2 + 8, (h3d - 6) / 2, 0, legMat);
     addBox(5, h3d - 6, d - 6, w / 2 - 8, (h3d - 6) / 2, 0, legMat);
+  } else if (aesthetic.type === 'cabinet_table') {
+    const legH = Math.min(12, Math.max(4, h3d * 0.14));
+    const topH = 4.5;
+    const cabH = Math.max(10, h3d - legH - topH);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.35, transparent: opacity < 1, opacity });
+    const doorMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.86), roughness: 0.68, transparent: opacity < 1, opacity });
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.75, transparent: opacity < 1, opacity });
+    // 4 feet
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      addBox(4, legH, 4, sx * (w / 2 - 6), legH / 2, sz * (d / 2 - 5), legMat);
+    });
+    // Cabinet enclosure
+    addBox(w - 4, cabH, d - 4, 0, legH + cabH / 2, 0);
+    // Double front cabinet doors + handles
+    const doorW = Math.max(8, (w - 10) / 2);
+    const doorH = Math.max(6, cabH - 6);
+    addBox(doorW, doorH, 2, -(doorW / 2 + 1), legH + cabH / 2, (d - 4) / 2 + 1, doorMat);
+    addBox(doorW, doorH, 2, (doorW / 2 + 1), legH + cabH / 2, (d - 4) / 2 + 1, doorMat);
+    addBox(2.2, Math.min(14, doorH * 0.35), 2.5, -4, legH + cabH / 2, (d - 4) / 2 + 2.5, handleMat);
+    addBox(2.2, Math.min(14, doorH * 0.35), 2.5, 4, legH + cabH / 2, (d - 4) / 2 + 2.5, handleMat);
+    // Overhanging tabletop slab
+    addBox(w + 2, topH, d + 2, 0, legH + cabH + topH / 2, 0);
+  } else if (aesthetic.type === 'coffee_table') {
+    const legH = Math.max(8, h3d - 5);
+    addBox(w, 5, d, 0, h3d - 2.5, 0);
+    addBox(w * 0.84, 3, d * 0.78, 0, h3d * 0.32, 0);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, transparent: opacity < 1, opacity });
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      addBox(4, legH, 4, sx * (w / 2 - 6), legH / 2, sz * (d / 2 - 6), legMat);
+    });
+  } else if (aesthetic.type === 'side_table') {
+    const r = Math.min(w, d) / 2;
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 4, 20), mat);
+    top.position.y = h3d - 2;
+    top.castShadow = opacity >= 1;
+    top.receiveShadow = true;
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, transparent: opacity < 1, opacity });
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(3, 4, Math.max(6, h3d - 6), 12), stemMat);
+    stem.position.y = (h3d - 4) / 2;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.6, r * 0.65, 3, 16), stemMat);
+    base.position.y = 1.5;
+    grp.add(top, stem, base);
+  } else if (aesthetic.type === 'nightstand') {
+    addBox(w, h3d, d, 0, h3d / 2, 0);
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.6, transparent: opacity < 1, opacity });
+    addBox(w * 0.36, 2.5, 3, 0, h3d * 0.72, d / 2 + 1.5, handleMat);
+    addBox(w * 0.36, 2.5, 3, 0, h3d * 0.36, d / 2 + 1.5, handleMat);
+  } else if (aesthetic.type === 'crib') {
+    const mattressMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.85, transparent: opacity < 1, opacity });
+    addBox(w - 8, 12, d - 8, 0, h3d * 0.35, 0, mattressMat);
+    // Corner posts
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      addBox(5, h3d, 5, sx * (w / 2 - 2.5), h3d / 2, sz * (d / 2 - 2.5));
+    });
+    // Top & bottom rails
+    addBox(w, 4, 4, 0, h3d - 2, -d / 2 + 2);
+    addBox(w, 4, 4, 0, h3d - 2, d / 2 - 2);
+    addBox(4, 4, d, -w / 2 + 2, h3d - 2, 0);
+    addBox(4, 4, d, w / 2 - 2, h3d - 2, 0);
+    // Side slats
+    const slats = Math.max(4, Math.floor(w / 14));
+    for (let i = 1; i < slats; i++) {
+      const sx = -w / 2 + (w * i) / slats;
+      addBox(2, h3d * 0.62, 2, sx, h3d * 0.66, -d / 2 + 2);
+      addBox(2, h3d * 0.62, 2, sx, h3d * 0.66, d / 2 - 2);
+    }
+  } else if (aesthetic.type === 'dishwasher') {
+    addBox(w, h3d, d, 0, h3d / 2, 0);
+    const panelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.4, transparent: opacity < 1, opacity });
+    addBox(w - 4, 9, 2, 0, h3d - 8, d / 2 + 0.8, panelMat);
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.7, transparent: opacity < 1, opacity });
+    addBox(w * 0.55, 2.5, 3, 0, h3d - 16, d / 2 + 2, handleMat);
+  } else if (aesthetic.type === 'microwave') {
+    const elev = DIMENSIONS.MICROWAVE_ELEVATION ?? 90;
+    addBox(w, h3d, d, 0, elev + h3d / 2, 0);
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.5, transparent: opacity < 1, opacity });
+    addBox(w * 0.62, h3d * 0.68, 1.5, -w * 0.1, elev + h3d / 2, d / 2 + 0.6, glassMat, false);
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.4, roughness: 0.4, transparent: opacity < 1, opacity });
+    addBox(w * 0.16, h3d * 0.25, 1.5, w * 0.34, elev + h3d * 0.62, d / 2 + 0.6, padMat, false);
+  } else if (aesthetic.type === 'bidet') {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.38, w * 0.32, h3d * 0.85, 16), mat);
+    base.position.set(0, h3d * 0.425, d * 0.05);
+    base.castShadow = opacity >= 1;
+    const basinMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.2, transparent: opacity < 1, opacity });
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.28, w * 0.22, 4, 16), basinMat);
+    basin.position.set(0, h3d * 0.86, d * 0.05);
+    const faucetMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.8, transparent: opacity < 1, opacity });
+    addBox(3, 10, 4, 0, h3d * 0.92, -d * 0.32, faucetMat);
+    grp.add(base, basin);
   } else {
     const geomKey = _aestheticGeomKey(aesthetic.type);
     const geom = geomKey === 'cylinder'
@@ -222,7 +313,7 @@ async function _buildFurnitureAsync(view, aesthetic, typeInfo, absX, yOffset, ab
   const modelName = `furniture-${(aesthetic.type || 'custom').replace(/_/g, '-')}`;
   const customColor = aesthetic.color ? _parseSafeColor(aesthetic.color, typeInfo?.color) : null;
   const defaultColor = _parseSafeColor(typeInfo?.color || '#607d8b');
-  const needsMaterialClone = Boolean(customColor || opacity < 1);
+  const needsMaterialClone = Boolean(customColor || opacity < 1 || aesthetic.entity_id);
 
   const model = await loadModel(modelName, { cloneMaterials: needsMaterialClone });
   if (view._sceneGeneration !== gen || !view.modelGroup) return;
@@ -258,8 +349,12 @@ async function _buildFurnitureAsync(view, aesthetic, typeInfo, absX, yOffset, ab
     mats.forEach((m) => {
       if (!m) return;
       if (customColor && m.color) {
-        // Tint primary body/seat/mattress/top meshes while preserving pillows/faucets/handles
-        if (!['pillow-left', 'pillow-right', 'faucet', 'handle-left', 'handle-right', 'basin'].includes(child.name)) {
+        // Tint primary body/seat/mattress/top meshes while preserving pillows/faucets/handles/legs/pots
+        const n = (child.name || '').toLowerCase();
+        const isSecondaryPart = ['pillow-left', 'pillow-right', 'faucet', 'handle-left', 'handle-right', 'basin', 'pot', 'pedestal', 'headboard'].includes(n)
+          || n.startsWith('leg')
+          || n.includes('handle');
+        if (!isSecondaryPart) {
           m.color.copy(customColor);
         }
       }
@@ -311,7 +406,7 @@ export function buildAesthetics(view, floorConfig = null, yOffset = 0, opacity =
     const typeInfo = AESTHETIC_TYPE_MAP.get(aesthetic.type) || AESTHETIC_TYPE_MAP.get('custom');
     const w = aesthetic.w || 100;
     const d = aesthetic.d || 100;
-    const h3d = typeInfo?.h3d ?? 80;
+    const h3d = typeof aesthetic.h3d === 'number' && aesthetic.h3d > 0 ? aesthetic.h3d : (typeInfo?.h3d ?? 80);
     const rot = ((aesthetic.rot || 0) * Math.PI) / 180;
     const absX = room.minX + (aesthetic.x || 0) + w / 2;
     const absZ = room.minZ + (aesthetic.z || 0) + d / 2;

@@ -247,6 +247,14 @@ function _furnitureInnerMarkup(type, color = '#8b7355') {
         <rect x="6" y="12" width="36" height="24" rx="2.5" fill="${c}" fill-opacity="0.78" stroke="${stroke}" stroke-width="1.4"/>
         <rect x="9" y="15" width="30" height="18" rx="1.5" fill="none" stroke="${dark}" stroke-width="1"/>
       `;
+    case 'cabinet_table':
+      return `
+        <rect x="5" y="12" width="38" height="24" rx="2.5" fill="${c}" fill-opacity="0.82" stroke="${stroke}" stroke-width="1.4"/>
+        <rect x="8" y="15" width="32" height="15" rx="1.5" fill="none" stroke="${dark}" stroke-width="1"/>
+        <line x1="24" y1="30" x2="24" y2="36" stroke="${dark}" stroke-width="1.4"/>
+        <line x1="16" y1="33" x2="21" y2="33" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round"/>
+        <line x1="27" y1="33" x2="32" y2="33" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round"/>
+      `;
     case 'chair':
       return `
         <rect x="12" y="10" width="24" height="26" rx="5" fill="${c}" fill-opacity="0.72" stroke="${stroke}" stroke-width="1.4"/>

@@ -1,6 +1,10 @@
 import Konva from 'konva';
 import { store } from '../../state/editor-store.js';
-import { WALL_THICKNESS_2D, WINDOW_WIDTH } from '../../constants.js';
+import { WALL_THICKNESS_2D } from '../../constants.js';
+import { COLORS } from '../../../src/constants.js';
+import { resolveWindowConfig } from '../../../src/utils/configResolver.js';
+import { getOpeningState } from '../../../src/utils/floorplanLogic.js';
+import { getHass, onHassChange } from '../../ha/hass-context.js';
 import { renderWindowKonva } from '../../utils/graphics-konva.js';
 
 export class WindowLayer {
@@ -21,6 +25,7 @@ export class WindowLayer {
       }
     };
     store.addEventListener('change', this._onStoreChange);
+    this._offHass = onHassChange(() => this.render());
 
     this.render();
   }
@@ -39,25 +44,55 @@ export class WindowLayer {
 
     const rev = store.configRevision;
     const multiHash = multiSelection?.length ? JSON.stringify(multiSelection) : '';
-    const currentHash = `${rev}|${selection?.type}-${selection?.index}|${multiHash}`;
+    const hass = getHass();
+    const states = (windows || []).map((w) => getOpeningState(w, hass?.states));
+    const stateHash = hass ? JSON.stringify(states) : '';
+    const currentHash = `${rev}|${selection?.type}-${selection?.index}|${multiHash}|${stateHash}`;
     if (this._lastHash === currentHash) return;
     this._lastHash = currentHash;
 
     this.group.destroyChildren();
 
     (windows || []).forEach((window_, index) => {
+      const opening = states[index];
       const isSelected = selection?.type === 'window' && selection?.index === index;
       const isMulti = (multiSelection || []).some((s) => s.type === 'window' && s.index === index);
-      const w = window_.w || WINDOW_WIDTH;
+      const resolved = resolveWindowConfig(window_);
+      const w = resolved.w;
       const h = WALL_THICKNESS_2D;
       const type = window_.window_type || 'standard';
-      const stroke = isSelected ? '#3b82f6' : isMulti ? '#f59e0b' : '#5f9ea0';
-      const strokeWidth = isSelected ? 3 : isMulti ? 2.5 : 1;
+      const stroke = isSelected
+        ? '#3b82f6'
+        : isMulti
+          ? '#f59e0b'
+          : opening.isLocked
+            ? COLORS.OPENING_LOCKED
+            : opening.isOpen
+              ? COLORS.OPENING_OPEN
+              : '#5f9ea0';
+      const strokeWidth = isSelected ? 3 : isMulti ? 2.5 : (opening.isOpen || opening.isLocked ? 2 : 1);
 
       const winGroup = new Konva.Group({ x: window_.x, y: window_.z, rotation: window_.rot ?? 0 });
       this.group.add(winGroup);
 
       renderWindowKonva(winGroup, type, w, h, { stroke, strokeWidth });
+
+      if (opening.hasEntities) {
+        const dotColor = opening.isOpen
+          ? COLORS.OPENING_OPEN
+          : opening.isLocked
+            ? COLORS.OPENING_LOCKED
+            : COLORS.OPENING_CLOSED;
+        winGroup.add(new Konva.Circle({
+          x: 0,
+          y: 0,
+          radius: 4.5,
+          fill: dotColor,
+          stroke: '#0f172a',
+          strokeWidth: 1.4,
+          listening: false,
+        }));
+      }
     });
 
     this._layer.batchDraw();
@@ -65,6 +100,7 @@ export class WindowLayer {
 
   destroy() {
     store.removeEventListener('change', this._onStoreChange);
+    this._offHass?.();
     this.group.destroy();
   }
 }

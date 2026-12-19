@@ -5,6 +5,19 @@ export const FLOOR_DEFAULTS = {
   FLOOR_SLAB_THICKNESS: 20, // cm — concrete slab between floors
 };
 
+// Floor material / texture presets (tinted by room.color)
+export const FLOOR_MATERIALS = [
+  { id: 'default',  defaultColor: '#e2e8f0' },
+  { id: 'wood',     defaultColor: '#b5885a' },
+  { id: 'carpet',   defaultColor: '#94a3b8' },
+  { id: 'stone',    defaultColor: '#8b8d8e' },
+  { id: 'ceramic',  defaultColor: '#d9e2ec' },
+  { id: 'grass',    defaultColor: '#4d8b55' },
+  { id: 'dirt',     defaultColor: '#8d6e53' },
+  { id: 'concrete', defaultColor: '#9ca3af' },
+  { id: 'marble',   defaultColor: '#e7e5e4' },
+];
+
 // Door and Window Types
 export const DOOR_TYPES = ['single', 'double', 'swing-both', 'folding', 'sliding', 'custom'];
 export const WINDOW_TYPES = ['standard', 'sliding', 'picture', 'picture-double', 'picture-triple', 'french', 'full-wall', 'casement', 'custom'];
@@ -21,6 +34,7 @@ export const AESTHETIC_TYPES = [
   { id: 'side_table',      label: 'Side Table',      category: 'living',  w: 48,  d: 48,  h3d: 55,  color: '#9a7432' },
   { id: 'table_round',     label: 'Round Table',     category: 'living',  w: 90,  d: 90,  h3d: 75,  color: '#8b6914' },
   { id: 'table_rect',      label: 'Rect. Table',     category: 'living',  w: 140, d: 80,  h3d: 75,  color: '#8b6914' },
+  { id: 'cabinet_table',   label: 'Cabinet Table',   category: 'living',  w: 120, d: 50,  h3d: 80,  color: '#7c5d43' },
   { id: 'chair',           label: 'Chair',           category: 'living',  w: 50,  d: 50,  h3d: 80,  color: '#8b7355' },
   { id: 'tv',              label: 'TV Console',      category: 'living',  w: 150, d: 45,  h3d: 55,  color: '#475569' },
   { id: 'tv_wall',         label: 'Wall TV',         category: 'living',  w: 125, d: 8,   h3d: 72,  color: '#0f172a' },
@@ -90,6 +104,7 @@ export const DIMENSIONS = {
   SWITCH_HEIGHT: 110,
   TV_WALL_MOUNT_HEIGHT: 110, // Bottom edge of a wall-mounted TV (cm)
   UPPER_CABINET_ELEVATION: 145, // Bottom edge of kitchen wall cabinets (cm)
+  MICROWAVE_ELEVATION: 90, // Bottom edge of counter-mounted microwave (cm)
   SENSOR_SIZE: 10,
   LIGHT_BULB_SIZE: 15,
 
@@ -252,8 +267,8 @@ export const COLORS = {
   WALL_2D: "#333333",
   ROOM_LABEL: "#222222",
   ICON_ACTIVE: "#fbbf24",
-  ICON_INACTIVE: "#555555",
-  ICON_UNAVAILABLE: "#3a3a3a",
+  ICON_INACTIVE: "#94a3b8",
+  ICON_UNAVAILABLE: "#64748b",
   ICON_BG: "#ffffff",
   ROOM_DIM: 0x555555,
   CLIMATE_EXTERIOR_DEFAULT: "#777777",
@@ -261,6 +276,9 @@ export const COLORS = {
   FOCUS_DIM_BASE: "#888888",
   BLACK: 0x000000,
   CAMERA_LENS_DARK: 0x111111,
+  OPENING_OPEN: "#f59e0b",
+  OPENING_LOCKED: "#22c55e",
+  OPENING_CLOSED: "#64748b",
 };
 
 // Theme colors (dark/light mode)

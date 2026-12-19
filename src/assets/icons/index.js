@@ -20,6 +20,41 @@ import defaultOffRaw from './default_off.svg?raw';
 import climateRaw from './climate.svg?raw';
 import climateOffRaw from './climate_off.svg?raw';
 
+const _s = (inner, off = false) => svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${unsafeSVG(inner)}${off ? svg`<path d="m2 2 20 20" opacity="0.85"/>` : ''}</svg>`;
+
+const STROKE_DEFS = {
+  light_spot: '<path d="M5 4h14l-2.5 6h-9L5 4z"/><path d="M8 14l-2 6"/><path d="M12 14v6"/><path d="M16 14l2 6"/>',
+  light_strip: '<rect x="3" y="9" width="18" height="6" rx="2"/><path d="M7 5v1.5M12 5v1.5M17 5v1.5M7 17.5V19M12 17.5V19M17 17.5V19"/>',
+  light_tube: '<rect x="5" y="9" width="14" height="6" rx="3"/><path d="M2 10v4M22 10v4"/>',
+  light_lamp: '<path d="M8 3h8l3 8H5l3-8z"/><path d="M12 11v10"/><path d="M8 21h8"/>',
+  switch: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1"/>',
+  sensor: '<circle cx="12" cy="12" r="2.5"/><path d="M8.5 8.5a5 5 0 0 0 0 7"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8"/><path d="M18.4 5.6a9 9 0 0 1 0 12.8"/>',
+  tv: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>',
+  tv_wall: '<rect x="2" y="5" width="20" height="14" rx="1.5"/><path d="M6 9h4"/>',
+  speaker: '<rect x="6" y="2" width="12" height="20" rx="2"/><circle cx="12" cy="7" r="1.5"/><circle cx="12" cy="15" r="3.5"/>',
+  speaker_ceiling: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+  media: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10C12 6 15 3 17 5s-1 5-3 6"/><path d="M14 12c4 0 7 3 5 5s-5-1-6-3"/><path d="M12 14c0 4-3 7-5 5s1-5 3-6"/><path d="M10 12c-4 0-7-3-5-5s5 1 6 3"/>',
+  fan_ceiling: '<circle cx="12" cy="12" r="2"/><path d="M12 3v7"/><path d="M12 14v7"/><path d="M3 12h7"/><path d="M14 12h7"/>',
+  fan_pedestal: '<circle cx="12" cy="9" r="6"/><circle cx="12" cy="9" r="1.5"/><path d="M12 15v6"/><path d="M8 21h8"/>',
+  vacuum: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="8" r="1.5"/><path d="M7.5 14h9"/>',
+  vacuum_dock: '<rect x="5" y="2" width="14" height="4" rx="1"/><circle cx="12" cy="15" r="7"/><circle cx="12" cy="13" r="1.5"/>',
+  ac: '<rect x="2" y="4" width="20" height="9" rx="2"/><path d="M6 9h12"/><path d="M7 16l-1 4"/><path d="M12 16v4"/><path d="M17 16l1 4"/>',
+  ac_portable: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 7h6"/><path d="M9 10h6"/><circle cx="12" cy="16" r="1.5"/>',
+  motion: '<circle cx="14" cy="4.5" r="2"/><path d="M7 20l2.5-7 3 2.5V20"/><path d="M10 11l2.5-2.5 2.5 2.5 3-1"/><path d="M6 12l2-3"/>',
+  door_sensor: '<rect x="4" y="3" width="8" height="18" rx="1"/><rect x="15" y="7" width="5" height="10" rx="1"/><path d="M9 12h.01"/>',
+  auto_door: '<path d="M3 4h18"/><rect x="4" y="6" width="7" height="14" rx="1"/><rect x="13" y="6" width="7" height="14" rx="1"/>',
+  wifi: '<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1"/>',
+  pc: '<rect x="2" y="4" width="14" height="11" rx="2"/><path d="M6 19h6"/><path d="M9 15v4"/><rect x="18" y="4" width="4" height="15" rx="1"/>',
+  tablet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 17h.01"/>',
+  person: '<circle cx="12" cy="7" r="4"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/>',
+  garage: '<path d="M3 10l9-7 9 7v11H3V10z"/><path d="M7 21v-8h10v8"/><path d="M7 16h10"/>',
+  projector: '<rect x="2" y="8" width="20" height="9" rx="2"/><circle cx="16" cy="12.5" r="2.5"/><path d="M6 12h4"/><path d="M12 4v4"/>',
+  plug: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9v3"/><path d="M15 9v3"/><circle cx="12" cy="16" r="1"/>',
+  gate: '<path d="M3 6v12"/><path d="M21 6v12"/><rect x="5" y="8" width="6" height="8" rx="1"/><rect x="13" y="8" width="6" height="8" rx="1"/>',
+};
+
 /** @type {Record<string, import('lit').TemplateResult>} */
 export const icons = {
   lightbulb: svg`${unsafeSVG(lightbulbRaw)}`,
@@ -40,54 +75,59 @@ export const icons = {
   menu: svg`${unsafeSVG(menuRaw)}`,
   default: svg`${unsafeSVG(defaultRaw)}`,
   default_off: svg`${unsafeSVG(defaultOffRaw)}`,
-  tv: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18v12z"/></svg>`,
-  speaker: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-5 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 14a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-6.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>`,
-  media: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>`,
-  fan: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm0-9c2.5 0 4 2 3.2 4.4-.5 1.4-1.4 2.5-2.2 3.3 1.3-.3 2.8-.6 4.2-.2 2.4.7 3.8 2.8 3 5.2-.6 1.8-2.3 2.8-4.2 2.4-1.3-.3-2.4-1.1-3.1-1.9.3 1.3.6 2.8.2 4.2-.7 2.4-2.8 3.8-5.2 3-1.8-.6-2.8-2.3-2.4-4.2.3-1.3 1.1-2.4 1.9-3.1-1.3.3-2.8.6-4.2.2C.8 13.6-.6 11.5.2 9.1c.6-1.8 2.3-2.8 4.2-2.4 1.3.3 2.4 1.1 3.1 1.9-.3-1.3-.6-2.8-.2-4.2C8 2.8 9.8 2 12 2z"/></svg>`,
-  vacuum: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 13a5 5 0 0 1-5-5h10a5 5 0 0 1-5 5z"/></svg>`,
-  ac: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M3 5h18a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm2 5h14V8H5v2zm2 6l-1 4h2l1-4H7zm4 0v4h2v-4h-2zm4 0l1 4h2l-1-4h-2z"/></svg>`,
-  motion: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="13.5" cy="4.5" r="2"/><path d="M9.8 8.9L7 21h2.1l1.8-7 2.1 2v5h2v-6.5l-2.1-2 .6-2.5A6.5 6.5 0 0 0 19 13v-2a4.6 4.6 0 0 1-3.5-2l-1-1.6a2 2 0 0 0-1.7-.9c-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7z"/></svg>`,
-  door_sensor: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M4 3h9v18H4V3zm2 2v14h5V5H6zm9 2h5v10h-5V7zm2 2v6h1V9h-1z"/></svg>`,
-  wifi: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-4.95-2.05a7 7 0 0 1 9.9 0l1.42-1.42a9 9 0 0 0-12.74 0l1.42 1.42zm-3.53-3.54a12 12 0 0 1 16.96 0l1.42-1.41a14 14 0 0 0-19.8 0l1.42 1.41z"/></svg>`,
-  pc: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M2 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5v2h3v2H4v-2h3v-2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm17 0h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-3V4z"/></svg>`,
-  tablet: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v14h16V5H4zm14 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>`,
-  person: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="7" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6v1H4v-1z"/></svg>`,
-  garage: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M22 9L12 2 2 9v11h3v-9h14v9h3V9zM7 13h10v2H7v-2zm0 4h10v2H7v-2z"/></svg>`,
-  projector: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M4 8h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-1v1h-2v-1H7v1H5v-1H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zm11 2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM5 11v1h4v-1H5zM11 3h2v4h-2V3z"/></svg>`,
-  plug: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm3 6a1 1 0 0 0-1 1v3h2v-3a1 1 0 0 0-1-1zm6 0a1 1 0 0 0-1 1v3h2v-3a1 1 0 0 0-1-1zm-3 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>`,
-  gate: svg`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M2 6h2v12H2V6zm18 0h2v12h-2V6zM5 8h6v2H5V8zm8 0h6v2h-6V8zM5 14h6v2H5v-2zm8 0h6v2h-6v-2zM7 6h2v12H7V6zm8 0h2v12h-2V6z"/></svg>`,
+  ...Object.fromEntries(
+    Object.entries(STROKE_DEFS).flatMap(([k, d]) => [
+      [k, _s(d, false)],
+      [`${k}_off`, _s(d, true)],
+    ])
+  ),
 };
 
-export function getIcon(name, isActive = true, type = null) {
+export function getIcon(name, isActive = true, type = null, lightType = null) {
   const n = (name || '').toLowerCase();
   const t = (type || '').toLowerCase();
-  if (t === 'garage_door' || n.includes('garage')) return icons.garage;
-  if (t === 'auto_gate' || n.includes('gate') || n.includes('porton')) return icons.gate;
-  if (t === 'auto_door') return icons.door_sensor;
-  if (t === 'projector' || n.includes('projector') || n.includes('proyector')) return icons.projector;
-  if (t === 'plug' || n.includes('plug') || n.includes('enchufe') || n.includes('outlet')) return icons.plug;
-  if (t === 'tv' || t === 'tv_wall' || n.includes('tv') || n.includes('television')) return icons.tv;
-  if (t === 'speaker' || t === 'speaker_ceiling' || n.includes('speaker') || n.includes('parlante') || n.includes('sonos') || n.includes('homepod') || n.includes('echo')) return icons.speaker;
-  if (t === 'media' || t === 'media_player' || n.startsWith('media_player.')) return icons.media;
-  if (t === 'fan' || t === 'fan_ceiling' || t === 'fan_pedestal' || n.startsWith('fan.')) return icons.fan;
-  if (t === 'vacuum' || t === 'vacuum_dock' || n.startsWith('vacuum.')) return icons.vacuum;
-  if (t === 'ac_wall' || t === 'ac_portable') return icons.ac;
-  if (t === 'motion_sensor' || n.includes('motion') || n.includes('occupancy')) return icons.motion;
-  if (t === 'door_sensor' || n.includes('door') || n.includes('contact')) return icons.door_sensor;
-  if (t === 'access_point' || n.includes('wifi') || n.includes('unifi') || n.includes('_ap')) return icons.wifi;
-  if (t === 'desktop_pc' || n.includes('desktop') || n.includes('_pc')) return icons.pc;
-  if (t === 'tablet' || n.includes('tablet') || n.includes('ipad')) return icons.tablet;
-  if (t === 'person' || n.startsWith('person.')) return icons.person;
-  if (t === 'alarm' || t === 'lock' || n.includes('lock') || n.includes('alarm') || n.includes('security')) return isActive ? icons.shield : icons.shield_off;
+  const lt = (lightType || '').toLowerCase();
 
-  const key = () => {
-    if (t === 'light' || n.includes('light')) return 'lightbulb';
-    if (t === 'cover' || n.includes('cover') || n.includes('blind') || n.includes('curtain')) return 'cover';
-    if (t === 'climate' || n.includes('climate')) return 'climate';
+  const resolveKey = () => {
+    if (t === 'garage_door' || n.includes('garage')) return 'garage';
+    if (t === 'auto_gate' || n.includes('gate') || n.includes('porton')) return 'gate';
+    if (t === 'auto_door') return 'auto_door';
+    if (t === 'projector' || n.includes('projector') || n.includes('proyector')) return 'projector';
+    if (t === 'plug' || n.includes('plug') || n.includes('enchufe') || n.includes('outlet')) return 'plug';
+    if (t === 'tv_wall') return 'tv_wall';
+    if (t === 'tv' || n.includes('tv') || n.includes('television')) return 'tv';
+    if (t === 'speaker_ceiling') return 'speaker_ceiling';
+    if (t === 'speaker' || n.includes('speaker') || n.includes('parlante') || n.includes('sonos') || n.includes('homepod') || n.includes('echo')) return 'speaker';
+    if (t === 'media' || t === 'media_player' || n.startsWith('media_player.')) return 'media';
+    if (t === 'fan_ceiling') return 'fan_ceiling';
+    if (t === 'fan_pedestal') return 'fan_pedestal';
+    if (t === 'fan' || n.startsWith('fan.')) return 'fan';
+    if (t === 'vacuum_dock') return 'vacuum_dock';
+    if (t === 'vacuum' || n.startsWith('vacuum.')) return 'vacuum';
+    if (t === 'ac_portable') return 'ac_portable';
+    if (t === 'ac_wall') return 'ac';
+    if (t === 'motion_sensor' || n.includes('motion') || n.includes('occupancy')) return 'motion';
+    if (t === 'door_sensor' || n.includes('door') || n.includes('contact')) return 'door_sensor';
+    if (t === 'access_point' || n.includes('wifi') || n.includes('unifi') || n.includes('_ap')) return 'wifi';
+    if (t === 'desktop_pc' || n.includes('desktop') || n.includes('_pc')) return 'pc';
+    if (t === 'tablet' || n.includes('tablet') || n.includes('ipad')) return 'tablet';
+    if (t === 'person' || n.startsWith('person.')) return 'person';
+    if (t === 'lock' || n.startsWith('lock.') || n.includes('lock')) return 'lock';
+    if (t === 'alarm' || n.includes('alarm') || n.includes('security')) return 'shield';
+    if (t === 'switch' || n.startsWith('switch.')) return 'switch';
+    if (t === 'light_spot' || (t === 'light' && lt === 'spot')) return 'light_spot';
+    if (t === 'light_strip' || (t === 'light' && lt === 'strip')) return 'light_strip';
+    if (t === 'light_tube' || (t === 'light' && lt === 'tube')) return 'light_tube';
+    if (t === 'light_lamp' || (t === 'light' && lt === 'lamp')) return 'light_lamp';
+    if (t === 'light' || n.startsWith('light.') || n.includes('light')) return 'lightbulb';
+    if (t === 'cover' || n.startsWith('cover.') || n.includes('cover') || n.includes('blind') || n.includes('curtain')) return 'cover';
+    if (t === 'climate' || n.startsWith('climate.') || n.includes('climate')) return 'climate';
     if (n.includes('temp')) return 'thermometer';
-    if (t === 'camera' || n.includes('cam')) return 'video';
+    if (t === 'camera' || n.startsWith('camera.') || n.includes('cam')) return 'video';
+    if (t === 'sensor' || n.startsWith('sensor.') || n.startsWith('binary_sensor.')) return 'sensor';
     return 'default';
   };
-  const base = key();
+
+  const base = resolveKey();
   return icons[isActive ? base : `${base}_off`] ?? icons[base];
 }

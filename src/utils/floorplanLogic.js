@@ -5,7 +5,7 @@
  * Each function is pure (no side effects) and renderer-agnostic.
  */
 
-import { DIMENSIONS } from '../constants.js';
+import { DIMENSIONS, AESTHETIC_TYPES } from '../constants.js';
 import { resolveEntityPosition, getItemEntities } from './configResolver.js';
 import { getHeatmapColor, inferSensorType } from './luts.js';
 
@@ -162,24 +162,66 @@ export function calculateHeatmapGradientColors(roomVal, extVal, sensorType) {
   return { centerColor, edgeColor };
 }
 
-// ─── Door State ─────────────────────────────────────────────────────────────
+// ─── Door & Window Opening State ────────────────────────────────────────────
+
+const OPENING_OPEN_STATES = new Set(['on', 'open', 'opening']);
+const OPENING_LOCKED_STATES = new Set(['locked', 'secure', 'armed', 'armed_away', 'armed_home', 'armed_night']);
+
+/**
+ * Evaluate the unified state of a door or window from its linked HA entities.
+ * Supports contact sensors (on/off), covers (open/closed), and locks/alarms (locked/unlocked).
+ *
+ * Priority: open > locked (secure) > closed.
+ *
+ * @param {object} item - Door or window config object
+ * @param {object} entitiesState - HA entity states keyed by entity_id
+ * @returns {{ state: 'open'|'closed'|'locked'|'none', isOpen: boolean, isLocked: boolean, hasEntities: boolean }}
+ */
+export function getOpeningState(item, entitiesState) {
+  const linked = getItemEntities(item);
+  if (!linked.length) {
+    return { state: 'none', isOpen: false, isLocked: false, hasEntities: false };
+  }
+  if (!entitiesState) {
+    return { state: 'closed', isOpen: false, isLocked: false, hasEntities: true };
+  }
+  let isOpen = false;
+  let isLocked = false;
+  for (const eid of linked) {
+    const raw = entitiesState[eid]?.state;
+    if (typeof raw !== 'string') continue;
+    const s = raw.toLowerCase();
+    if (OPENING_OPEN_STATES.has(s)) {
+      isOpen = true;
+    } else if (OPENING_LOCKED_STATES.has(s)) {
+      isLocked = true;
+    }
+  }
+  if (isOpen) return { state: 'open', isOpen: true, isLocked: false, hasEntities: true };
+  if (isLocked) return { state: 'locked', isOpen: false, isLocked: true, hasEntities: true };
+  return { state: 'closed', isOpen: false, isLocked: false, hasEntities: true };
+}
 
 /**
  * Determine if a door is currently open based on its linked entity states.
- *
- * A door is considered open if any of its entities has state 'on' or 'open'.
  *
  * @param {object} door - Door config object
  * @param {object} entitiesState - HA entity states keyed by entity_id
  * @returns {boolean}
  */
 export function isDoorOpen(door, entitiesState) {
-  const doorEntities = getItemEntities(door);
-  if (!entitiesState || !doorEntities.length) return false;
-  return doorEntities.some(eid => {
-    const s = entitiesState[eid]?.state;
-    return s === 'on' || s === 'open';
-  });
+  return getOpeningState(door, entitiesState).isOpen;
+}
+
+/**
+ * Determine if a window is currently open based on its linked entity states.
+ *
+ * @param {object} win - Window config object
+ * @param {object} entitiesState - HA entity states keyed by entity_id
+ * @returns {boolean}
+ */
+export function isWindowOpen(win, entitiesState) {
+  return getOpeningState(win, entitiesState).isOpen;
 }
 
 // ─── Camera FOV ─────────────────────────────────────────────────────────────
@@ -195,4 +237,55 @@ export function resolveCameraFOV(entity) {
   const range = entity.fov_range ?? DIMENSIONS.ENTITIES_3D?.CAMERA_FOV_RANGE ?? 300;
   const fovRad = (fov / 2) * Math.PI / 180;
   return { fov, range, fovRad };
+}
+
+// ─── 3D Surface / Floor Stacking (z-index elevation) ────────────────────────
+
+const AESTHETIC_H3D_MAP = new Map(AESTHETIC_TYPES.map((a) => [a.id, a.h3d]));
+const NON_SUPPORTING_AESTHETICS = new Set([
+  'rug', 'rug_round', 'presence_zone', 'pool', 'tree', 'plant',
+  'stairs', 'shower', 'bathtub', 'tv_wall', 'upper_cabinet',
+]);
+
+/**
+ * Find the highest supporting furniture surface (in cm above floor) at world (x, z).
+ * Returns 0 if no supporting furniture lies underneath (i.e. rests on the floor).
+ *
+ * @param {number} x - World X (cm)
+ * @param {number} z - World Z (cm)
+ * @param {object[]} aesthetics - Floor aesthetics array
+ * @param {Map<string, object>} roomMap - Room map keyed by room id
+ * @returns {number} Support height in cm (>= 0)
+ */
+export function resolveSupportSurfaceHeight(x, z, aesthetics, roomMap) {
+  if (!aesthetics?.length || !roomMap) return 0;
+  let maxSurfaceH = 0;
+
+  for (const a of aesthetics) {
+    if (!a || NON_SUPPORTING_AESTHETICS.has(a.type)) continue;
+    const room = roomMap.get(a.room);
+    if (!room?.points?.length) continue;
+
+    const { minX, minZ } = getRoomMinBounds(room);
+    const w = a.w || 100;
+    const d = a.d || 100;
+    const cx = minX + (a.x || 0) + w / 2;
+    const cz = minZ + (a.z || 0) + d / 2;
+    const rad = ((a.rot || 0) * Math.PI) / 180;
+    const cos = Math.cos(-rad);
+    const sin = Math.sin(-rad);
+    const dx = x - cx;
+    const dz = z - cz;
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+
+    if (Math.abs(lx) <= w / 2 + 4 && Math.abs(lz) <= d / 2 + 4) {
+      const h = typeof a.h3d === 'number' && a.h3d > 0
+        ? a.h3d
+        : (AESTHETIC_H3D_MAP.get(a.type) ?? 80);
+      if (h > maxSurfaceH) maxSurfaceH = h;
+    }
+  }
+
+  return maxSurfaceH;
 }

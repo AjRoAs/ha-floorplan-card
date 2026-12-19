@@ -85,7 +85,7 @@ export function buildEntitySpriteGroup(entity, absX, absY, {
       fillRadialGradientColorStops: [0, `${glow} 0.36)`, 0.55, `${glow} 0.12)`, 1, `${glow} 0)`],
       listening: false,
     }));
-  } else if (entity.type === 'speaker' || entity.type === 'media') {
+  } else if (entity.type === 'speaker' || entity.type === 'speaker_ceiling' || entity.type === 'media') {
     g.add(new Konva.Circle({
       radius: 20,
       stroke: color,
@@ -240,8 +240,8 @@ export class EntityLayer {
       if (entity.room) {
         const room = roomMap.get(entity.room);
         if (!room) return;
-        absX = room.minX + (entity.x || 0);
-        absY = room.minZ + (entity.z || 0);
+        absX = typeof entity.x === 'number' ? room.minX + entity.x : (room.minX + room.maxX) / 2;
+        absY = typeof entity.z === 'number' ? room.minZ + entity.z : (room.minZ + room.maxZ) / 2;
       } else if (typeof entity.x === 'number' && typeof entity.z === 'number') {
         absX = entity.x;
         absY = entity.z;

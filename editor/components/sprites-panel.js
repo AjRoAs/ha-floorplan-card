@@ -10,7 +10,7 @@ EMPTY_DRAG_IMAGE.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAA
 
 const ENTITY_GROUPS = [
   { key: 'control',  ids: ['light', 'light_spot', 'light_strip', 'light_tube', 'light_lamp', 'climate', 'ac_wall', 'ac_portable', 'fan_ceiling', 'fan_pedestal', 'cover', 'auto_door', 'auto_gate', 'garage_door', 'switch', 'plug'] },
-  { key: 'media',    ids: ['tv', 'projector', 'speaker', 'speaker_ceiling', 'media', 'vacuum', 'vacuum_dock'] },
+  { key: 'media',    ids: ['tv', 'tv_wall', 'projector', 'speaker', 'speaker_ceiling', 'media', 'vacuum', 'vacuum_dock'] },
   { key: 'security', ids: ['camera', 'alarm', 'lock', 'motion_sensor', 'door_sensor', 'sensor'] },
   { key: 'tech',     ids: ['access_point', 'desktop_pc', 'tablet', 'person', 'other'] },
 ];
